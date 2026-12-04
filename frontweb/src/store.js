@@ -1,7 +1,7 @@
 import { reactive } from 'vue'
 import { ACCOUNTS, ROUTE_ROLES, DEMO_SWITCH, decodeToken, issueToken } from './data/auth'
 import {
-  authApi, api, getToken, setToken, saveSession, loadSession, clearSession, USE_MOCK,
+  authApi, getToken, setToken, saveSession, loadSession, clearSession, USE_MOCK,
 } from './api/index.js'
 import { customers, initialAlerts } from './data/mock.js'
 import { addOneYear, requestId, traceId, nowText, nextSerial, digest } from './utils/common.js'
@@ -34,10 +34,10 @@ function restoreSession() {
   }
   const saved = loadSession()
   const payload = decodeToken(token)
-  if (saved?.user && saved?.role) {
-    return { token, user: saved.user, role: normalizeRole(saved.role), customerId: saved.customerId || 'A' }
+  if (saved?.user && saved?.role && saved.mock === USE_MOCK) {
+    return { token, user: saved.user, role: normalizeRole(saved.role), customerId: saved.customerId || (USE_MOCK ? 'A' : '') }
   }
-  if (!payload) {
+  if (!USE_MOCK || !payload) {
     clearSession()
     return emptySession()
   }
@@ -82,10 +82,10 @@ export const store = reactive({
   navCollapsed: false,
   maskedView: true,
   lastError: null,
-  demoSwitch: DEMO_SWITCH,
-  // 目录数据默认用演示种子；真实后端模式登录后由 /customer/list 覆盖。
-  customerDirectory: [...customers],
-  assessments: seedAssessments(),
+  demoSwitch: USE_MOCK && DEMO_SWITCH,
+  // 客户目录尚未上线；真实模式不提供演示目录。
+  customerDirectory: USE_MOCK ? [...customers] : [],
+  assessments: USE_MOCK ? seedAssessments() : {},
   assessmentRequestIds: new Set(),
   auditLogs: [],
   events: [],
@@ -121,12 +121,6 @@ export const store = reactive({
     return initialAlerts.filter((a) => a.status === 'confirmed')
   },
 
-  async refreshDirectory() {
-    if (!this.isLoggedIn || USE_MOCK) return
-    const res = await api.customers({ page_size: 100 })
-    if (res.code === 200 && Array.isArray(res.data?.items)) this.customerDirectory = res.data.items
-  },
-
   async login(username, password) {
     const res = await authApi.login(username, password)
     if (res.code !== 200) {
@@ -135,12 +129,18 @@ export const store = reactive({
     }
     // 真实后端返回 access_token，Mock 返回 token
     this.token = res.data.access_token || res.data.token
-    this.user = res.data.user
-    this.role = normalizeRole(res.data.user?.employee_role || res.data.user?.role)
-    this.customerId = res.data.user?.customerId || res.data.user?.customer_id || res.data.user?.customerIds?.[0] || 'A'
+    const raw = res.data.user
+    this.role = String(raw?.user_type).toUpperCase() === 'CUSTOMER'
+      ? 'customer' : normalizeRole(raw?.employee_role || raw?.role)
+    this.user = USE_MOCK ? raw : {
+      ...raw, name: raw.display_name || raw.username,
+      title: raw.role || '客户', initials: (raw.display_name || raw.username || '').slice(0, 1),
+    }
+    this.customerId = USE_MOCK
+      ? (raw.customerId || raw.customerIds?.[0] || 'A')
+      : (this.role === 'customer' ? raw.id : '')
     setToken(this.token)
-    saveSession({ user: this.user, role: this.role, customerId: this.customerId })
-    await this.refreshDirectory()
+    saveSession({ user: this.user, role: this.role, customerId: this.customerId, mock: USE_MOCK })
     this.lastError = null
     this.recordAudit('login', { username }, `登录成功 ${this.user.name}`)
     this.notify(`登录成功，欢迎回来 · ${this.user.name}`)
@@ -170,7 +170,7 @@ export const store = reactive({
     this.customerId = user.customerId || user.customerIds?.[0] || 'A'
     this.token = issueToken(user)
     setToken(this.token)
-    saveSession({ user, role: key, customerId: this.customerId })
+    saveSession({ user, role: key, customerId: this.customerId, mock: USE_MOCK })
     this.notify(`【仅演示】已切换身份：${this.currentRole.label} · ${user.name}`)
   },
   setRole(key) { this.switchRole(key) },

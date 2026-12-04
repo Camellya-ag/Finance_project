@@ -19,16 +19,17 @@ export const ACCOUNTS = [
 // 前端可访问的页面权限（与需求分析 §3 演示角色表 + API 权限矩阵对齐）
 export const ROUTE_ROLES = {
   dashboard: ['customer', 'advisor', 'manager', 'risk', 'analyst', 'admin'],
-  'customer-service': ['customer', 'advisor'],
+  'customer-service': import.meta.env.VITE_USE_MOCK !== 'false' ? ['customer', 'advisor'] : ['customer', 'advisor', 'manager', 'risk', 'admin'],
   advisor: ['advisor', 'risk', 'admin'],
   risk: ['risk', 'admin'],
-  analyst: ['analyst', 'advisor', 'risk', 'admin'],
+  analyst: import.meta.env.VITE_USE_MOCK !== 'false' ? ['analyst', 'advisor', 'risk', 'admin'] : ['analyst', 'advisor', 'manager', 'risk', 'admin'],
   operator: ['advisor', 'manager'],
   profile: ['customer', 'advisor', 'manager', 'risk', 'admin'],
   assessment: ['customer', 'advisor'],
   workorders: ['advisor', 'manager', 'risk', 'admin'],
   knowledge: ['admin'],
   graph: ['advisor', 'analyst', 'risk', 'admin'],
+  products: ['customer', 'advisor', 'manager', 'risk', 'analyst', 'admin'],
 }
 
 const b64url = (obj) => btoa(unescape(encodeURIComponent(JSON.stringify(obj))))

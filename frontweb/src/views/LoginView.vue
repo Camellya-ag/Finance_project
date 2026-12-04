@@ -6,6 +6,7 @@ import {
   Sparkles, Database, Activity, ArrowLeftRight, CircleAlert, KeyRound,
 } from 'lucide-vue-next'
 import { store } from '../store'
+import { USE_MOCK } from '../api/index.js'
 import { ACCOUNTS, DEFAULT_PASSWORD } from '../data/auth'
 
 const router = useRouter()
@@ -76,7 +77,7 @@ async function submit() {
       </div>
 
       <div class="brand-bottom">
-        <span><span class="dot"></span> Mock 环境 · 所有数据均为演示样例</span>
+        <span><span class="dot"></span> {{ USE_MOCK ? 'Mock 环境 · 所有数据均为演示样例' : '已连接后端 · 请使用已分配的账号登录' }}</span>
         <span>v1.0 · 2026</span>
       </div>
     </section>
@@ -86,7 +87,7 @@ async function submit() {
         <div class="login-heading">
           <div class="login-icon"><KeyRound :size="22" /></div>
           <h2>登录工作台</h2>
-          <p>使用演示账号进入系统，登录后身份决定可见页面与可执行操作</p>
+          <p>{{ USE_MOCK ? '使用演示账号进入系统，登录后身份决定可见页面与可执行操作' : '使用真实账号登录，切换角色请退出后重新登录' }}</p>
         </div>
 
         <form class="login-form" @submit.prevent="submit">
@@ -123,9 +124,9 @@ async function submit() {
           </button>
         </form>
 
-        <div class="divider"><span>演示账号快速填充</span></div>
+        <div v-if="USE_MOCK" class="divider"><span>演示账号快速填充</span></div>
 
-        <div class="account-grid">
+        <div v-if="USE_MOCK" class="account-grid">
           <button v-for="a in ACCOUNTS" :key="a.username" class="account-chip" :class="{ active: username === a.username }" @click="fill(a)">
             <span class="chip-avatar">{{ a.initials }}</span>
             <span class="chip-text">
@@ -135,13 +136,13 @@ async function submit() {
           </button>
         </div>
 
-        <div class="login-tip">
+        <div v-if="USE_MOCK" class="login-tip">
           <ShieldCheck :size="14" />
           <span>初始密码统一为 <b>{{ DEFAULT_PASSWORD }}</b>；采用 Mock JWT（HS256 · 24h），无 Token 返回 401，越权返回 403。</span>
         </div>
       </div>
 
-      <div class="login-footer">XX科技 · 教学演示系统 · 不涉及真实资金与真实认证</div>
+      <div class="login-footer">XX科技 · 教学演示系统 · {{ USE_MOCK ? '不涉及真实资金与真实认证' : '不涉及真实资金' }}</div>
     </section>
   </div>
 </template>
