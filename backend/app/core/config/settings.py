@@ -115,6 +115,12 @@ class Settings(BaseSettings):
     SESSION_IDLE_TTL_SECONDS: int = 1800
     SESSION_MAX_AGE_SECONDS: int = 86400
 
+    # ---- 画像缓存（FR-201，表设计第八节 profile:{customer_id}）----
+    PROFILE_CACHE_TTL_SECONDS: int = 7 * 86400
+
+    # ---- 适当性（架构 4.1）----
+    SUITABILITY_MATRIX_FILE: str = "suitability.yaml"  # 相对 app/config_data/
+
     @field_validator("LOG_DIR", mode="after")
     @classmethod
     def _resolve_log_dir(cls, value: Path) -> Path:

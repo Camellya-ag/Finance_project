@@ -40,3 +40,43 @@ EMPLOYEE_ROLE_CODES: frozenset[RoleCode] = frozenset(EMPLOYEE_ROLE_TO_CODE.value
 USER_STATUS_ACTIVE = "正常"
 ROLE_STATUS_ENABLED = "启用"
 ROLE_STATUS_DISABLED = "停用"
+
+# ---- 风险等级（OQ-11：库内同时存名称和代码，比较只用代码）----
+CUSTOMER_RISK_CODES: tuple[str, ...] = ("C1", "C2", "C3", "C4", "C5")
+CUSTOMER_RISK_NAMES: dict[str, str] = {
+    "C1": "保守型",
+    "C2": "稳健型",
+    "C3": "平衡型",
+    "C4": "进取型",
+    "C5": "激进型",
+}
+PRODUCT_RISK_CODES: tuple[str, ...] = ("R1", "R2", "R3", "R4", "R5")
+
+
+def risk_rank(code: str) -> int:
+    """C1–C5、R1–R5 的数字档位 1–5。比较等级一律用它，不比较字符串。"""
+    if len(code) != 2 or code[0] not in "CR" or code[1] not in "12345":
+        raise ValueError(f"不是合法的风险等级代码: {code!r}")
+    return int(code[1])
+
+
+def more_conservative(a: str, b: str) -> str:
+    """两个客户等级里更保守的一个（OQ-25：正式等级取问卷与研判中更保守的）。"""
+    return a if risk_rank(a) <= risk_rank(b) else b
+
+
+# ---- 风评问卷分档（OQ-02，需求 Phase 2）：0–20 C1，21–40 C2，41–60 C3，61–80 C4，81–100 C5 ----
+QUESTIONNAIRE_BANDS: tuple[tuple[int, int, str], ...] = (
+    (0, 20, "C1"),
+    (21, 40, "C2"),
+    (41, 60, "C3"),
+    (61, 80, "C4"),
+    (81, 100, "C5"),
+)
+
+
+def questionnaire_level(score: int) -> str:
+    for low, high, code in QUESTIONNAIRE_BANDS:
+        if low <= score <= high:
+            return code
+    raise ValueError(f"问卷总分超出 0–100: {score}")

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 
-from app.api import admin, auth, chat, health, knowledge
+from app.api import admin, auth, chat, health, knowledge, profile, suitability
 
 
 def register_routers(app: FastAPI) -> None:
@@ -13,3 +13,5 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(admin.router)
     app.include_router(knowledge.router)
     app.include_router(chat.router)
+    app.include_router(profile.router)
+    app.include_router(suitability.router)

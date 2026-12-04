@@ -1,0 +1,29 @@
+# 适当性矩阵（架构 4.1，决策记录 OQ-01）。由 app/service/suitability.py 在启动时读取，不含任何密钥。
+# 当前版本按需求口径；内部口径（C1 可买 R2、C3/C4 签揭示书可买 R4/R5）与此不同，答辩时说明。
+# 适当性检查结果带上 version（FR-208）。改矩阵时改 version，不覆盖旧值的含义。
+version: v1-requirement
+
+# 客户正式等级 → 允许的最高产品等级
+max_product_level:
+  C1: R1
+  C2: R2
+  C3: R3
+  C4: R4
+  C5: R5
+
+# 熔断（FR-205），优先于矩阵
+circuit_breakers:
+  # 年龄 < min 或 > max：标记"需人工审核"，不放行。边界值本身正常（18 岁、80 岁）
+  age:
+    min: 18
+    max: 80
+  # 无收入（annual_income = 0）且总资产 < asset_below：最高只到 cap
+  no_income_low_asset:
+    asset_below: "10000"
+    cap: R2
+
+# need_disclosure：需求口径没有"签揭示书可买"的档位，本版本恒为 false（架构 4.1）
+need_disclosure: false
+
+# 只有这些产品状态可以申购或推荐
+sellable_status: [在售]
