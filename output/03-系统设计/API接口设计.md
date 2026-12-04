@@ -286,7 +286,7 @@ data: [DONE]
  "extracted_tags": [{"tag": "risk_preference", "value": "保守", "source": "AI对话提取", "confidence": 0.6, "evidence": "我不能接受本金亏损"}]}
 ```
 
-画像已存在时返回 400。`dialogue_text` 可选；传了就调用标签抽取（FR-202），`extracted_tags` 的五个字段就是 FR-202 的验收字段。
+画像已存在时返回 400。`dialogue_text` 可选；传了就调用标签抽取（FR-202），`extracted_tags` 的五个字段就是 FR-202 的验收字段。理财顾问只能给自己名下（`advisor_id` 是本人）的客户创建画像，其他客户返回 403（D3 实现时定）。
 
 **查询画像**：返回画像字段、正式风险等级（名称与代码）、问卷分、研判分、风评有效期、`need_manual_review`、有效标签列表。客户本人看不到研判分和冲突记录。没有画像时返回 404，`message` 为"请先完成风险测评"（FR-808）。
 
@@ -315,6 +315,7 @@ data: [DONE]
 - 未答满 16 题、题号重复、选项不在 A–D，返回 400（FR-206）。
 - 同一 `request_id` 再次提交，返回第一次的结果，不新增记录（FR-207）。
 - `formal_risk_level_code` 是与画像研判等级比较后、更保守的那个（OQ-25），两者不一致时 `need_manual_review` 为 true。
+- 客户还没有画像时，提交风评会在同一事务里自动建一条画像，把等级写上去（FR-808 的空画像客户走这条路径，D3 实现时定）。
 
 **适当性检查**
 
