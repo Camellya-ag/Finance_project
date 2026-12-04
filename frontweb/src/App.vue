@@ -1,17 +1,30 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import zhCn from 'element-plus/dist/locale/zh-cn.mjs'
 import {
   LayoutDashboard, Headset, Sparkles, ShieldAlert, Database,
   ArrowLeftRight, UsersRound, ChevronsLeft, ChevronsRight, Bell,
-  CheckCircle2, ChevronRight, Bot, ClipboardList, BookOpen, Network,
-  LogOut, CircleAlert, ClipboardCheck,
+  ChevronRight, Bot, ClipboardList, BookOpen, Network,
+  LogOut, ClipboardCheck,
 } from 'lucide-vue-next'
 import { store, ROLES } from './store'
 import { USE_MOCK } from './api/index.js'
 
 const route = useRoute()
 const router = useRouter()
+
+// 统一提示：store.notify 仍只改状态，这里用 ElMessage 呈现（错误 4.5s，成功 3s）
+watch(() => store.toast, (toast) => {
+  if (!toast) return
+  ElMessage({
+    message: toast.message,
+    type: toast.type === 'error' ? 'error' : 'success',
+    duration: toast.type === 'error' ? 4500 : 3000,
+    grouping: true,
+  })
+})
 
 const navGroups = [
   { label: '总览', items: [{ path: '/dashboard', name: 'dashboard', label: '工作台', icon: LayoutDashboard }] },
@@ -59,6 +72,7 @@ function logout() {
 </script>
 
 <template>
+  <el-config-provider :locale="zhCn">
   <div v-if="!store.isLoggedIn" class="auth-view"><router-view /></div>
 
   <div v-else class="app-shell">
@@ -107,19 +121,25 @@ function logout() {
           <strong>{{ currentTitle }}</strong>
         </div>
         <div class="topbar-right">
-          <button class="icon-btn" title="收起/展开导航" @click="store.navCollapsed = !store.navCollapsed">
-            <ChevronsLeft v-if="!store.navCollapsed" :size="16" />
-            <ChevronsRight v-else :size="16" />
-          </button>
+          <el-button circle title="收起/展开导航" aria-label="收起或展开导航" @click="store.navCollapsed = !store.navCollapsed">
+            <ChevronsLeft v-if="!store.navCollapsed" :size="15" />
+            <ChevronsRight v-else :size="15" />
+          </el-button>
           <div v-if="store.demoSwitch" class="role-switch" title="仅演示：默认关闭，配置 VITE_DEMO_SWITCH=true 才显示">
             <label>仅演示身份</label>
-            <select :value="store.role" @change="store.switchRole($event.target.value)">
-              <option v-for="r in ROLES" :key="r.key" :value="r.key">{{ r.label }} · {{ r.user }}</option>
-            </select>
+            <el-select
+              :model-value="store.role"
+              size="small"
+              style="width: 168px"
+              aria-label="仅演示身份切换"
+              @change="store.switchRole"
+            >
+              <el-option v-for="r in ROLES" :key="r.key" :value="r.key" :label="`${r.label} · ${r.user}`" />
+            </el-select>
           </div>
-          <button v-if="USE_MOCK" class="icon-btn" title="通知" @click="store.notify('当前有 3 条待处理预警')">
-            <Bell :size="16" /><span class="badge-dot"></span>
-          </button>
+          <el-badge v-if="USE_MOCK" is-dot>
+            <el-button circle title="通知" aria-label="通知" @click="store.notify('当前有 3 条待处理预警')"><Bell :size="15" /></el-button>
+          </el-badge>
           <div class="user-block">
             <div class="avatar" :title="store.user?.name">{{ store.currentRole.initials }}</div>
             <div class="user-meta">
@@ -127,7 +147,7 @@ function logout() {
               <small>{{ store.currentRole.tag }}</small>
             </div>
           </div>
-          <button class="icon-btn" title="退出登录" @click="logout"><LogOut :size="16" /></button>
+          <el-button circle title="退出登录" aria-label="退出登录" @click="logout"><LogOut :size="15" /></el-button>
         </div>
       </header>
 
@@ -135,25 +155,15 @@ function logout() {
         <router-view />
       </main>
     </div>
-
-    <transition name="fade">
-      <div v-if="store.toast" class="toast" :key="store.toast.id" :class="store.toast.type">
-        <CircleAlert v-if="store.toast.type === 'error'" :size="16" color="#fca5a5" />
-        <CheckCircle2 v-else :size="16" color="#6ee7b7" />
-        {{ store.toast.message }}
-      </div>
-    </transition>
   </div>
+  </el-config-provider>
 </template>
 
 <style scoped>
-.fade-enter-active, .fade-leave-active { transition: opacity .2s ease; }
-.fade-enter-from, .fade-leave-to { opacity: 0; }
 .auth-view { min-height: 100vh; }
 .user-block { display: flex; align-items: center; gap: 9px; padding-left: 4px; }
 .user-meta { display: grid; line-height: 1.3; }
 .user-meta b { font-size: 12px; color: var(--navy-800); }
 .user-meta small { font-size: 10px; color: var(--muted); }
-.toast.error { background: #7f1d1d; }
 @media (max-width: 1180px) { .user-meta { display: none; } }
 </style>
