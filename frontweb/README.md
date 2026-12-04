@@ -23,7 +23,7 @@ VITE_API_BASE_URL=/api
 VITE_DEMO_SWITCH=false
 ```
 
-启动后端（默认 `http://127.0.0.1:8000`），然后：
+启动后端（默认 `http://127.0.0.1:8010`），然后：
 
 ```bash
 npm run dev
@@ -68,7 +68,7 @@ npm run build
 | `VITE_API_BASE_URL` | `/api` | 接口前缀 |
 | `VITE_DEMO_SWITCH` | `false` | 仅 Mock 模式下允许免密切换身份；真实后端模式强制关闭 |
 | `VITE_DEMO_TODAY` | 系统日期 | 覆盖“今天”，用于演示风评过期等时间边界 |
-| `VITE_BACKEND_TARGET` | `http://127.0.0.1:8000` | 开发期 `/api` 代理目标 |
+| `VITE_BACKEND_TARGET` | `http://127.0.0.1:8010` | 开发期 `/api` 代理目标 |
 
 ## 前端约定
 

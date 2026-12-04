@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     # ---- 应用 ----
     APP_ENV: str = "development"
     APP_HOST: str = "127.0.0.1"
-    APP_PORT: int = 8000
+    APP_PORT: int = 8010
 
     # ---- 本机 MySQL（不在 Docker 里，架构 D-05）----
     MYSQL_HOST: str = "127.0.0.1"

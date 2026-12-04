@@ -36,13 +36,13 @@ UV_PROJECT_ENVIRONMENT=.venv uv sync
 .venv/Scripts/python.exe scripts/check_env.py
 
 # 6. 启动（单 worker；--no-access-log 关掉会记录查询串的默认访问日志）
-.venv/Scripts/python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+.venv/Scripts/python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8010 --no-access-log
 ```
 
 启动后：
 
-- `http://127.0.0.1:8000/api/health`：5 个组件的 up/down，HTTP 始终 200
-- `http://127.0.0.1:8000/docs` 或 `/api/docs`：Swagger
+- `http://127.0.0.1:8010/api/health`：5 个组件的 up/down，HTTP 始终 200
+- `http://127.0.0.1:8010/docs` 或 `/api/docs`：Swagger
 - `POST /api/auth/login`：种子账号见下表，口令都是 `Test@1234`
 
 | 账号 | 身份 |

@@ -1,7 +1,7 @@
 """FastAPI 入口。
 
 启动：在 backend/ 下执行
-    .venv/Scripts/python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+    .venv/Scripts/python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8010 --no-access-log
 （Uvicorn 只跑 1 个 worker，D-04；--no-access-log 关掉带查询串的默认访问日志，架构 4.10）
 
 启动时只校验连通性（SELECT 1），不做任何 DDL：没有 create_all，也没有 ALTER（架构五）。
