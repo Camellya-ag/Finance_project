@@ -1,0 +1,106 @@
+"""应用配置：只从仓库根目录的 .env 和进程环境变量读取。
+
+- .env 路径按本文件位置推出（backend/app/core/config → 仓库根），不依赖当前工作目录。
+- 进程环境变量优先于 .env，测试和 init_db 的临时实例靠它覆盖连接参数。
+- 密码类字段用 SecretStr，repr 和日志里不会出现明文。
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# backend/app/core/config/settings.py → parents[4] 是仓库根
+REPO_ROOT = Path(__file__).resolve().parents[4]
+BACKEND_ROOT = REPO_ROOT / "backend"
+ENV_FILE = REPO_ROOT / ".env"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=ENV_FILE,
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=True,
+    )
+
+    # ---- 应用 ----
+    APP_ENV: str = "development"
+    APP_HOST: str = "127.0.0.1"
+    APP_PORT: int = 8000
+
+    # ---- 本机 MySQL（不在 Docker 里，架构 D-05）----
+    MYSQL_HOST: str = "127.0.0.1"
+    MYSQL_PORT: int = 3306
+    MYSQL_DB: str = "wealth"
+    MYSQL_RO_DB: str = "wealth_ro"
+    APP_RW_USER: str = "app_rw"
+    APP_RW_PASSWORD: SecretStr = SecretStr("")
+    NL2SQL_RO_USER: str = "nl2sql_ro"
+    NL2SQL_RO_PASSWORD: SecretStr = SecretStr("")
+    # 管理员账号只给 scripts/init_db.py 用，应用不使用
+    MYSQL_ADMIN_USER: str = "root"
+    MYSQL_ADMIN_PASSWORD: SecretStr = SecretStr("")
+    DB_POOL_SIZE: int = 10
+    DB_MAX_OVERFLOW: int = 10
+    DB_POOL_RECYCLE_SECONDS: int = 3600
+    # 只读账号每个连接的查询上限（表设计 4.2）
+    NL2SQL_MAX_EXECUTION_MS: int = 3000
+
+    # ---- 认证（API 1.4）----
+    JWT_SECRET: SecretStr = SecretStr("")
+    JWT_EXPIRE_HOURS: int = 24
+    JWT_RENEW_THRESHOLD_HOURS: int = 12
+
+    # ---- 登录限流（API 七、基项目差异清单 Q6）----
+    LOGIN_RATE_LIMIT_ENABLED: bool = True
+    LOGIN_RATE_LIMIT: int = Field(default=30, gt=0)
+    LOGIN_RATE_WINDOW_SECONDS: int = Field(default=60, gt=0)
+
+    # ---- 日志 ----
+    LOG_DIR: Path = BACKEND_ROOT / "logs"
+    LOG_LEVEL: str = "INFO"
+
+    # ---- Redis ----
+    REDIS_URL: str = "redis://127.0.0.1:6379/0"
+    PERM_CACHE_TTL_SECONDS: int = 300
+
+    # ---- Milvus ----
+    MILVUS_URI: str = "http://127.0.0.1:19530"
+    MILVUS_TOKEN: SecretStr = SecretStr("")
+
+    # ---- Neo4j ----
+    NEO4J_URI: str = "bolt://127.0.0.1:7687"
+    NEO4J_USER: str = "neo4j"
+    NEO4J_PASSWORD: SecretStr = SecretStr("")
+
+    # ---- MinIO（与 Milvus 共用一个实例，按 bucket 分开，D-03）----
+    MINIO_ENDPOINT: str = "127.0.0.1:9000"
+    MINIO_ACCESS_KEY: SecretStr = SecretStr("")
+    MINIO_SECRET_KEY: SecretStr = SecretStr("")
+    MINIO_BUCKET: str = "wealth-docs"
+    MINIO_SECURE: bool = False
+
+    # ---- 健康检查 ----
+    HEALTH_TIMEOUT_SECONDS: float = 2.0
+
+    @field_validator("LOG_DIR", mode="after")
+    @classmethod
+    def _resolve_log_dir(cls, value: Path) -> Path:
+        """相对路径按 backend/ 解析，避免随启动目录变化。"""
+        return value if value.is_absolute() else (BACKEND_ROOT / value).resolve()
+
+    def require_jwt_secret(self) -> str:
+        """取 JWT 密钥。没配或太短时直接报错，不用任何默认值顶替。"""
+        secret = self.JWT_SECRET.get_secret_value()
+        if len(secret) < 32:
+            raise RuntimeError("JWT_SECRET 未配置或少于 32 个字符，请在仓库根目录 .env 中设置")
+        return secret
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
