@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import {
-  ShieldAlert, Search, X, Radio, FileWarning, CheckCircle2, XCircle,
+  ShieldAlert, Search, Radio, FileWarning, CheckCircle2, XCircle,
   Clock3, Zap, AlertTriangle, Send,
 } from 'lucide-vue-next'
 import api from '../api/index.js'
@@ -129,8 +129,8 @@ async function runGradeTest() {
 }
 
 // 分级文案只用「红色/黄色/蓝色」，处置状态只前进
-const levelTag = { red: 'tag-red', yellow: 'tag-amber', blue: 'tag-blue' }
-const statusTag = { pending: 'tag-red', processing: 'tag-amber', confirmed: 'tag-green', excluded: 'tag-gray' }
+const levelTag = { red: 'danger', yellow: 'warning', blue: 'primary' }
+const statusTag = { pending: 'danger', processing: 'warning', confirmed: 'success', excluded: 'info' }
 const statusLabel = { pending: '未处理', processing: '处理中', confirmed: '已确认', excluded: '已排除' }
 const EVENT_LABEL = {
   risk_alert: '风控预警', profile_update: '画像更新', work_order_change: '工单变更',
@@ -355,19 +355,19 @@ async function simulate() {
         <p class="page-desc">{{ AML_RULES.length }} 条反洗钱规则 · 待核查线索分级 · 先持久化后广播 · 一步处置</p>
       </div>
       <div class="page-actions">
-        <span class="tag tag-green"><Radio :size="12" /> event:risk_alert 已订阅</span>
-        <select v-model="scenario" title="选择模拟交易场景" style="max-width:260px">
-          <option v-for="s in SCENARIOS" :key="s.key" :value="s.key">{{ s.label }}</option>
-        </select>
-        <button class="btn" @click="runGradeTest"><FileWarning :size="14" /> 分级用例</button>
-        <button class="btn btn-primary" @click="simulate"><Zap :size="14" /> 模拟交易触发</button>
+        <el-tag size="small" type="success"><Radio :size="12" style="margin-right:3px" /> event:risk_alert 已订阅</el-tag>
+        <el-select v-model="scenario" title="选择模拟交易场景" style="width:230px">
+          <el-option v-for="s in SCENARIOS" :key="s.key" :value="s.key" :label="s.label" />
+        </el-select>
+        <el-button @click="runGradeTest"><FileWarning :size="14" style="margin-right:3px" /> 分级用例</el-button>
+        <el-button type="primary" @click="simulate"><Zap :size="14" style="margin-right:3px" /> 模拟交易触发</el-button>
       </div>
     </div>
 
     <div v-if="gradeResult" class="card mb-16">
       <div class="card-head">
         <h3 class="card-title"><FileWarning :size="15" /> OQ-03 预警分级验收</h3>
-        <span class="tag" :class="gradeResult.every((r) => r.ok) ? 'tag-green' : 'tag-red'">{{ gradeResult.filter((r) => r.ok).length }} / {{ gradeResult.length }} 通过</span>
+        <el-tag size="small" :type="gradeResult.every((r) => r.ok) ? 'success' : 'danger'">{{ gradeResult.filter((r) => r.ok).length }} / {{ gradeResult.length }} 通过</el-tag>
       </div>
       <div style="padding:10px 18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 20px">
         <div v-for="(r, i) in gradeResult" :key="i" class="row between" style="padding:5px 0;border-bottom:1px dashed var(--border)">
@@ -399,46 +399,54 @@ async function simulate() {
             <div class="card-sub">分级：1 条且无历史→蓝 · 2–3 条或 1 条加历史→黄 · ≥4 条或 ≥3 条加历史→红，再与规则等级就高</div>
           </div>
           <div class="row wrap">
-            <div class="pill-nav">
-              <button v-for="l in [['all','全部'],['red','红色'],['yellow','黄色'],['blue','蓝色']]" :key="l[0]" class="pill" :class="{ active: levelFilter === l[0] }" @click="levelFilter = l[0]">{{ l[1] }}</button>
-            </div>
-            <select v-model="statusFilter">
-              <option value="all">全部状态</option>
-              <option value="pending">未处理</option>
-              <option value="processing">处理中</option>
-              <option value="confirmed">已确认</option>
-              <option value="excluded">已排除</option>
-            </select>
+            <el-radio-group v-model="levelFilter" size="small">
+              <el-radio-button v-for="l in [['all','全部'],['red','红色'],['yellow','黄色'],['blue','蓝色']]" :key="l[0]" :value="l[0]">{{ l[1] }}</el-radio-button>
+            </el-radio-group>
+            <el-select v-model="statusFilter" style="width:110px">
+              <el-option value="all" label="全部状态" />
+              <el-option value="pending" label="未处理" />
+              <el-option value="processing" label="处理中" />
+              <el-option value="confirmed" label="已确认" />
+              <el-option value="excluded" label="已排除" />
+            </el-select>
           </div>
         </div>
         <div style="padding:12px 16px;border-bottom:1px solid var(--border)">
-          <div style="position:relative;max-width:300px">
-            <Search :size="14" style="position:absolute;left:11px;top:10px;color:#94a3b8" />
-            <input v-model="keyword" placeholder="搜索客户或线索编号" style="width:100%;padding:8px 12px 8px 33px;border:1px solid var(--border);border-radius:8px;outline:none;font-size:12.5px" />
-          </div>
+          <el-input v-model="keyword" placeholder="搜索客户或线索编号" clearable style="max-width:300px">
+            <template #prefix><Search :size="14" /></template>
+          </el-input>
         </div>
-        <table class="table">
-          <thead><tr><th>线索编号</th><th>客户</th><th>级别</th><th>命中规则</th><th>金额</th><th>状态</th><th></th></tr></thead>
-          <tbody>
-            <tr v-for="a in filtered" :key="a.id" style="cursor:pointer" @click="open(a)">
-              <td class="num tiny">{{ a.id }}</td>
-              <td class="strong">{{ store.isStaff ? a.customer : a.customer.slice(0, 1) + '**' }}</td>
-              <td><span class="tag" :class="levelTag[a.level]">{{ a.levelLabel }}</span></td>
-              <td><span class="num">{{ a.rules.length }}</span> 条 · <span class="tiny">{{ a.rules[0]?.id }}</span></td>
-              <td class="num">¥{{ store.isStaff ? a.amount : '***' }}</td>
-              <td><span class="tag" :class="statusTag[a.status]">{{ a.statusLabel }}</span></td>
-              <td><button class="btn btn-sm" @click.stop="open(a)">详情</button></td>
-            </tr>
-            <tr v-if="!filtered.length"><td colspan="7" class="empty">暂无符合条件的待核查线索</td></tr>
-          </tbody>
-        </table>
+        <el-table :data="filtered" style="width:100%" :row-style="{ cursor: 'pointer' }" @row-click="open">
+          <el-table-column label="线索编号">
+            <template #default="{ row }"><span class="num tiny">{{ row.id }}</span></template>
+          </el-table-column>
+          <el-table-column label="客户">
+            <template #default="{ row }"><span class="strong">{{ store.isStaff ? row.customer : row.customer.slice(0, 1) + '**' }}</span></template>
+          </el-table-column>
+          <el-table-column label="级别">
+            <template #default="{ row }"><el-tag size="small" :type="levelTag[row.level]">{{ row.levelLabel }}</el-tag></template>
+          </el-table-column>
+          <el-table-column label="命中规则">
+            <template #default="{ row }"><span class="num">{{ row.rules.length }}</span> 条 · <span class="tiny">{{ row.rules[0]?.id }}</span></template>
+          </el-table-column>
+          <el-table-column label="金额" align="right">
+            <template #default="{ row }"><span class="num">¥{{ store.isStaff ? row.amount : '***' }}</span></template>
+          </el-table-column>
+          <el-table-column label="状态">
+            <template #default="{ row }"><el-tag size="small" :type="statusTag[row.status]">{{ row.statusLabel }}</el-tag></template>
+          </el-table-column>
+          <el-table-column width="80">
+            <template #default="{ row }"><el-button size="small" @click.stop="open(row)">详情</el-button></template>
+          </el-table-column>
+          <template #empty><span class="tiny muted">暂无符合条件的待核查线索</span></template>
+        </el-table>
       </section>
 
       <div class="grid" style="gap:16px">
         <section class="card">
           <div class="card-head">
             <h3 class="card-title"><Radio :size="15" /> 事件总线（6 类）</h3>
-            <span class="tag tag-gray">{{ EVENT_TYPES.length }} 类 · {{ store.events.length }} 条本次事件</span>
+            <el-tag size="small" type="info" effect="plain">{{ EVENT_TYPES.length }} 类 · {{ store.events.length }} 条本次事件</el-tag>
           </div>
           <div style="padding:10px 16px 16px">
             <div v-for="e in eventBoard" :key="e.type" style="padding:8px 0;border-bottom:1px dashed var(--border)">
@@ -450,7 +458,7 @@ async function simulate() {
             </div>
             <div class="tiny muted mt-12">最近事件流（本次操作优先）</div>
             <div v-for="(e, i) in eventStream.slice(0, 5)" :key="i" class="tiny mt-8" style="color:var(--text-secondary)">
-              <span class="tag tag-gray">{{ e.event }}</span> {{ e.time }} · {{ e.detail }}
+              <el-tag size="small" type="info" effect="plain">{{ e.event }}</el-tag> {{ e.time }} · {{ e.detail }}
             </div>
           </div>
         </section>
@@ -458,7 +466,7 @@ async function simulate() {
         <section class="card">
           <div class="card-head">
             <h3 class="card-title"><FileWarning :size="15" /> 客户关注记录</h3>
-            <span class="tag tag-purple">suspicious_intent</span>
+            <el-tag size="small" color="#f2ecff" style="color:#7c3aed;border-color:#e3d5ff">suspicious_intent</el-tag>
           </div>
           <div style="padding:10px 16px 16px">
             <div class="tiny muted mb-12">同一会话第 3 次询问转账限额 / 拆分转账 / 规避大额报告才生成，第 2 次不生成。</div>
@@ -472,7 +480,7 @@ async function simulate() {
         </section>
 
         <section class="card">
-          <div class="card-head"><h3 class="card-title"><FileWarning :size="15" /> 规则命中分布</h3><span class="tag tag-gray">规则库 {{ AML_RULES.length }} 条</span></div>
+          <div class="card-head"><h3 class="card-title"><FileWarning :size="15" /> 规则命中分布</h3><el-tag size="small" type="info" effect="plain">规则库 {{ AML_RULES.length }} 条</el-tag></div>
           <div style="padding:16px">
             <div v-for="r in ruleDistribution" :key="r.id" class="mb-16">
               <div class="row between tiny mb-8"><span>{{ r.id }} {{ r.name }}</span><b>{{ r.pct }}%</b></div>
@@ -484,66 +492,56 @@ async function simulate() {
       </div>
     </div>
 
-    <div v-if="drawerOpen && selected" class="drawer-mask" @click="drawerOpen = false">
-      <aside class="drawer" @click.stop>
-        <div class="drawer-head">
-          <div>
-            <div class="row"><span class="tag" :class="levelTag[selected.level]">{{ selected.levelLabel }}</span><span class="tag" :class="statusTag[selected.status]">{{ selected.statusLabel }}</span><span class="tag tag-gray">置信度 {{ selected.confidence }}</span></div>
-            <h2 style="font-size:17px;margin:10px 0 4px;color:var(--navy-900)">{{ selected.title }}</h2>
-            <div class="tiny muted">{{ selected.id }} · {{ selected.time }} · 规则版本 {{ selected.ruleVersion || RULE_VERSION }}</div>
-          </div>
-          <button class="icon-btn" @click="drawerOpen = false"><X :size="16" /></button>
+    <el-drawer v-model="drawerOpen" title="待核查线索详情" size="min(520px, 100%)">
+      <template v-if="selected">
+        <div style="padding:0 0 10px">
+          <div class="row"><el-tag size="small" :type="levelTag[selected.level]">{{ selected.levelLabel }}</el-tag><el-tag size="small" :type="statusTag[selected.status]">{{ selected.statusLabel }}</el-tag><el-tag size="small" type="info" effect="plain">置信度 {{ selected.confidence }}</el-tag></div>
+          <h2 style="font-size:17px;margin:10px 0 4px;color:var(--navy-900)">{{ selected.title }}</h2>
+          <div class="tiny muted">{{ selected.id }} · {{ selected.time }} · 规则版本 {{ selected.ruleVersion || RULE_VERSION }}</div>
         </div>
-        <div class="drawer-body">
-          <div class="grid grid-2 mb-16">
-            <div class="card card-pad"><div class="tiny muted">客户</div><div class="strong mt-8">{{ selected.customer }}</div></div>
-            <div class="card card-pad"><div class="tiny muted">交易金额</div><div class="strong mt-8">¥{{ selected.amount }}</div></div>
-            <div class="card card-pad"><div class="tiny muted">30 天历史窗口</div><div class="strong mt-8">{{ selected.hasHistory30d ? '存在同类历史' : '无同类历史' }}</div></div>
-            <div class="card card-pad"><div class="tiny muted">关联工单</div><div class="strong mt-8 tiny">{{ selected.workOrder || '无（可疑意图来源）' }}</div></div>
-          </div>
-
-          <h3 class="card-title mb-12"><AlertTriangle :size="15" /> 命中规则（{{ selected.rules.length }}）</h3>
-          <div v-for="r in selected.rules" :key="r.id" class="card card-pad mb-12" style="border-left:3px solid #dc2626">
-            <div class="row between"><b class="small">{{ r.id }} · {{ r.name }}</b><span class="tag tag-gray">{{ RULE_MAP[r.id]?.risk || '命中' }}</span></div>
-            <div class="tiny muted mt-8">命中依据：{{ r.hit }}</div>
-            <div class="tiny muted mt-8">规则版本：{{ r.ruleVersion || RULE_VERSION }}</div>
-          </div>
-
-          <h3 class="card-title mt-24 mb-12"><Clock3 :size="15" /> 处置流转</h3>
-          <div class="card card-pad">
-            <div v-for="(s, i) in timeline" :key="i" class="row" style="align-items:flex-start;padding:7px 0">
-              <CheckCircle2 v-if="s[2]" :size="15" color="#16a34a" style="flex:0 0 15px;margin-top:2px" />
-              <Clock3 v-else :size="15" color="#cbd5e1" style="flex:0 0 15px;margin-top:2px" />
-              <div style="flex:1"><div class="small strong">{{ s[0] }}</div><div class="tiny muted">{{ s[1] }}</div></div>
-            </div>
-          </div>
-
-          <div class="notice mt-16" style="font-size:11.5px">待核查线索不等于可疑交易结论，也不等于已报送；模拟报送仅记录状态。演示简化，业务上应有独立复核。</div>
-
-          <label class="field mt-24">
-            <span>处理结论（确认或排除必填）</span>
-            <textarea v-model="handleResult" class="text-input" rows="3" :disabled="isFinal" placeholder="填写核查依据与处理结论…"></textarea>
-          </label>
-
-          <div class="row wrap mt-16" style="gap:8px">
-            <button v-if="selected.status === 'pending'" class="btn btn-primary" @click="startProcessing"><Clock3 :size="14" /> 标记处理中</button>
-            <template v-if="canHandle">
-              <button class="btn btn-danger" @click="settle('confirmed')"><CheckCircle2 :size="14" /> 确认线索</button>
-              <button class="btn" @click="settle('excluded')"><XCircle :size="14" /> 排除线索</button>
-            </template>
-            <button v-if="selected.status === 'confirmed'" class="btn" @click="report"><Send :size="14" /> {{ selected.reportStatus === '模拟报送' ? '已模拟报送' : '模拟报送' }}</button>
-            <span v-if="isFinal" class="tiny muted">已{{ selected.statusLabel }}，状态不可再修改</span>
-          </div>
-          <div class="tiny muted mt-12">trace_id: {{ selected.trace }} · 报送状态：{{ selected.reportStatus }} · 置信度 {{ selected.confidence }}</div>
+        <div class="grid grid-2 mb-16">
+          <div class="card card-pad"><div class="tiny muted">客户</div><div class="strong mt-8">{{ selected.customer }}</div></div>
+          <div class="card card-pad"><div class="tiny muted">交易金额</div><div class="strong mt-8">¥{{ selected.amount }}</div></div>
+          <div class="card card-pad"><div class="tiny muted">30 天历史窗口</div><div class="strong mt-8">{{ selected.hasHistory30d ? '存在同类历史' : '无同类历史' }}</div></div>
+          <div class="card card-pad"><div class="tiny muted">关联工单</div><div class="strong mt-8 tiny">{{ selected.workOrder || '无（可疑意图来源）' }}</div></div>
         </div>
-      </aside>
-    </div>
+
+        <h3 class="card-title mb-12"><AlertTriangle :size="15" /> 命中规则（{{ selected.rules.length }}）</h3>
+        <div v-for="r in selected.rules" :key="r.id" class="card card-pad mb-12" style="border-left:3px solid #dc2626">
+          <div class="row between"><b class="small">{{ r.id }} · {{ r.name }}</b><el-tag size="small" type="info" effect="plain">{{ RULE_MAP[r.id]?.risk || '命中' }}</el-tag></div>
+          <div class="tiny muted mt-8">命中依据：{{ r.hit }}</div>
+          <div class="tiny muted mt-8">规则版本：{{ r.ruleVersion || RULE_VERSION }}</div>
+        </div>
+
+        <h3 class="card-title mt-24 mb-12"><Clock3 :size="15" /> 处置流转</h3>
+        <div class="card card-pad">
+          <div v-for="(s, i) in timeline" :key="i" class="row" style="align-items:flex-start;padding:7px 0">
+            <CheckCircle2 v-if="s[2]" :size="15" color="#16a34a" style="flex:0 0 15px;margin-top:2px" />
+            <Clock3 v-else :size="15" color="#cbd5e1" style="flex:0 0 15px;margin-top:2px" />
+            <div style="flex:1"><div class="small strong">{{ s[0] }}</div><div class="tiny muted">{{ s[1] }}</div></div>
+          </div>
+        </div>
+
+        <el-alert class="mt-16" type="info" :closable="false">
+          <template #title><span style="font-size:11.5px">待核查线索不等于可疑交易结论，也不等于已报送；模拟报送仅记录状态。演示简化，业务上应有独立复核。</span></template>
+        </el-alert>
+
+        <div class="mt-24">
+          <div style="font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:7px">处理结论（确认或排除必填）</div>
+          <el-input v-model="handleResult" type="textarea" :rows="3" :disabled="isFinal" placeholder="填写核查依据与处理结论…" />
+        </div>
+
+        <div class="row wrap mt-16" style="gap:8px">
+          <el-button v-if="selected.status === 'pending'" type="primary" @click="startProcessing"><Clock3 :size="14" style="margin-right:3px" /> 标记处理中</el-button>
+          <template v-if="canHandle">
+            <el-button type="danger" plain @click="settle('confirmed')"><CheckCircle2 :size="14" style="margin-right:3px" /> 确认线索</el-button>
+            <el-button @click="settle('excluded')"><XCircle :size="14" style="margin-right:3px" /> 排除线索</el-button>
+          </template>
+          <el-button v-if="selected.status === 'confirmed'" @click="report"><Send :size="14" style="margin-right:3px" /> {{ selected.reportStatus === '模拟报送' ? '已模拟报送' : '模拟报送' }}</el-button>
+          <span v-if="isFinal" class="tiny muted">已{{ selected.statusLabel }}，状态不可再修改</span>
+        </div>
+        <div class="tiny muted mt-12">trace_id: {{ selected.trace }} · 报送状态：{{ selected.reportStatus }} · 置信度 {{ selected.confidence }}</div>
+      </template>
+    </el-drawer>
   </div>
 </template>
-
-<style scoped>
-.field { display: grid; gap: 7px; }
-.field > span { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
-.text-input { width: 100%; border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; font-size: 12.5px; outline: none; resize: vertical; }
-.text-input:disabled { background: var(--surface-soft); color: var(--muted); }
-</style>

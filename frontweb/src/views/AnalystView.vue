@@ -107,8 +107,8 @@ function refreshSchema() {
         <p class="page-desc">NL2SQL · 动态 Schema 注入（≤3 表 / 3–5 few-shot） · 只读安全校验 · 结果自然语言解读</p>
       </div>
       <div class="page-actions">
-        <span class="tag tag-purple"><ShieldCheck :size="12" /> 仅允许 SELECT</span>
-        <span class="tag tag-gray">最多 100 行 · LLM 前 10 行</span>
+        <el-tag size="small" color="#f2ecff" style="color:#7c3aed;border-color:#e3d5ff"><ShieldCheck :size="12" style="margin-right:3px" /> 仅允许 SELECT</el-tag>
+        <el-tag size="small" type="info" effect="plain">最多 100 行 · LLM 前 10 行</el-tag>
       </div>
     </div>
 
@@ -125,23 +125,23 @@ function refreshSchema() {
     >
       <template #context>
         <section class="card">
-          <div class="card-head"><h3 class="card-title"><Table2 :size="15" /> 按意图注入 Schema</h3><span class="tag tag-green">DDL ≤3 表</span></div>
+          <div class="card-head"><h3 class="card-title"><Table2 :size="15" /> 按意图注入 Schema</h3><el-tag size="small" type="success">DDL ≤3 表</el-tag></div>
           <div style="padding:10px 16px 14px">
             <div v-for="t in intentRows" :key="t.key" class="row between" style="padding:6px 0;border-bottom:1px dashed var(--border)">
               <span><b class="tiny">{{ t.label }}</b><br><span class="tiny muted" style="font-family:monospace">{{ t.tables.join(' / ') }}</span></span>
-              <span class="tag tag-gray" style="font-size:9px">{{ t.tableCount }} 表 · {{ t.fewshot }} shot</span>
+              <el-tag size="small" type="info" effect="plain">{{ t.tableCount }} 表 · {{ t.fewshot }} shot</el-tag>
             </div>
             <div class="tiny muted mt-12">每次仅注入上表之一：<b>DDL 不超过 3 张表、few-shot 3–5 个</b>，结果解读与 steps 块同步展示。</div>
           </div>
         </section>
 
         <section class="card">
-          <div class="card-head"><h3 class="card-title"><ShieldCheck :size="15" /> 安全校验</h3><span class="tag tag-gray">12 个用例</span></div>
+          <div class="card-head"><h3 class="card-title"><ShieldCheck :size="15" /> 安全校验</h3><el-tag size="small" type="info" effect="plain">12 个用例</el-tag></div>
           <div style="padding:12px 16px 14px" class="small">
             <div v-for="r in ['禁止 DROP / DELETE / UPDATE / INSERT', '禁止 ALTER / TRUNCATE / GRANT / REVOKE', '单条 SELECT · 拒绝小写绕过 / 注释夹带 / 分号拼接 / INTO OUTFILE', '结果超 100 行自动截断并提示', '按角色隔离数据范围与缓存']" :key="r" class="row" style="padding:4px 0;align-items:flex-start;color:var(--text-secondary)">
               <ShieldCheck :size="13" color="#16a34a" style="flex:0 0 13px;margin-top:3px" /> {{ r }}
             </div>
-            <button class="btn mt-12" style="width:100%" @click="runSafetyCases"><ShieldAlert :size="14" /> 安全用例（一键跑完 12 项）</button>
+            <el-button class="mt-12" style="width:100%" @click="runSafetyCases"><ShieldAlert :size="14" style="margin-right:3px" /> 安全用例（一键跑完 12 项）</el-button>
           </div>
         </section>
 
@@ -154,16 +154,16 @@ function refreshSchema() {
             <div class="kv"><span>缓存作用域</span><span>{{ cacheRole }}</span></div>
             <div class="kv"><span>缓存条数</span><span>{{ cache.size }}</span></div>
             <div class="kv"><span>在售产品</span><span>{{ productCount }} 只（含 R5 演示）</span></div>
-            <div class="notice mt-12" style="font-size:11px;padding:9px 11px">
-              <Info :size="13" style="flex:0 0 13px;margin-top:2px" /> 缓存键 = 查询 + 角色范围 + 数据时点；同一问题同角色再问显示「命中缓存」，换角色不命中。
-            </div>
+            <el-alert class="mt-12" type="info" :closable="false" show-icon>
+              <template #title><span style="font-size:11px">缓存键 = 查询 + 角色范围 + 数据时点；同一问题同角色再问显示「命中缓存」，换角色不命中。</span></template>
+            </el-alert>
             <div class="row mt-12" style="gap:8px;flex-wrap:wrap">
-              <label class="tiny muted row" style="gap:4px"><input v-model="simulateTimeout" type="checkbox" /> 模拟超时</label>
-              <label class="tiny muted row" style="gap:4px"><input v-model="simulateEmpty" type="checkbox" /> 模拟空结果</label>
-              <label class="tiny muted row" style="gap:4px"><input v-model="simulateLarge" type="checkbox" /> 模拟 >100 行</label>
-              <label class="tiny muted row" style="gap:4px"><input v-model="forceLimit20" type="checkbox" /> LIMIT 20 演示</label>
+              <el-checkbox v-model="simulateTimeout" size="small">模拟超时</el-checkbox>
+              <el-checkbox v-model="simulateEmpty" size="small">模拟空结果</el-checkbox>
+              <el-checkbox v-model="simulateLarge" size="small">模拟 &gt;100 行</el-checkbox>
+              <el-checkbox v-model="forceLimit20" size="small">LIMIT 20 演示</el-checkbox>
             </div>
-            <button class="btn mt-12" style="width:100%" @click="toggleRoleScope"><Zap :size="14" /> {{ cacheRoleOverride ? '恢复当前角色作用域' : '模拟换角色（验证缓存隔离）' }}</button>
+            <el-button class="mt-12" style="width:100%" @click="toggleRoleScope"><Zap :size="14" style="margin-right:3px" /> {{ cacheRoleOverride ? '恢复当前角色作用域' : '模拟换角色（验证缓存隔离）' }}</el-button>
           </div>
         </section>
 
@@ -175,7 +175,7 @@ function refreshSchema() {
           </div>
         </section>
 
-        <button class="btn" style="width:100%" @click="refreshSchema"><ListFilter :size="14" /> 刷新 Schema 缓存</button>
+        <el-button style="width:100%" @click="refreshSchema"><ListFilter :size="14" style="margin-right:3px" /> 刷新 Schema 缓存</el-button>
       </template>
     </ChatWorkspace>
   </div>

@@ -20,7 +20,7 @@ const result = ref(null)
 const customerId = ref(store.role === 'customer' ? store.customerId : '')
 const filters = ref({ keyword: '', product_type: '', risk_level: '', status: '' })
 const types = USE_MOCK ? ['货币型', '债券型', '混合型', '股票型', '现金管理', '国债', 'QDII'] : ['货币基金', '债券基金', '混合基金', '股票基金', '银行理财', '保险产品', '信托产品', '结构性存款']
-const riskTagType = { R1: 'success', R2: 'primary', R3: 'warning', R4: 'warning', R5: 'danger' }
+const riskTagType = { R1: 'success', R2: 'primary', R3: 'warning', R4: 'danger', R5: 'danger' }
 const reasons = {
   LEVEL_EXCEEDED: '产品风险等级高于客户可购买的最高等级',
   ASSESSMENT_EXPIRED: '风险测评已过期，请重新测评',

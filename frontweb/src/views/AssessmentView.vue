@@ -185,16 +185,16 @@ function runAcceptance() {
         <p class="page-desc">16 题 · 4 维度 · 0–100 分五档 · 问卷分与四维研判分分开存储</p>
       </div>
       <div class="page-actions">
-        <button class="btn" @click="runAcceptance"><FlaskConical :size="14" /> 一键验收</button>
-        <button v-if="submitted" class="btn" @click="reset"><RotateCcw :size="14" /> 重新测评</button>
-        <button class="btn" @click="router.push('/profile')"><ArrowRight :size="14" /> 查看客户画像</button>
+        <el-button @click="runAcceptance"><FlaskConical :size="14" style="margin-right:3px" /> 一键验收</el-button>
+        <el-button v-if="submitted" @click="reset"><RotateCcw :size="14" style="margin-right:3px" /> 重新测评</el-button>
+        <el-button @click="router.push('/profile')"><ArrowRight :size="14" style="margin-right:3px" /> 查看客户画像</el-button>
       </div>
     </div>
 
     <div v-if="acceptance" class="card mb-16">
       <div class="card-head">
         <h3 class="card-title"><FlaskConical :size="15" /> 验收用例结果</h3>
-        <span class="tag" :class="acceptance.every((a) => a.ok) ? 'tag-green' : 'tag-red'">{{ acceptance.filter((a) => a.ok).length }} / {{ acceptance.length }} 通过</span>
+        <el-tag size="small" :type="acceptance.every((a) => a.ok) ? 'success' : 'danger'">{{ acceptance.filter((a) => a.ok).length }} / {{ acceptance.length }} 通过</el-tag>
       </div>
       <div style="padding:12px 18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 20px">
         <div v-for="(a, i) in acceptance" :key="i" class="row between" style="padding:5px 0;border-bottom:1px dashed var(--border)">
@@ -209,26 +209,25 @@ function runAcceptance() {
         <section class="card">
           <div class="card-head">
             <h3 class="card-title"><ClipboardCheck :size="15" /> 第 {{ step + 1 }} / {{ totalSteps }} 部分 · {{ visibleQuestions[0]?.dim || '加载中' }}</h3>
-            <span class="tag tag-blue">已作答 {{ answeredCount }} / 16</span>
+            <el-tag size="small" type="primary">已作答 {{ answeredCount }} / 16</el-tag>
           </div>
-          <div style="padding:8px 24px 14px"><div class="progress" style="height:6px"><i :style="{ width: progress + '%' }"></i></div></div>
+          <div style="padding:8px 24px 14px"><el-progress :percentage="progress" :show-info="false" :stroke-width="6" /></div>
 
           <div style="padding:6px 24px 24px">
             <div v-for="(q, qi) in visibleQuestions" :key="q.id" class="question">
               <div class="q-title"><span class="q-index">{{ step * perPage + qi + 1 }}</span>{{ q.q }}</div>
-              <div class="options">
-                <button v-for="(opt, oi) in q.options" :key="oi" class="option" :class="{ selected: answers[q.id] === oi + 1 }" @click="choose(q.id, oi)">
-                  <span class="radio"><CheckCircle2 v-if="answers[q.id] === oi + 1" :size="13" /></span>
+              <el-radio-group :model-value="answers[q.id]" class="options" @update:model-value="(v) => choose(q.id, v - 1)">
+                <el-radio v-for="(opt, oi) in q.options" :key="oi" :value="oi + 1" class="option">
                   {{ typeof opt === 'string' ? opt : (Array.isArray(opt) ? opt[0] : (opt.text ?? opt.label)) }}
-                </button>
-              </div>
+                </el-radio>
+              </el-radio-group>
             </div>
           </div>
 
           <div class="wizard-foot">
-            <button class="btn" :disabled="step === 0" @click="step--"><ChevronLeft :size="14" /> 上一步</button>
-            <button v-if="step < totalSteps - 1" class="btn btn-primary" @click="step++">下一步 <ChevronRight :size="14" /></button>
-            <button v-else class="btn btn-gold" @click="submit"><CheckCircle2 :size="14" /> 提交并生成评级</button>
+            <el-button :disabled="step === 0" @click="step--"><ChevronLeft :size="14" style="margin-right:3px" /> 上一步</el-button>
+            <el-button v-if="step < totalSteps - 1" type="primary" @click="step++">下一步 <ChevronRight :size="14" style="margin-left:3px" /></el-button>
+            <el-button v-else class="btn-gold-el" @click="submit"><CheckCircle2 :size="14" style="margin-right:3px" /> 提交并生成评级</el-button>
           </div>
         </section>
 
@@ -238,9 +237,9 @@ function runAcceptance() {
             <div style="padding:16px 18px;font-size:12px;line-height:1.9;color:var(--text-secondary)">
               <p style="margin:0 0 10px">问卷分 =（原始分 − 16）/ 48 × 100，按需求分档；四维研判分满分 25+25+30+20，两者分开存储。</p>
               <div v-for="m in matrix" :key="m[0]" class="kv"><span>{{ m[0] }} · {{ m[1] }}</span><span>{{ m[2] }}</span></div>
-              <div class="notice mt-16" style="font-size:11px">
-                <ShieldCheck :size="14" style="flex:0 0 14px;margin-top:2px" /> 规则版本 {{ SUITABILITY_RULE_VERSION }} · 正式等级取问卷与研判中更保守者。
-              </div>
+              <el-alert type="info" :closable="false" show-icon class="mt-16" style="font-size:11px">
+                <span>规则版本 {{ SUITABILITY_RULE_VERSION }} · 正式等级取问卷与研判中更保守者。</span>
+              </el-alert>
             </div>
           </section>
 
@@ -254,10 +253,9 @@ function runAcceptance() {
           <section class="card">
             <div class="card-head"><h3 class="card-title"><ClipboardCheck :size="15" /> 测试客户答卷</h3></div>
             <div style="padding:12px 16px 16px">
-              <select v-model="demoCustomerId" style="width:100%;margin-bottom:8px" @change="loadDemo(demoCustomerId)">
-                <option value="" disabled>选择客户载入预置答卷</option>
-                <option v-for="c in candidateCustomers" :key="c.id" :value="c.id">{{ c.id }} · {{ c.name }}（期望 {{ c.questionnaireCode }}）</option>
-              </select>
+              <el-select v-model="demoCustomerId" placeholder="选择客户载入预置答卷" style="width:100%;margin-bottom:8px" @change="loadDemo">
+                <el-option v-for="c in candidateCustomers" :key="c.id" :value="c.id" :label="`${c.id} · ${c.name}（期望 ${c.questionnaireCode}）`" />
+              </el-select>
               <div class="tiny muted">7 位验收客户：张晓明 C2、王建国 C4、陈秀兰 C1、李伟 C3、赵鹏 C5、客户A C4、客户B C1。全选最低得 C1，全选最高得 C5。</div>
             </div>
           </section>
@@ -282,30 +280,29 @@ function runAcceptance() {
             <div class="muted small mt-8">问卷 {{ result.questionnaireCode }} · {{ result.questionnaireScore }} 分（原始 {{ result.raw }}/64） ｜ 研判 {{ result.profileCode }} · {{ result.profileScore }} 分 ｜ 取更保守者{{ result.needManualReview ? ' · 需人工复核' : '' }}</div>
           </div>
           <div class="result-actions">
-            <button class="btn btn-primary" @click="router.push('/profile')"><ArrowRight :size="14" /> 查看更新后的画像</button>
+            <el-button type="primary" @click="router.push('/profile')"><ArrowRight :size="14" style="margin-right:3px" /> 查看更新后的画像</el-button>
           </div>
         </div>
         <div class="result-grid">
-          <div><span>可购买最高风险等级</span><b class="tag tag-green">{{ result.maxRisk }}</b></div>
+          <div><span>可购买最高风险等级</span><el-tag size="small" type="success" style="justify-self:start">{{ result.maxRisk }}</el-tag></div>
           <div><span>风评有效期至</span><b>{{ result.validUntil }}</b></div>
           <div><span>规则版本</span><b>{{ SUITABILITY_RULE_VERSION }}</b></div>
           <div><span>trace_id</span><b class="mono">{{ result.trace_id }}</b></div>
         </div>
         <div class="result-grid" style="padding-top:0">
           <div><span>问卷等级 / 研判等级 / 正式等级</span><b>{{ result.questionnaireCode }} / {{ result.profileCode }} / {{ result.formalCode }}</b></div>
-          <div><span>人工复核</span><b :class="result.needManualReview ? 'tag tag-amber' : 'tag tag-green'">{{ result.needManualReview ? '需要' : '不需要' }}</b></div>
+          <div><span>人工复核</span><el-tag size="small" :type="result.needManualReview ? 'warning' : 'success'" style="justify-self:start">{{ result.needManualReview ? '需要' : '不需要' }}</el-tag></div>
           <div><span>重复提交</span><b>{{ result.deduped ? '命中同一 request_id，未新增记录' : '已写入风评记录' }}</b></div>
           <div><span>画像缓存</span><b>已失效 · profile:{{ store.customerId }} 已删除</b></div>
         </div>
-        <div v-if="result.ageFlag || result.incomeFlag || result.expired" class="notice red mt-16" style="margin-left:28px;margin-right:28px">
-          <CircleAlert :size="15" style="flex:0 0 15px;margin-top:2px" />
+        <el-alert v-if="result.ageFlag || result.incomeFlag || result.expired" type="error" :closable="false" show-icon class="mt-16" style="margin-left:28px;margin-right:28px">
           <span>
             熔断结果：{{ result.ageFlag ? '年龄触发人工审核；' : '' }}{{ result.incomeFlag ? '无收入且资产不足 1 万，仅允许 R1–R2；' : '' }}{{ result.expired ? '风评已过期，新申购与推荐被拒，赎回照常；' : '' }}以上限制已同步到适当性检查。
           </span>
-        </div>
-        <div class="notice gold mt-16">
-          <ShieldCheck :size="15" style="flex:0 0 15px;margin-top:2px" /> 客户 B（C1）购买 R2 与客户 A（C4）购买 R5 均按需求口径拦截，界面标注“按需求口径拦截，内部口径允许”。
-        </div>
+        </el-alert>
+        <el-alert type="warning" :closable="false" show-icon class="mt-16">
+          <span>客户 B（C1）购买 R2 与客户 A（C4）购买 R5 均按需求口径拦截，界面标注“按需求口径拦截，内部口径允许”。</span>
+        </el-alert>
       </section>
     </template>
   </div>
@@ -316,12 +313,14 @@ function runAcceptance() {
 .question:last-child { border-bottom: none; }
 .q-title { display: flex; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 600; color: var(--navy-800); margin-bottom: 13px; }
 .q-index { width: 23px; height: 23px; flex: 0 0 23px; border-radius: 7px; display: grid; place-items: center; background: var(--navy-800); color: var(--gold-400); font-size: 11px; }
-.options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-left: 33px; }
-.option { display: flex; align-items: center; gap: 9px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; background: #fff; font-size: 12px; color: var(--text-secondary); text-align: left; transition: all .15s; }
-.option:hover { border-color: var(--blue); }
-.option.selected { border-color: var(--gold-500); background: #fffcf3; color: #8a6b1f; font-weight: 600; }
-.radio { width: 16px; height: 16px; flex: 0 0 16px; border: 1.5px solid #cbd5e1; border-radius: 50%; display: grid; place-items: center; color: var(--gold-500); }
-.option.selected .radio { border-color: var(--gold-500); }
+/* Element Plus 微调：问卷选项保持原两列卡片样式 */
+.options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-left: 33px; width: 100%; }
+.option.el-radio { margin-right: 0; height: auto; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; font-size: 12px; transition: all .15s; }
+.option.el-radio:hover { border-color: var(--blue); }
+.option.el-radio.is-checked { border-color: var(--gold-500); background: #fffcf3; }
+.option.el-radio :deep(.el-radio__input.is-checked .el-radio__inner) { background: var(--gold-500); border-color: var(--gold-500); }
+.option.el-radio :deep(.el-radio__label) { font-size: 12px; color: var(--text-secondary); white-space: normal; line-height: 1.6; }
+.option.el-radio.is-checked :deep(.el-radio__label) { color: #8a6b1f; font-weight: 600; }
 .wizard-foot { display: flex; justify-content: space-between; padding: 16px 24px; border-top: 1px solid var(--border); background: var(--surface-soft); }
 .result-card { overflow: hidden; }
 .result-top { display: flex; align-items: center; gap: 20px; padding: 26px 28px; background: linear-gradient(100deg, var(--navy-900), var(--navy-700)); color: #fff; }
@@ -334,6 +333,6 @@ function runAcceptance() {
 .result-grid span { font-size: 11px; color: var(--muted); }
 .result-grid b { font-size: 13px; color: var(--navy-800); }
 .mono { font-family: Consolas, monospace; font-size: 11px !important; }
-.result-card > .notice { margin: 0 28px 24px; }
+.result-card > .el-alert { margin: 0 28px 24px; }
 @media (max-width: 1180px) { .options { grid-template-columns: 1fr; } .result-grid { grid-template-columns: 1fr 1fr; } }
 </style>

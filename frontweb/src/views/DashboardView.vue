@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import {
   TrendingUp, UsersRound, ShieldAlert, PackageOpen, ArrowUpRight,
   Headset, Sparkles, Database, ArrowLeftRight, Play, Radio,
-  ChevronRight, CircleDot, Clock3, Bot, Layers3, Info,
+  ChevronRight, CircleDot, Clock3, Bot,
 } from 'lucide-vue-next'
 import { store } from '../store'
 import api from '../api/index.js'
@@ -108,7 +108,8 @@ const agents = [
 const visibleAgents = computed(() => agents.filter((a) => store.can(routeName(a.path))))
 const entryPath = computed(() => store.can('customer-service') ? '/customer-service' : store.can('advisor') ? '/advisor' : '/dashboard')
 
-const levelTag = { red: 'tag-red', yellow: 'tag-amber', blue: 'tag-blue' }
+// el-tag 类型映射：红 → danger，黄 → warning，蓝 → primary
+const levelTag = { red: 'danger', yellow: 'warning', blue: 'primary' }
 const levelText = { red: '红色', yellow: '黄色', blue: '蓝色' }
 const pending = computed(() => alerts.value.slice(0, 5))
 const eventTypes = computed(() => [...new Set(notifications.value.map((e) => e.event))])
@@ -121,10 +122,9 @@ const greeting = computed(() => {
 
 <template>
   <div>
-    <div v-if="apiError" class="notice red mb-16" style="font-size:12px">
-      <Info :size="14" style="flex:0 0 14px;margin-top:2px" />
+    <el-alert v-if="apiError" type="error" :closable="false" show-icon class="mb-16" style="font-size:12px">
       <span>【{{ apiError.code }}】{{ apiError.message }}<template v-if="apiError.trace_id"> · trace_id: {{ apiError.trace_id }}</template></span>
-    </div>
+    </el-alert>
 
     <div class="page-heading">
       <div>
@@ -132,8 +132,8 @@ const greeting = computed(() => {
         <p class="page-desc">智能财富管家系统 · 统一演示工作台 · 数据经 API 层统一获取</p>
       </div>
       <div class="page-actions">
-        <span class="tag tag-gold"><CircleDot :size="12" /> 统一执行骨架运行中</span>
-        <button class="btn btn-primary" @click="router.push(entryPath)"><Bot :size="15" /> 进入统一对话入口</button>
+        <el-tag size="small" type="warning" effect="plain"><CircleDot :size="12" style="margin-right:3px" /> 统一执行骨架运行中</el-tag>
+        <el-button type="primary" @click="router.push(entryPath)"><Bot :size="15" style="margin-right:3px" /> 进入统一对话入口</el-button>
       </div>
     </div>
 
@@ -159,7 +159,7 @@ const greeting = computed(() => {
       <section class="card">
         <div class="card-head">
           <div><h2 class="card-title">{{ visibleAgents.length }} 个 Agent 工作台</h2><div class="card-sub">仅展示当前身份可访问的 Agent</div></div>
-          <span class="tag tag-gray">统一骨架 + 5 套策略</span>
+          <el-tag size="small" type="info" effect="plain">统一骨架 + 5 套策略</el-tag>
         </div>
         <div style="padding:16px 18px 18px" class="grid grid-3">
           <a v-for="a in visibleAgents" :key="a.name" href="javascript:;" class="agent-tile" @click="router.push(a.path)">
@@ -167,7 +167,7 @@ const greeting = computed(() => {
             <div class="strong" style="font-size:13px;color:var(--navy-800)">{{ a.name }}</div>
             <div class="tiny muted" style="line-height:1.6;margin-top:5px">{{ a.desc }}</div>
             <div class="row between" style="margin-top:14px">
-              <span class="tag tag-gray" style="font-size:10px">{{ a.tech }}</span>
+              <el-tag size="small" type="info" effect="plain" style="font-size:10px">{{ a.tech }}</el-tag>
               <ChevronRight :size="14" color="#94a3b8" />
             </div>
           </a>
@@ -187,7 +187,7 @@ const greeting = computed(() => {
                 <span class="strong" style="display:block;font-size:12.5px;color:var(--navy-800)">{{ s.title }}</span>
                 <span class="tiny muted">{{ s.desc }}</span>
               </span>
-              <span class="tag" :class="scenarioAllowed(s) ? 'tag-green' : 'tag-red'" style="font-size:10px">{{ scenarioAllowed(s) ? '有权限' : '无权限' }}</span>
+              <el-tag size="small" :type="scenarioAllowed(s) ? 'success' : 'danger'" style="font-size:10px">{{ scenarioAllowed(s) ? '有权限' : '无权限' }}</el-tag>
               <ChevronRight :size="15" color="#cbd5e1" :style="{ transform: expandedId === s.id ? 'rotate(90deg)' : 'none' }" />
             </button>
             <div v-if="expandedId === s.id" class="steps">
@@ -195,7 +195,7 @@ const greeting = computed(() => {
                 <button class="step-btn" :class="{ allowed: stepAllowed(step) }" @click="goStep(step)">
                   <span class="step-no">{{ i + 1 }}</span>
                   <span class="step-label">{{ step.label }}</span>
-                  <span class="tag" :class="stepAllowed(step) ? 'tag-green' : 'tag-red'" style="font-size:9px">{{ stepAllowed(step) ? '可进入' : '无权限 403' }}</span>
+                  <el-tag size="small" :type="stepAllowed(step) ? 'success' : 'danger'" style="font-size:9px">{{ stepAllowed(step) ? '可进入' : '无权限 403' }}</el-tag>
                   <ChevronRight :size="12" color="#94a3b8" />
                 </button>
               </div>
@@ -210,31 +210,39 @@ const greeting = computed(() => {
       <section class="card">
         <div class="card-head">
           <div><h2 class="card-title">最新待核查线索</h2><div class="card-sub">规则引擎确定性匹配 · 蓝 / 黄 / 红三级分级</div></div>
-          <button v-if="store.can('risk')" class="btn btn-sm" @click="router.push('/risk')">查看全部 <ChevronRight :size="13" /></button>
+          <el-button v-if="store.can('risk')" size="small" @click="router.push('/risk')">查看全部 <ChevronRight :size="13" style="margin-left:3px" /></el-button>
         </div>
-        <table class="table">
-          <thead><tr><th>编号</th><th>客户</th><th>级别</th><th>待核查线索</th><th>命中规则</th><th>状态</th></tr></thead>
-          <tbody>
-            <tr v-for="a in pending" :key="a.id" style="cursor:pointer" @click="store.can('risk') && router.push('/risk')">
-              <td class="num tiny">{{ a.id.slice(-6) }}</td>
-              <td class="strong">{{ a.customer }}</td>
-              <td><span class="tag" :class="levelTag[a.level]">{{ levelText[a.level] }} · {{ a.confidence }}</span></td>
-              <td class="tiny" style="max-width:240px">{{ a.title }}</td>
-              <td class="tiny">{{ a.rules.length }} 条 · {{ a.rules.map((r) => r.id).join(' / ') }}</td>
-              <td><span class="tag tag-gray">{{ a.statusLabel }}</span></td>
-            </tr>
-          </tbody>
-        </table>
+        <el-table :data="pending" style="width:100%" row-class-name="clickable-row" @row-click="() => store.can('risk') && router.push('/risk')">
+          <el-table-column label="编号" width="90">
+            <template #default="{ row }"><span class="num tiny">{{ row.id.slice(-6) }}</span></template>
+          </el-table-column>
+          <el-table-column label="客户">
+            <template #default="{ row }"><span class="strong">{{ row.customer }}</span></template>
+          </el-table-column>
+          <el-table-column label="级别" width="110">
+            <template #default="{ row }"><el-tag size="small" :type="levelTag[row.level]">{{ levelText[row.level] }} · {{ row.confidence }}</el-tag></template>
+          </el-table-column>
+          <el-table-column label="待核查线索" min-width="180">
+            <template #default="{ row }"><span class="tiny" style="max-width:240px;display:inline-block">{{ row.title }}</span></template>
+          </el-table-column>
+          <el-table-column label="命中规则" min-width="130">
+            <template #default="{ row }"><span class="tiny">{{ row.rules.length }} 条 · {{ row.rules.map((r) => r.id).join(' / ') }}</span></template>
+          </el-table-column>
+          <el-table-column label="状态" width="90">
+            <template #default="{ row }"><el-tag size="small" type="info" effect="plain">{{ row.statusLabel }}</el-tag></template>
+          </el-table-column>
+          <template #empty>暂无数据</template>
+        </el-table>
       </section>
 
       <section class="card">
         <div class="card-head">
           <div><h2 class="card-title">事件总线</h2><div class="card-sub">Redis Pub/Sub · 覆盖 {{ eventTypes.length }}/6 类跨 Agent 事件</div></div>
-          <span class="tag tag-green"><Radio :size="11" /> LIVE</span>
+          <el-tag size="small" type="success"><Radio :size="11" style="margin-right:3px" /> LIVE</el-tag>
         </div>
         <div style="padding:12px 18px 16px">
           <div class="row wrap mb-12" style="gap:5px">
-            <span v-for="t in eventTypes" :key="t" class="tag tag-gray" style="font-size:9.5px">{{ t }} × {{ eventCount(t) }}</span>
+            <el-tag v-for="t in eventTypes" :key="t" size="small" type="info" effect="plain" style="font-size:9.5px">{{ t }} × {{ eventCount(t) }}</el-tag>
           </div>
           <div v-for="(e, i) in notifications" :key="i" style="display:flex;gap:11px;padding:9px 0;border-bottom:1px dashed var(--border)">
             <div style="width:7px;height:7px;border-radius:50%;margin-top:6px;flex:0 0 7px" :style="{ background: e.color === 'red' ? '#dc2626' : e.color === 'orange' ? '#e08a0b' : e.color === 'yellow' ? '#c9a84c' : e.color === 'purple' ? '#7c3aed' : '#2f6bff' }"></div>
@@ -248,10 +256,9 @@ const greeting = computed(() => {
       </section>
     </div>
 
-    <div class="notice gold mt-16">
-      <Layers3 :size="15" style="flex:0 0 15px;margin-top:2px" />
+    <el-alert type="warning" :closable="false" show-icon class="mt-16">
       <span>原型说明：本页及所有 Agent 页面均为可点击的高保真交互稿，数据与回答统一经 API 层获取（Mock / 真实后端双模式）。右上角的「演示身份」会联动权限与脱敏展示。</span>
-    </div>
+    </el-alert>
   </div>
 </template>
 
@@ -275,4 +282,6 @@ const greeting = computed(() => {
 .step-no { width:17px;height:17px;border-radius:50%;background:#eef2f7;color:#64748b;font-size:10px;display:grid;place-items:center;flex:0 0 17px; }
 .step-btn.allowed .step-no { background:var(--blue-soft);color:var(--blue); }
 .step-label { flex:1;text-align:left; }
+/* Element Plus 微调：可点击表格行的指针样式 */
+:deep(.clickable-row) { cursor: pointer; }
 </style>

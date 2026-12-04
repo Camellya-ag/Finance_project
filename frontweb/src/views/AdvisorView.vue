@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import {
-  Sparkles, UsersRound, Share2, ShieldCheck, Zap, GitCompareArrows, Info, AlertTriangle,
+  Sparkles, UsersRound, Share2, ShieldCheck, GitCompareArrows, AlertTriangle,
 } from 'lucide-vue-next'
 import ChatWorkspace from '../components/ChatWorkspace.vue'
 import api from '../api/index.js'
@@ -121,10 +121,9 @@ const suggestions = ['给当前客户推荐 3 款产品', '分析持仓行业集
 
 <template>
   <div>
-    <div v-if="apiError" class="notice red mb-16" style="font-size:12px">
-      <Info :size="14" style="flex:0 0 14px;margin-top:2px" />
-      <span>【{{ apiError.code }}】{{ apiError.message }}<template v-if="apiError.trace_id"> · trace_id: {{ apiError.trace_id }}</template></span>
-    </div>
+    <el-alert v-if="apiError" class="mb-16" type="error" :closable="false" show-icon>
+      <template #title><span style="font-size:12px">【{{ apiError.code }}】{{ apiError.message }}<template v-if="apiError.trace_id"> · trace_id: {{ apiError.trace_id }}</template></span></template>
+    </el-alert>
 
     <div class="page-heading">
       <div>
@@ -132,8 +131,8 @@ const suggestions = ['给当前客户推荐 3 款产品', '分析持仓行业集
         <p class="page-desc">GraphRAG · 画像研判 · 适当性先过滤后排序 · 理由引用画像字段</p>
       </div>
       <div class="page-actions">
-        <span class="tag tag-green"><ShieldCheck :size="12" /> 规则版本 {{ ruleVersion }}</span>
-        <span class="tag tag-gray">图谱 128 节点 / 246 关系</span>
+        <el-tag size="small" type="success"><ShieldCheck :size="12" style="margin-right:3px" /> 规则版本 {{ ruleVersion }}</el-tag>
+        <el-tag size="small" type="info" effect="plain">图谱 128 节点 / 246 关系</el-tag>
       </div>
     </div>
 
@@ -150,11 +149,11 @@ const suggestions = ['给当前客户推荐 3 款产品', '分析持仓行业集
     >
       <template #context>
         <section class="card">
-          <div class="card-head"><h3 class="card-title"><UsersRound :size="15" /> 名下演示客户</h3><span class="tag tag-gray">{{ owned.length }} 位</span></div>
+          <div class="card-head"><h3 class="card-title"><UsersRound :size="15" /> 名下演示客户</h3><el-tag size="small" type="info" effect="plain">{{ owned.length }} 位</el-tag></div>
           <div style="padding:12px 14px 16px">
-            <div class="pill-nav mb-12">
-              <button v-for="c in owned" :key="c.id" class="pill" :class="{ active: store.customerId === c.id }" style="flex:1" @click="selectCustomer(c.id)">{{ c.id }} · {{ c.name }}</button>
-            </div>
+            <el-radio-group :model-value="store.customerId" size="small" class="mb-12" style="width:100%" @update:model-value="selectCustomer">
+              <el-radio-button v-for="c in owned" :key="c.id" :value="c.id" style="flex:1">{{ c.id }} · {{ c.name }}</el-radio-button>
+            </el-radio-group>
             <div class="kv"><span>问卷等级</span><span>{{ customer?.questionnaireCode }} · {{ customer?.questionnaireScore }} 分</span></div>
             <div class="kv"><span>研判等级</span><span>{{ customer?.profileCode }} · {{ customer?.profileScore }} 分</span></div>
             <div class="kv"><span>正式等级</span><span class="strong">{{ customer?.formalCode }} · {{ customer?.formalName }}</span></div>
@@ -164,14 +163,14 @@ const suggestions = ['给当前客户推荐 3 款产品', '分析持仓行业集
             <div class="kv"><span>风评有效期至</span><span>{{ customer?.validUntil }}</span></div>
             <div class="kv"><span>归属顾问</span><span>{{ customer?.advisor }}</span></div>
             <div class="row mt-12" style="gap:8px">
-              <button class="btn btn-sm" style="flex:1" @click="runRecommendAcceptance"><Sparkles :size="13" /> API 推荐验收</button>
-              <button class="btn btn-sm" style="flex:1" @click="runSuitabilityAcceptance"><ShieldCheck :size="13" /> 适当性验收</button>
+              <el-button size="small" style="flex:1;margin-left:0" @click="runRecommendAcceptance"><Sparkles :size="13" style="margin-right:3px" /> API 推荐验收</el-button>
+              <el-button size="small" style="flex:1" @click="runSuitabilityAcceptance"><ShieldCheck :size="13" style="margin-right:3px" /> 适当性验收</el-button>
             </div>
           </div>
         </section>
 
         <section v-if="hasRedAlert" class="card" style="border-left:3px solid #dc2626">
-          <div class="card-head"><h3 class="card-title"><AlertTriangle :size="15" color="#dc2626" /> 风控预警提示</h3><span class="tag tag-red">红色</span></div>
+          <div class="card-head"><h3 class="card-title"><AlertTriangle :size="15" color="#dc2626" /> 风控预警提示</h3><el-tag size="small" type="danger">红色</el-tag></div>
           <div style="padding:12px 16px" class="tiny">该客户存在红色待核查线索（由风控预警接口返回），推荐结果会标注“存在风控预警”，仅供人工核查参考。</div>
         </section>
 
@@ -195,20 +194,20 @@ const suggestions = ['给当前客户推荐 3 款产品', '分析持仓行业集
               <text x="222" y="124" text-anchor="middle" font-size="9" fill="#991b1b">市场</text>
             </svg>
             <div class="tiny muted" style="padding:0 6px 8px;line-height:1.6">Customer → INVESTS_IN → Product → BELONGS_TO → Industry</div>
-            <label class="row between tiny" style="padding:0 6px 10px"><span>模拟图谱不可用</span><input type="checkbox" v-model="graphUnavailable" /></label>
-            <button class="btn btn-sm" style="width:100%" @click="runCompareAcceptance">
-              <GitCompareArrows :size="13" /> 运行 5 题对比验收
-            </button>
+            <label class="row between tiny" style="padding:0 6px 10px"><span>模拟图谱不可用</span><el-checkbox v-model="graphUnavailable" /></label>
+            <el-button size="small" style="width:100%" @click="runCompareAcceptance">
+              <GitCompareArrows :size="13" style="margin-right:3px" /> 运行 5 题对比验收
+            </el-button>
           </div>
         </section>
 
         <section class="card">
           <div class="card-head"><h3 class="card-title"><GitCompareArrows :size="15" /> 融合权重</h3></div>
           <div style="padding:12px 16px 16px">
-            <div class="pill-nav">
-              <button class="pill" :class="{ active: fusion === '0.6/0.4' }" @click="fusion = '0.6/0.4'">向量 0.6 + 图谱 0.4</button>
-              <button class="pill" :class="{ active: fusion === '0.5/0.5' }" @click="fusion = '0.5/0.5'">0.5 / 0.5</button>
-            </div>
+            <el-radio-group v-model="fusion" size="small">
+              <el-radio-button value="0.6/0.4">向量 0.6 + 图谱 0.4</el-radio-button>
+              <el-radio-button value="0.5/0.5">0.5 / 0.5</el-radio-button>
+            </el-radio-group>
             <div v-for="w in [['预期收益率',30],['风险匹配度',25],['期限匹配度',15],['行业分散度',15],['图谱信号',15]]" :key="w[0]" class="mb-12" style="margin-top:10px">
               <div class="row between tiny" style="margin-bottom:5px"><span>{{ w[0] }}</span><b>{{ w[1] }}%</b></div>
               <div class="progress"><i :style="{ width: w[1] * 2.6 + '%', background: w[1] > 25 ? '#16a34a' : '#94a3b8' }"></i></div>
@@ -216,10 +215,9 @@ const suggestions = ['给当前客户推荐 3 款产品', '分析持仓行业集
           </div>
         </section>
 
-        <div class="notice gold" style="font-size:11px">
-          <Info :size="13" style="flex:0 0 13px;margin-top:2px" />
-          客户 A 的 AUM 3,000 万按服务规范应属私行，原型沿用测试样例给定的「钻石VIP」，不做分层核档。
-        </div>
+        <el-alert type="warning" :closable="false" show-icon>
+          <template #title><span style="font-size:11px">客户 A 的 AUM 3,000 万按服务规范应属私行，原型沿用测试样例给定的「钻石VIP」，不做分层核档。</span></template>
+        </el-alert>
       </template>
     </ChatWorkspace>
   </div>
