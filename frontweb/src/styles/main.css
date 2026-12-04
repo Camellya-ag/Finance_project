@@ -29,6 +29,32 @@
   --radius: 14px;
 }
 
+/* ---------- Element Plus 主题覆盖（品牌色：藏青 + 金色） ----------
+   用 :root:root 提高优先级：element-plus 按需样式与 main.css 的加载顺序
+   受模块图影响，双写选择器保证这里的变量一定生效。 */
+:root:root {
+  --el-color-primary: #122444;
+  --el-color-primary-light-3: #59667c;
+  --el-color-primary-light-5: #8992a2;
+  --el-color-primary-light-7: #b8bdc7;
+  --el-color-primary-light-8: #d0d3da;
+  --el-color-primary-light-9: #e7e9ec;
+  --el-color-primary-dark-2: #0e1d36;
+  --el-color-success: #16a34a;
+  --el-color-warning: #e08a0b;
+  --el-color-danger: #dc2626;
+  --el-color-error: #dc2626;
+  --el-font-family: Inter, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --el-font-size-base: 13px;
+  --el-border-radius-base: 8px;
+  --el-border-radius-small: 6px;
+  --el-border-color: #e5eaf1;
+  --el-border-color-light: #e5eaf1;
+  --el-border-color-lighter: #edf1f6;
+  --el-text-color-primary: #1e293b;
+  --el-text-color-regular: #475569;
+}
+
 * { box-sizing: border-box; }
 html, body, #app { height: 100%; }
 body {
