@@ -1,0 +1,24 @@
+# 本机配置，含数据库密码，不提交
+.env
+.env.*
+!.env.example
+
+# 课程提供的原始资料，仓库公开，不上传
+input/
+
+# 临时验证用的假后端，不属于交付物
+output/fake-backend/
+
+# 通用
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+.pytest_cache/
+.ruff_cache/
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/

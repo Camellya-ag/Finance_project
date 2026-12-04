@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "base-fastapi-ai"
+version = "0.1.0"
+description = "FastAPI 基座：认证/RBAC、文件存储、AI 对话与记忆"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["app*"]
+
+[project.scripts]
+base-fastapi-ai = "app.main:app"

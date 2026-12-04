@@ -1,0 +1,709 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>核心业务流程｜智能财富管家</title>
+<style>
+:root{
+  --paper:#f1f4ef;      /* 凭证纸 */
+  --sheet:#fbfcf9;
+  --ink:#1e2b2a;        /* 墨 */
+  --sub:#4d5d59;
+  --rule:#c5d1c8;       /* 账线 */
+  --rule-soft:#dde5df;
+  --green:#2d6a55;      /* 凭证绿 */
+  --green-bg:#e6efe9;
+  --seal:#b4352b;       /* 印泥红：只用于办结印章和终止 */
+  --seal-bg:#f8e9e6;
+  --wait:#80600f;       /* 补正 */
+  --wait-bg:#f5eed9;
+  --song:"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun",serif;
+  --hei:"DengXian","等线","PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+  --kai:"KaiTi","STKaiti","楷体",serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.75 var(--hei);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+h1,h2,h3,p,figure,dl,dd{margin:0}
+a{color:var(--green);text-underline-offset:3px}
+a:hover{color:var(--ink)}
+:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+[id]{scroll-margin-top:16px}
+.frame{width:min(1240px,calc(100% - 64px));margin-inline:auto}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.skip{position:absolute;left:12px;top:-60px;background:var(--sheet);padding:6px 12px;z-index:5}
+.skip:focus{top:12px}
+
+/* 页眉 */
+.masthead{border-bottom:2px solid var(--ink);background:var(--sheet)}
+.masthead .frame{display:flex;justify-content:space-between;align-items:center;min-height:56px}
+.mark{font:700 18px/1 var(--song);color:var(--ink);text-decoration:none;letter-spacing:.04em}
+.mast-link{font-size:14px;color:var(--sub)}
+
+/* 封面：线路图 */
+.cover{padding:48px 0 40px;border-bottom:1px solid var(--rule)}
+.cover-head{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px 40px;align-items:end;margin-bottom:36px}
+.cover h1{font:700 clamp(40px,5.4vw,68px)/1.1 var(--song);letter-spacing:.06em}
+.cover-head p{max-width:34em;color:var(--sub);font-size:17px;padding-bottom:8px;text-wrap:balance}
+.routemap{border-top:2px solid var(--ink);border-bottom:1px solid var(--ink)}
+.routemap figcaption{font:600 13px/1 var(--hei);color:var(--sub);padding:10px 0;border-bottom:1px solid var(--rule)}
+.track{display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px;padding:22px 0;border-bottom:1px solid var(--rule)}
+.track:last-child{border-bottom:0}
+.track-name strong{display:block;font:700 20px/1.3 var(--song)}
+.track-name small{display:block;margin-top:6px;color:var(--sub);font-size:13px;line-height:1.6}
+.line,.stops{list-style:none;margin:0;padding:0;display:grid;gap:12px;position:relative}
+.line{grid-template-columns:repeat(5,minmax(0,1fr))}
+.line::before{content:"";position:absolute;left:10%;right:10%;top:21px;border-top:3px solid var(--green)}
+.stops{grid-template-columns:repeat(5,minmax(0,1fr))}
+.line a,.stops a{position:relative;display:grid;justify-items:center;text-align:center;text-decoration:none;color:var(--ink);padding:0 4px 4px}
+.line b,.stops b,.spur b{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--sheet);border:3px solid var(--green);color:var(--green);font:700 15px/1 var(--hei)}
+.stops b{border-width:2px;border-style:dashed}
+.line span,.stops span{margin-top:10px;font:700 17px/1.3 var(--song)}
+.line small,.stops small{margin-top:4px;color:var(--sub);font-size:13px;line-height:1.5}
+.line a:hover span,.stops a:hover span{text-decoration:underline;text-underline-offset:4px}
+.spur{margin:18px 0 0;display:flex;align-items:center;gap:14px;color:var(--sub);font-size:14px;padding-left:calc(10% - 22px)}
+.spur a{display:inline-flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);font:700 16px/1 var(--song);flex:none}
+.spur b{width:36px;height:36px;font-size:13px;border-width:2px}
+
+/* 图例 */
+.key{display:flex;flex-wrap:wrap;gap:14px 32px;margin-top:22px;font-size:14px;color:var(--sub)}
+.key div{display:flex;align-items:center;gap:10px}
+.tag{display:inline-block;font:700 12px/1 var(--hei);padding:4px 7px;border:1px solid currentColor;margin-right:10px;vertical-align:2px}
+.tag-pass,.fork-pass .tag{color:var(--green)}
+.tag-wait,.fork-wait .tag{color:var(--wait)}
+.tag-stop,.fork-stop .tag{color:var(--seal)}
+
+/* 正文布局 */
+.book{display:grid;grid-template-columns:170px minmax(0,1fr);gap:44px;padding:40px 0 56px;align-items:start}
+.index{position:sticky;top:16px;font-size:14px}
+.index-title{font:700 15px/1 var(--song);padding-bottom:10px;border-bottom:2px solid var(--ink)}
+.index-track{margin:16px 0 4px;color:var(--sub);font-size:12px;font-weight:700}
+.index ol{list-style:none;margin:0;padding:0}
+.index a{display:grid;grid-template-columns:28px 1fr;padding:5px 0;color:var(--ink);text-decoration:none;border-bottom:1px solid var(--rule-soft)}
+.index a b{color:var(--green);font-weight:700}
+.index a:hover{color:var(--green)}
+.sheets{min-width:0;display:grid;gap:36px}
+.track-head{padding-top:8px}
+.track-head h2{font:700 26px/1.3 var(--song)}
+.track-head p{color:var(--sub);margin-top:4px}
+
+/* 凭证页 */
+.sheet{min-width:0;background:var(--sheet);border:1px solid var(--rule);border-top:4px solid var(--green);padding:28px 32px 24px;max-width:1000px}
+.sheet:target{box-shadow:0 0 0 3px var(--green-bg)}
+.form{display:grid;grid-template-columns:120px 200px minmax(0,1fr);border:1px solid var(--rule);margin-bottom:22px}
+.form div{display:flex;gap:10px;align-items:baseline;padding:7px 12px;border-right:1px solid var(--rule);min-width:0}
+.form div:last-child{border-right:0}
+.form dt{font-size:12px;color:var(--sub);flex:none}
+.form dd{font-size:14px}
+.form-no dd{font:700 18px/1 var(--hei);color:var(--green)}
+.ask{color:var(--green);font-weight:700;font-size:15px}
+.sheet h2{font:700 clamp(24px,2.8vw,32px)/1.3 var(--song);margin-top:4px;letter-spacing:.02em}
+.lede{color:var(--sub);margin-top:10px;max-width:40em}
+
+/* 流程图 */
+.defs{position:absolute;width:0;height:0;overflow:hidden}
+.fig-cap{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;font:700 14px/1.4 var(--song);padding:22px 0 12px;border-bottom:1px solid var(--rule);margin-bottom:34px}
+.fig-cap span{font:400 13px/1.5 var(--hei);color:var(--sub)}
+.flow{position:relative;margin:0}
+.wires{position:absolute;inset:0;pointer-events:none;overflow:visible;z-index:0}
+.wires path{fill:none;stroke-linejoin:round}
+.w-main{stroke:var(--ink);stroke-width:1.6}
+.w-trunk{stroke:var(--rule);stroke-width:1.4;stroke-dasharray:3 3}
+.w-fork{stroke-width:1.4;stroke-dasharray:3 3}
+.w-pass{stroke:var(--green)}.w-wait{stroke:var(--wait)}.w-stop{stroke:var(--seal)}
+.w-back{stroke:var(--wait);stroke-width:1.3;stroke-dasharray:2 4}
+.flow-steps{list-style:none;margin:0;padding:0 34px 0 0;display:grid;gap:30px;position:relative;z-index:1}
+.flow-row{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:44px;align-items:start}
+.node{position:relative;background:#fff;border:1.5px solid var(--ink);padding:12px 16px 12px 58px;min-height:60px;scroll-margin-top:16px}
+.node:target{box-shadow:0 0 0 4px var(--green-bg)}
+.node-no{position:absolute;left:12px;top:12px;width:32px;height:32px;display:grid;place-items:center;border-radius:50%;background:var(--green);color:#fff;font:700 15px/1 var(--hei)}
+.node-actor{display:block;font-size:13px;color:var(--green);font-weight:700}
+.node-do{display:block;font:700 17px/1.45 var(--song);margin-top:1px}
+.node-detail{color:var(--sub);font-size:14px;margin-top:4px}
+.node-out{font-size:13px;margin-top:8px;padding-top:7px;border-top:1px dashed var(--rule)}
+.forks{list-style:none;margin:0;padding:0;display:grid;gap:10px;align-content:start}
+.fork{position:relative;font-size:14px;line-height:1.6;padding:8px 12px 9px;background:#fff;border:1px dashed}
+.fork-pass{border-color:var(--green);background:#f3f8f5}
+.fork-wait{border-color:var(--wait);background:#fbf7ec}
+.fork-stop{border-color:var(--seal);background:#fcf3f1}
+.fork strong{display:block}
+.fork-then{display:block;color:var(--sub)}
+.tag{display:inline-block;font:700 12px/1 var(--hei);padding:3px 6px;border:1px solid currentColor;margin-right:8px;vertical-align:1px;background:#fff}
+.fork strong{display:inline}
+.fork-then{margin-top:2px}
+.back{display:inline-block;margin-top:4px;font-size:13px;font-weight:700;color:var(--wait)}
+.flow-end{position:relative;z-index:1;display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:center;margin-top:30px;width:calc((100% - 34px - 44px) * 1.15 / 2);padding:10px 16px;border:1.5px solid var(--seal);background:var(--seal-bg)}
+.flow-end strong{font:700 15px/1.4 var(--song)}
+.flow-end p{color:var(--sub);font-size:14px;margin-top:2px}
+.seal{display:grid;place-items:center;width:64px;height:64px;border:3px double var(--seal);color:var(--seal);font:700 17px/1.15 var(--kai);text-align:center;transform:rotate(-6deg);background:#fff}
+.seal-mini{width:auto;height:auto;padding:2px 6px;font-size:14px;border-width:2px;border-style:solid}
+.key-line{width:40px;height:10px;overflow:visible}
+.key-line path{fill:none}
+
+/* 岗位交接图 */
+.handoff{margin-top:26px;border:1px solid var(--rule)}
+.handoff summary{cursor:pointer;padding:9px 14px;font-weight:700;font-size:14px;color:var(--green)}
+.handoff[open] summary{border-bottom:1px solid var(--rule)}
+.handoff-scroll{overflow-x:auto}
+.lane-board{position:relative;display:grid;grid-template-columns:repeat(var(--lanes),minmax(150px,1fr));grid-auto-rows:auto;row-gap:22px;min-width:calc(var(--lanes) * 150px);padding-bottom:18px}
+.lane-col{border-right:1px dashed var(--rule)}
+.lane-col:nth-child(odd){background:#f6f8f5}
+.lane-col:last-of-type{border-right:0}
+.lane-head{grid-row:1;position:relative;z-index:1;padding:8px 10px;text-align:center;font-size:13px;font-weight:700;color:var(--sub);border-bottom:1px solid var(--rule)}
+.lane-node{position:relative;z-index:1;margin:0 12px;padding:7px 10px 8px 36px;background:#fff;border:1.5px solid var(--ink);font-size:13px;line-height:1.45}
+.lane-node b{position:absolute;left:8px;top:8px;width:20px;height:20px;display:grid;place-items:center;border-radius:50%;background:var(--green);color:#fff;font-size:11px}
+.lane-node strong{display:block;font-weight:700}
+.lane-node small{display:block;color:var(--sub);font-size:12px}
+
+/* 演示口径 */
+.demo{margin-top:24px;border:1px solid var(--green);padding:12px 16px 14px;background:#f6faf7;max-width:44em}
+.demo h3{margin-bottom:6px}
+.stamp{display:inline-block;font:700 15px/1 var(--kai);color:var(--green);border:2px solid var(--green);padding:4px 8px;letter-spacing:.1em}
+.demo ul{margin:0;padding-left:18px;font-size:14px}
+.demo li{margin-top:5px}
+.oq{margin-left:8px;font-size:12px;font-weight:700;white-space:nowrap}
+
+
+/* 常见疑问与资料 */
+.faq{margin-top:22px;border-top:1px solid var(--rule)}
+.faq h3{font:700 14px/1 var(--song);color:var(--sub);padding:14px 0 6px}
+.faq details{border-bottom:1px solid var(--rule-soft)}
+.faq summary{cursor:pointer;padding:9px 0;font-weight:700;font-size:15px}
+.faq summary:hover{color:var(--green)}
+.faq details p{padding:0 0 12px;color:var(--sub);font-size:14px;max-width:44em}
+.refs{margin-top:16px;font-size:13px;color:var(--sub)}
+
+.sources{border-top:2px solid var(--ink);padding-top:18px;max-width:1000px}
+.sources h2{font:700 22px/1.3 var(--song);margin-bottom:8px}
+.sources p{color:var(--sub);font-size:14px;margin-top:6px;max-width:48em}
+.foot{display:flex;justify-content:space-between;border-top:1px solid var(--rule);padding:12px 0 28px;font-size:13px;color:var(--sub)}
+
+/* 中屏 */
+@media (max-width:1020px){
+  .frame{width:calc(100% - 40px)}
+  .book{grid-template-columns:minmax(0,1fr);gap:24px}
+  .index{position:static;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 24px}
+  .index-title{grid-column:1/-1}
+  .track{grid-template-columns:1fr;gap:16px}
+  .flow-row{gap:36px}
+}
+/* 窄屏：分叉缩进到步骤下方，主路径沿左侧竖线；线路图改为竖线 */
+@media (max-width:720px){
+  body{font-size:15px}
+  .frame{width:calc(100% - 24px)}
+  .cover{padding:28px 0 24px}
+  .cover-head{grid-template-columns:1fr;margin-bottom:22px}
+  .line,.stops{grid-template-columns:1fr;gap:0}
+  .line::before{left:21px;right:auto;top:22px;bottom:22px;border-top:0;border-left:3px solid var(--green)}
+  .line a,.stops a{grid-template-columns:44px minmax(0,1fr);justify-items:start;text-align:left;column-gap:14px;padding:6px 0}
+  .line b,.stops b{grid-row:1/3}
+  .line span,.stops span{margin-top:2px}
+  .line small,.stops small{margin-top:0}
+  .spur{padding-left:0;flex-wrap:wrap}
+  .index{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sheet{padding:18px 14px}
+  .form{grid-template-columns:90px minmax(0,1fr)}
+  .form-wide{grid-column:1/-1;border-top:1px solid var(--rule);border-right:0}
+  .form div:nth-child(2){border-right:0}
+  .flow-steps{padding-right:0;gap:22px}
+  .flow-row{grid-template-columns:minmax(0,1fr);gap:10px}
+  .node{padding:10px 12px 10px 50px}
+  .node-no{left:2px;top:10px}
+  .forks{margin-left:36px}
+  .flow-end{width:auto;margin-top:22px}
+  .seal{width:54px;height:54px;font-size:15px}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{
+  body{background:#fff}
+  .masthead,.index,.skip,.foot{display:none}
+  .book{display:block;padding:0}
+  .sheet{break-inside:avoid-page;border-color:#999;max-width:none}
+  .seal,.stamp,.tag,.fork,.node-no,.lane-node b{print-color-adjust:exact}
+}
+
+</style>
+</head>
+<body id="top">
+<svg class="defs" aria-hidden="true" focusable="false"><defs><marker id="ah-main" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" fill="#1e2b2a"/></marker><marker id="ah-pass" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" fill="#2d6a55"/></marker><marker id="ah-wait" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" fill="#80600f"/></marker><marker id="ah-stop" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" fill="#b4352b"/></marker><marker id="ah-back" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" fill="#80600f"/></marker></defs></svg>
+<a class="skip" href="#overview">跳到流程总览</a>
+<header class="masthead"><div class="frame"><a class="mark" href="#top">智能财富管家</a><a class="mast-link" href="#sources">资料与口径</a></div></header>
+<main class="frame">
+<section class="cover" id="overview" aria-labelledby="cover-title">
+  <div class="cover-head">
+    <h1 id="cover-title">核心业务流程</h1>
+    <p>11 条流程，每条一张流程图：谁经手、在哪一步分叉、凭什么算办完。</p>
+  </div>
+
+<figure class="routemap" aria-labelledby="map-title">
+  <figcaption id="map-title">流程总览</figcaption>
+  <div class="track track-main">
+    <div class="track-name"><strong>主线</strong><small>从咨询入门，经风评与投顾，到交易受理、异常处置和投诉跟进。</small></div>
+    <div>
+      <ol class="line"><li><a href="#service"><b>01</b><span>客服问答</span><small>带出处的答复</small></a></li><li><a href="#suitability"><b>02</b><span>画像与风评</span><small>有效风评与匹配结果</small></a></li><li><a href="#advice"><b>03</b><span>投顾推荐</span><small>候选产品及理由</small></a></li><li><a href="#trade"><b>04</b><span>申购与赎回</span><small>流水与确认回执</small></a></li><li><a href="#risk"><b>05</b><span>交易风控</span><small>预警处置结论</small></a></li></ol>
+      <p class="spur"><a href="#complaint"><b>06</b><span>投诉工单</span></a>客户在咨询或交易途中随时可以提出投诉，由首问客服跟进到回访。</p>
+    </div>
+  </div>
+  <div class="track">
+    <div class="track-name"><strong>后台支撑</strong><small>统计看经营结果，知识决定可引用资料，记忆为授权会话延续上下文。</small></div>
+    <ul class="stops"><li><a href="#analysis"><b>07</b><span>数据分析</span><small>可复核统计表</small></a></li><li><a href="#knowledge"><b>08</b><span>知识维护</span><small>有效资料版本</small></a></li><li><a href="#memory"><b>09</b><span>会话记忆</span><small>带来源的上下文</small></a></li></ul>
+  </div>
+  <div class="track">
+    <div class="track-name"><strong>转介</strong><small>本期承接咨询、登记和转介，专业核档及正式办理由对应业务线负责。</small></div>
+    <ul class="stops"><li><a href="#private"><b>10</b><span>私行转介</span><small>转介签收回执</small></a></li><li><a href="#enterprise"><b>11</b><span>企业金融</span><small>转介签收回执</small></a></li></ul>
+  </div>
+</figure>
+
+<dl class="key" aria-label="读图说明">
+  <div><dt><span class="tag tag-pass">分流</span></dt><dd>正常的另一条路，例如转人工或无记录</dd></div>
+  <div><dt><span class="tag tag-wait">补正</span></dt><dd>缺资料或要等待，补齐后回到标明的步骤</dd></div>
+  <div><dt><span class="tag tag-stop">终止</span></dt><dd>本笔不再继续，留下原因</dd></div>
+  <div><dt><svg class="key-line" viewBox="0 0 40 10" aria-hidden="true"><path d="M2 5H36" class="w-back" marker-end="url(#ah-back)"/></svg><span class="sr-only">虚线箭头</span></dt><dd>补正后回到前面的某一步</dd></div>
+  <div><dt><span class="seal seal-mini" aria-hidden="true">办结</span><span class="sr-only">印章</span></dt><dd>流程图的终点：凭什么判断办完或交出去了</dd></div>
+  <div><dt><span class="stamp">演示口径</span></dt><dd>演示系统按决策记录收窄或简化的地方</dd></div>
+</dl>
+</section>
+<div class="book">
+<nav class="index" aria-label="流程目录"><p class="index-title">流程目录</p><p class="index-track">主线</p><ol><li><a href="#service"><b>01</b>客服问答</a></li><li><a href="#suitability"><b>02</b>画像与风评</a></li><li><a href="#advice"><b>03</b>投顾推荐</a></li><li><a href="#trade"><b>04</b>申购与赎回</a></li><li><a href="#risk"><b>05</b>交易风控</a></li><li><a href="#complaint"><b>06</b>投诉工单</a></li></ol><p class="index-track">后台支撑</p><ol><li><a href="#analysis"><b>07</b>数据分析</a></li><li><a href="#knowledge"><b>08</b>知识维护</a></li><li><a href="#memory"><b>09</b>会话记忆</a></li></ol><p class="index-track">转介</p><ol><li><a href="#private"><b>10</b>私行转介</a></li><li><a href="#enterprise"><b>11</b>企业金融</a></li></ol></nav>
+<div class="sheets">
+<section class="track-head" id="customer-group" aria-labelledby="customer-group-title"><h2 id="customer-group-title">主线：客户服务与交易</h2><p>从咨询入门，经风评与投顾，到交易受理、异常处置和投诉跟进。</p></section>
+
+<article class="sheet" id="service" aria-labelledby="service-title">
+  <header class="sheet-head">
+    <dl class="form">
+      <div class="form-no"><dt>编号</dt><dd>01</dd></div>
+      <div><dt>所属</dt><dd>客户服务与交易</dd></div>
+      <div class="form-wide"><dt>经手</dt><dd>客户、智能客服、知识检索</dd></div>
+    </dl>
+    <p class="ask">客户的问题谁先接，什么情况需要交给人工？</p>
+    <h2 id="service-title">产品咨询与人工转介</h2>
+    <p class="lede">客服先理解问题并查找有效资料。涉及个人账户、投诉或实际办理时，再按授权交给对应流程。</p>
+  </header>
+<figure class="flow" aria-labelledby="service-flow-cap">
+  <figcaption id="service-flow-cap" class="fig-cap">流程图：产品咨询与人工转介<span>主路径自上而下；分叉画在右侧，虚线表示补正后回到前面的步骤。</span></figcaption>
+  <ol class="flow-steps">
+<li class="flow-row"><div class="node" id="service-step-1" data-step="1"><b class="node-no">1</b><span class="node-actor">客户</span><strong class="node-do">提出问题，或继续上轮会话</strong><p class="node-detail">例如「这只债券基金申购后多久确认？」确认是在问产品规则还是自己那一笔。</p><p class="node-out">产出：问题、产品或原流水标识</p></div></li>
+<li class="flow-row"><div class="node" id="service-step-2" data-step="2"><b class="node-no">2</b><span class="node-actor">智能客服</span><strong class="node-do">判断问题类型与会话归属</strong><p class="node-detail">识别产品咨询、政策解读、常见问题、闲聊或转人工五类意图。问到本人持仓或交易进度时，交给有权服务查询。</p><p class="node-out">产出：意图与授权范围</p></div><ul class="forks" aria-label="第 2 步的分叉"><li class="fork fork-wait" data-kind="wait" data-back="1"><span class="tag">补正</span><strong>信息不够</strong><span class="fork-then">追问产品名称或是哪笔交易。</span><a class="back" href="#service-step-1">回到第 1 步</a></li><li class="fork fork-pass" data-kind="pass"><span class="tag">分流</span><strong>要求人工或涉及办理</strong><span class="fork-then">给出联系入口；个人信息查询转给有权服务。</span></li></ul></li>
+<li class="flow-row"><div class="node" id="service-step-3" data-step="3"><b class="node-no">3</b><span class="node-actor">知识检索</span><strong class="node-do">查找当前生效且允许展示的资料</strong><p class="node-detail">核对手册、常见问答或制度的版本和适用对象。</p><p class="node-out">产出：引用片段与来源</p></div><ul class="forks" aria-label="第 3 步的分叉"><li class="fork fork-stop" data-kind="stop"><span class="tag">终止</span><strong>找不到或资料相互冲突</strong><span class="fork-then">说明待核实，转人工。人工入口已提供与人工已接通分别记录。</span></li></ul></li>
+<li class="flow-row"><div class="node" id="service-step-4" data-step="4"><b class="node-no">4</b><span class="node-actor">智能客服</span><strong class="node-do">用查到的证据回答</strong><p class="node-detail">说明一般处理时间；如果是个人交易，要以原流水的确认结果为准。</p><p class="node-out">产出：带出处的答复</p></div></li>
+<li class="flow-row"><div class="node" id="service-step-5" data-step="5"><b class="node-no">5</b><span class="node-actor">智能客服</span><strong class="node-do">归档并等待下一轮</strong><p class="node-detail">保存会话和引用，后续追问用当前会话授权的上下文。</p><p class="node-out">产出：会话记录与下一轮入口</p></div></li>
+  </ol>
+  <div class="flow-end"><span class="seal" aria-hidden="true">办结<br>凭据</span><div><strong>办结或交接凭据</strong><p>会话编号、带出处的答复或人工联系入口</p></div></div>
+</figure>
+
+  <section class="demo" aria-labelledby="service-demo"><h3 id="service-demo"><span class="stamp">演示口径</span></h3><ul><li>客户可在对话里只读查询本人持仓和交易进度，不能办理业务。<a class="oq" href="../02-需求分析/决策记录.md">OQ-08</a></li><li>检索最高分低于阈值时兜底转人工：常见问答 0.75，产品和政策 0.7。<a class="oq" href="../02-需求分析/决策记录.md">OQ-10</a></li></ul></section>
+  <div class="faq"><h3>常见疑问</h3><details><summary>客户问「多久到账」，如何接到后续流程？</summary><p>先区分申购份额确认和赎回资金到账。客户若在问本人进度，经身份及授权核验后按原流水查询；若需投诉则建工单。</p></details></div>
+  <p class="refs">资料：<a href="../../input/需求文档.html">项目需求</a>、<a href="../../input/功能设计文档.html">Agent 功能设计</a>、<a href="../../input/公司业务/个人理财产品手册.md">个人理财产品手册</a></p>
+</article>
+
+<article class="sheet" id="suitability" aria-labelledby="suitability-title">
+  <header class="sheet-head">
+    <dl class="form">
+      <div class="form-no"><dt>编号</dt><dd>02</dd></div>
+      <div><dt>所属</dt><dd>客户服务与交易</dd></div>
+      <div class="form-wide"><dt>经手</dt><dd>客户、理财顾问、风评服务、适当性服务</dd></div>
+    </dl>
+    <p class="ask">这位客户能继续办理这款产品吗？</p>
+    <h2 id="suitability-title">客户画像、风险测评与适当性</h2>
+    <p class="lede">画像汇总信息，风评评估客户承受能力，适当性检查将客户和具体产品配对。三者分别留记录。</p>
+  </header>
+<figure class="flow" aria-labelledby="suitability-flow-cap">
+  <figcaption id="suitability-flow-cap" class="fig-cap">流程图：客户画像、风险测评与适当性<span>主路径自上而下；分叉画在右侧，虚线表示补正后回到前面的步骤。</span></figcaption>
+  <ol class="flow-steps">
+<li class="flow-row"><div class="node" id="suitability-step-1" data-step="1"><b class="node-no">1</b><span class="node-actor">客户、理财顾问</span><strong class="node-do">收集资料和风险问卷</strong><p class="node-detail">核对客户身份、服务关系，记录问卷版本和答题来源。</p><p class="node-out">产出：客户编号、问卷与资料清单</p></div><ul class="forks" aria-label="第 1 步的分叉"><li class="fork fork-wait" data-kind="wait" data-back="1"><span class="tag">补正</span><strong>问卷未完成</strong><span class="fork-then">补齐问卷和必要资料，再提交。</span><a class="back" href="#suitability-step-1">回到第 1 步</a></li></ul></li>
+<li class="flow-row"><div class="node" id="suitability-step-2" data-step="2"><b class="node-no">2</b><span class="node-actor">风评服务</span><strong class="node-do">先检查身份、时效和硬性条件</strong><p class="node-detail">核对已有风评有效期及适用的业务限制。对话中获得的偏好作为画像依据，正式评级仍以有效评估为准。</p><p class="node-out">产出：风评可用状态、需补项或审核原因</p></div><ul class="forks" aria-label="第 2 步的分叉"><li class="fork fork-stop" data-kind="stop" data-back="1"><span class="tag">终止</span><strong>已过期</strong><span class="fork-then">暂停新申购；引导重测，重做后重新核验。</span><a class="back" href="#suitability-step-1">回到第 1 步</a></li><li class="fork fork-wait" data-kind="wait"><span class="tag">补正</span><strong>需要特批或人工复核</strong><span class="fork-then">提交审批，保留原因、范围和结果。</span></li></ul></li>
+<li class="flow-row"><div class="node" id="suitability-step-3" data-step="3"><b class="node-no">3</b><span class="node-actor">风评服务</span><strong class="node-do">评分、判级并归档</strong><p class="node-detail">按业务批准的问卷版评分，形成正式评估并更新画像。</p><p class="node-out">产出：评估编号、C1–C5、有效期</p></div></li>
+<li class="flow-row"><div class="node" id="suitability-step-4" data-step="4"><b class="node-no">4</b><span class="node-actor">适当性服务</span><strong class="node-do">核对产品与客户风险档</strong><p class="node-detail">取该产品在售和分级信息，按适用矩阵判断。登记规则版本和额外凭据要求。</p><p class="node-out">产出：匹配结果、理由与所需揭示</p></div><ul class="forks" aria-label="第 4 步的分叉"><li class="fork fork-stop" data-kind="stop"><span class="tag">终止</span><strong>不匹配</strong><span class="fork-then">停止该产品的新申购，另选合格产品。</span></li><li class="fork fork-wait" data-kind="wait" data-back="4"><span class="tag">补正</span><strong>有附加条件</strong><span class="fork-then">补揭示书或审批凭据后再核验。</span><a class="back" href="#suitability-step-4">回到第 4 步</a></li></ul></li>
+<li class="flow-row"><div class="node" id="suitability-step-5" data-step="5"><b class="node-no">5</b><span class="node-actor">理财顾问</span><strong class="node-do">交给投顾或有权经办人</strong><p class="node-detail">保留本次风评和匹配快照。交易提交时再次检查生效条件。</p><p class="node-out">产出：合格候选或办理所需资料</p></div></li>
+  </ol>
+  <div class="flow-end"><span class="seal" aria-hidden="true">办结<br>凭据</span><div><strong>办结或交接凭据</strong><p>生效风评编号、客户风险档、适当性结果和规则版本</p></div></div>
+</figure>
+
+  <section class="demo" aria-labelledby="suitability-demo"><h3 id="suitability-demo"><span class="stamp">演示口径</span></h3><ul><li>适当性按需求矩阵验收：C1 只到 R1，C2 到 R2，依此类推。客户A买 R5、客户B买 R2 会被拦截，演示时注明是口径差异。<a class="oq" href="../02-需求分析/决策记录.md">OQ-01</a></li><li>风险问卷按需求分档：0–20、21–40、41–60、61–80、81–100 分。<a class="oq" href="../02-需求分析/决策记录.md">OQ-02</a></li><li>硬性熔断只做需求的三条：年龄小于 18 或大于 80 需特批，无收入且资产不足 1 万元只能买 R1–R2，风评过期冻结画像。<a class="oq" href="../02-需求分析/决策记录.md">OQ-04</a></li></ul></section>
+  <div class="faq"><h3>常见疑问</h3><details><summary>同一位客户为什么会得到两种适当性结果？</summary><p>项目需求矩阵是累计区间：C1 只到 R1，C2 到 R2，依此类推，C4 只到 R4。内部指南第十二条和画像研判规则更宽：C1 可买 R1–R2，C4 签揭示书可买单只 R5，持仓不超过总资产 10%。两份测试样例都按内部口径写期望：客户B（C1）可买 R2，客户A（C4）可买 R5。两套口径下 C1 都不能买 R3 及以上。</p></details><details><summary>风评到期是否连赎回也停止？</summary><p>需求文档写风评过期后「冻结画像权限，提示重新评估」。过期画像不能用于适当性检查，所以新申购和产品推荐被拒；赎回不经过适当性检查，按持仓、开放日和经办权限照常核验。</p></details></div>
+  <p class="refs">资料：<a href="../../input/需求文档.html">项目需求</a>、<a href="../../input/金融政策/个人投资者适当性管理指南.md">适当性管理指南</a>、<a href="../../input/用户研判规则/投资者风险画像研判规则.md">画像研判规则</a>、<a href="../02-需求分析/需求分析.md">需求分析</a></p>
+</article>
+
+<article class="sheet" id="advice" aria-labelledby="advice-title">
+  <header class="sheet-head">
+    <dl class="form">
+      <div class="form-no"><dt>编号</dt><dd>03</dd></div>
+      <div><dt>所属</dt><dd>客户服务与交易</dd></div>
+      <div class="form-wide"><dt>经手</dt><dd>理财顾问、投顾服务</dd></div>
+    </dl>
+    <p class="ask">合格产品里，哪些更适合客户？</p>
+    <h2 id="advice-title">投顾推荐与持仓穿透</h2>
+    <p class="lede">先查客户情况并过滤不合格产品，再比较期限、流动性和已有敞口。建议由顾问审阅。</p>
+  </header>
+<figure class="flow" aria-labelledby="advice-flow-cap">
+  <figcaption id="advice-flow-cap" class="fig-cap">流程图：投顾推荐与持仓穿透<span>主路径自上而下；分叉画在右侧，虚线表示补正后回到前面的步骤。</span></figcaption>
+  <ol class="flow-steps">
+<li class="flow-row"><div class="node" id="advice-step-1" data-step="1"><b class="node-no">1</b><span class="node-actor">理财顾问</span><strong class="node-do">明确目标和资金期限</strong><p class="node-detail">问清资金何时要用，确认客户的有效画像、风险和持仓。</p><p class="node-out">产出：投资目标、期限、风险等级</p></div><ul class="forks" aria-label="第 1 步的分叉"><li class="fork fork-wait" data-kind="wait"><span class="tag">补正</span><strong>无有效画像或目标含糊</strong><span class="fork-then">请客户补资料或完成测评。</span></li></ul></li>
+<li class="flow-row"><div class="node" id="advice-step-2" data-step="2"><b class="node-no">2</b><span class="node-actor">投顾服务</span><strong class="node-do">过滤不在售或风险不匹配的产品</strong><p class="node-detail">在客户资格与风险匹配的前提下再生成候选。</p><p class="node-out">产出：候选列表及排除依据</p></div><ul class="forks" aria-label="第 2 步的分叉"><li class="fork fork-stop" data-kind="stop" data-back="1"><span class="tag">终止</span><strong>候选为空</strong><span class="fork-then">解释限制并结束本轮；可调整目标后重新筛选。</span><a class="back" href="#advice-step-1">回到第 1 步</a></li></ul></li>
+<li class="flow-row"><div class="node" id="advice-step-3" data-step="3"><b class="node-no">3</b><span class="node-actor">投顾服务</span><strong class="node-do">关联持仓、产品和行业</strong><p class="node-detail">注明估值时点、穿透数据覆盖与未分类部分；在有证据时给集中度判断。</p><p class="node-out">产出：行业敞口、覆盖范围及产品资料</p></div><ul class="forks" aria-label="第 3 步的分叉"><li class="fork fork-wait" data-kind="wait"><span class="tag">补正</span><strong>图谱不可用</strong><span class="fork-then">保留能核验的基本候选，标注无法判断行业穿透。</span></li></ul></li>
+<li class="flow-row"><div class="node" id="advice-step-4" data-step="4"><b class="node-no">4</b><span class="node-actor">投顾服务</span><strong class="node-do">排序并整理候选理由</strong><p class="node-detail">比较期限和流动性，结合已核实的分散需求。引用产品和持仓资料。</p><p class="node-out">产出：候选顺序、推荐理由与缺口</p></div></li>
+<li class="flow-row"><div class="node" id="advice-step-5" data-step="5"><b class="node-no">5</b><span class="node-actor">理财顾问</span><strong class="node-do">审阅并向客户解释选择</strong><p class="node-detail">说明风险和依据，记录客户意向。愿意办理时发起交易流程。</p><p class="node-out">产出：审阅意见或客户选择</p></div></li>
+  </ol>
+  <div class="flow-end"><span class="seal" aria-hidden="true">办结<br>凭据</span><div><strong>办结或交接凭据</strong><p>候选清单、产品依据、持仓覆盖范围及风险提示</p></div></div>
+</figure>
+
+  <section class="demo" aria-labelledby="advice-demo"><h3 id="advice-demo"><span class="stamp">演示口径</span></h3><ul><li>先按需求矩阵过滤，再排序。没有有效风评的客户不出推荐。<a class="oq" href="../02-需求分析/决策记录.md">OQ-01</a></li></ul></section>
+  <div class="faq"><h3>常见疑问</h3><details><summary>推荐和成交在哪分开？</summary><p>推荐结束后只有候选和理由。正式交易需要有权经办人提交，交易服务重新校验适当性、可售状态和确认凭据。</p></details></div>
+  <p class="refs">资料：<a href="../../input/需求文档.html">项目需求</a>、<a href="../../input/功能设计文档.html">Agent 功能设计</a>、<a href="../../input/公司业务/个人理财产品手册.md">个人理财产品手册</a></p>
+</article>
+
+<article class="sheet" id="trade" aria-labelledby="trade-title">
+  <header class="sheet-head">
+    <dl class="form">
+      <div class="form-no"><dt>编号</dt><dd>04</dd></div>
+      <div><dt>所属</dt><dd>客户服务与交易</dd></div>
+      <div class="form-wide"><dt>经手</dt><dd>客户、有权经办人、模拟交易服务、交易确认处理、客服或顾问</dd></div>
+    </dl>
+    <p class="ask">什么时候只是受理，什么时候持仓或资金真的变了？</p>
+    <h2 id="trade-title">申购、赎回与交易确认</h2>
+    <p class="lede">经办确认发生在提交前；受理生成流水；产品确认、持仓变动和到账依各自的业务回执核对。下面把申购和赎回分开画。</p>
+  </header>
+<figure class="flow" aria-labelledby="trade-flow-cap">
+  <figcaption id="trade-flow-cap" class="fig-cap">流程图：申购、赎回与交易确认<span>主路径自上而下；分叉画在右侧，虚线表示补正后回到前面的步骤。</span></figcaption>
+  <ol class="flow-steps">
+<li class="flow-row"><div class="node" id="trade-step-1" data-step="1"><b class="node-no">1</b><span class="node-actor">客户、有权经办人</span><strong class="node-do">提出意向并核对参数</strong><p class="node-detail">核实客户和产品代码。申购填金额，赎回填份额或由有权经办确认全部可用份额。</p><p class="node-out">产出：待办理指令</p></div><ul class="forks" aria-label="第 1 步的分叉"><li class="fork fork-wait" data-kind="wait" data-back="1"><span class="tag">补正</span><strong>参数缺失或同名对象</strong><span class="fork-then">追问、消歧后重新验参。</span><a class="back" href="#trade-step-1">回到第 1 步</a></li></ul></li>
+<li class="flow-row"><div class="node" id="trade-step-2" data-step="2"><b class="node-no">2</b><span class="node-actor">有权经办人</span><strong class="node-do">复核权限与业务条件</strong><p class="node-detail">申购检查有效风评、适当性和可售条件；赎回核对可用份额、开放日、费用和到账安排。</p><p class="node-out">产出：资格结论、产品规则及必要凭据</p></div><ul class="forks" aria-label="第 2 步的分叉"><li class="fork fork-stop" data-kind="stop"><span class="tag">终止</span><strong>不具备权限或条件不符</strong><span class="fork-then">暂停或拒绝该笔；记录具体原因。</span></li></ul></li>
+<li class="flow-row"><div class="node" id="trade-step-3" data-step="3"><b class="node-no">3</b><span class="node-actor">有权经办人</span><strong class="node-do">按条件等待明确二次确认</strong><p class="node-detail">复述客户、产品、金额或份额，将确认绑定到本笔指令及有效期。</p><p class="node-out">产出：经办确认记录</p></div><ul class="forks" aria-label="第 3 步的分叉"><li class="fork fork-stop" data-kind="stop" data-back="1"><span class="tag">终止</span><strong>取消、超时或参数改变</strong><span class="fork-then">结束原指令；若重新办理，回到验参与确认。</span><a class="back" href="#trade-step-1">回到第 1 步</a></li></ul></li>
+<li class="flow-row"><div class="node" id="trade-step-4" data-step="4"><b class="node-no">4</b><span class="node-actor">模拟交易服务</span><strong class="node-do">再次校验并受理</strong><p class="node-detail">以原请求标识避免重复办理，成功受理后登记流水。</p><p class="node-out">产出：流水号、待确认状态</p></div><ul class="forks" aria-label="第 4 步的分叉"><li class="fork fork-wait" data-kind="wait" data-back="4"><span class="tag">补正</span><strong>提交超时，不知道是否成功</strong><span class="fork-then">先用原请求查流水，需要补办时再决定，避免重复交易。</span><a class="back" href="#trade-step-4">回到第 4 步</a></li></ul></li>
+<li class="flow-row"><div class="node" id="trade-step-5" data-step="5"><b class="node-no">5</b><span class="node-actor">交易确认处理</span><strong class="node-do">按产品规则确认结果</strong><p class="node-detail">申购确认后增加份额；赎回确认后减少份额并跟踪资金。记录失败或撤单结果。</p><p class="node-out">产出：份额确认结果或失败原因、到账状态</p></div></li>
+<li class="flow-row"><div class="node" id="trade-step-6" data-step="6"><b class="node-no">6</b><span class="node-actor">客户、客服或顾问</span><strong class="node-do">按原流水查进度</strong><p class="node-detail">客户查看本人结果，授权人员协助核实。相关交易可以异步进入风控监测。</p><p class="node-out">产出：交易回执、持仓或到账凭据</p></div></li>
+  </ol>
+  <div class="flow-end"><span class="seal" aria-hidden="true">办结<br>凭据</span><div><strong>办结或交接凭据</strong><p>经办确认凭据、交易流水、份额确认或资金到账回执</p></div></div>
+</figure>
+<details class="handoff" id="trade-handoff-1" open><summary>岗位交接图：申购</summary>
+<div class="handoff-scroll" tabindex="0" role="region" aria-label="申购岗位交接图，可横向滚动"><div class="lane-board" role="list" aria-label="申购按顺序经过的岗位" style="--lanes:4"><div class="lane-col" style="grid-column:1;grid-row:1/9" aria-hidden="true"></div><div class="lane-col" style="grid-column:2;grid-row:1/9" aria-hidden="true"></div><div class="lane-col" style="grid-column:3;grid-row:1/9" aria-hidden="true"></div><div class="lane-col" style="grid-column:4;grid-row:1/9" aria-hidden="true"></div><div class="lane-head" style="grid-column:1">客户</div><div class="lane-head" style="grid-column:2">有权经办人</div><div class="lane-head" style="grid-column:3">交易服务</div><div class="lane-head" style="grid-column:4">份额确认</div><div class="lane-node" role="listitem" style="grid-column:1;grid-row:2"><b>1</b><span class="sr-only">客户：</span><strong>表达申购意向</strong><small>选定产品及金额。</small></div><div class="lane-node" role="listitem" style="grid-column:2;grid-row:3"><b>2</b><span class="sr-only">有权经办人：</span><strong>复核风评及适当性</strong><small>核对可售、授权和凭据。</small></div><div class="lane-node" role="listitem" style="grid-column:2;grid-row:4"><b>3</b><span class="sr-only">有权经办人：</span><strong>取得二次确认</strong><small>超过条件时等待确认。</small></div><div class="lane-node" role="listitem" style="grid-column:3;grid-row:5"><b>4</b><span class="sr-only">交易服务：</span><strong>受理并生成流水</strong><small>显示待确认。</small></div><div class="lane-node" role="listitem" style="grid-column:4;grid-row:6"><b>5</b><span class="sr-only">份额确认：</span><strong>按净值确认份额</strong><small>变动写入持仓。</small></div><div class="lane-node" role="listitem" style="grid-column:1;grid-row:7"><b>6</b><span class="sr-only">客户：</span><strong>查最终持仓</strong><small>用原流水核对份额。</small></div></div></div></details>
+<details class="handoff" id="trade-handoff-2"><summary>岗位交接图：赎回</summary>
+<div class="handoff-scroll" tabindex="0" role="region" aria-label="赎回岗位交接图，可横向滚动"><div class="lane-board" role="list" aria-label="赎回按顺序经过的岗位" style="--lanes:4"><div class="lane-col" style="grid-column:1;grid-row:1/9" aria-hidden="true"></div><div class="lane-col" style="grid-column:2;grid-row:1/9" aria-hidden="true"></div><div class="lane-col" style="grid-column:3;grid-row:1/9" aria-hidden="true"></div><div class="lane-col" style="grid-column:4;grid-row:1/9" aria-hidden="true"></div><div class="lane-head" style="grid-column:1">客户</div><div class="lane-head" style="grid-column:2">有权经办人</div><div class="lane-head" style="grid-column:3">交易服务</div><div class="lane-head" style="grid-column:4">确认与清算</div><div class="lane-node" role="listitem" style="grid-column:1;grid-row:2"><b>1</b><span class="sr-only">客户：</span><strong>提出赎回需求</strong><small>说清产品与份额。</small></div><div class="lane-node" role="listitem" style="grid-column:2;grid-row:3"><b>2</b><span class="sr-only">有权经办人：</span><strong>查可用份额和开放日</strong><small>核对费用及预计到账。</small></div><div class="lane-node" role="listitem" style="grid-column:3;grid-row:4"><b>3</b><span class="sr-only">交易服务：</span><strong>受理赎回申请</strong><small>返回原单据编号。</small></div><div class="lane-node" role="listitem" style="grid-column:4;grid-row:5"><b>4</b><span class="sr-only">确认与清算：</span><strong>确认赎回并减份额</strong><small>记录确认结果。</small></div><div class="lane-node" role="listitem" style="grid-column:4;grid-row:6"><b>5</b><span class="sr-only">确认与清算：</span><strong>资金清算或待到账</strong><small>按产品规则登记。</small></div><div class="lane-node" role="listitem" style="grid-column:1;grid-row:7"><b>6</b><span class="sr-only">客户：</span><strong>按回执查到账</strong><small>确认与到账时点可不同。</small></div></div></div></details>
+  <section class="demo" aria-labelledby="trade-demo"><h3 id="trade-demo"><span class="stamp">演示口径</span></h3><ul><li>申购、赎回只给理财顾问，转账只给客户经理。<a class="oq" href="../02-需求分析/决策记录.md">OQ-06</a></li><li>申购超过 1 万元、转账超过 5 万元、赎回超过 1 万份需要二次确认。不做 50 万元二级审批。<a class="oq" href="../02-需求分析/决策记录.md">OQ-19</a></li></ul></section>
+  <div class="faq"><h3>常见疑问</h3><details><summary>人民币 10 万元申购示例</summary><p>按项目需求，单笔申购超过 1 万元触发二次确认。受理后先显示待确认。若确认净值示意为 1.25 元/份、费用为 0，确认后新增 80,000 份。</p></details></div>
+  <p class="refs">资料：<a href="../../input/需求文档.html">项目需求</a>、<a href="../../input/功能设计文档.html">Agent 功能设计</a>、<a href="../../input/公司业务/个人理财产品手册.md">个人理财产品手册</a>、<a href="组织架构、角色与权限分析.md">组织与权限分析</a></p>
+</article>
+
+<article class="sheet" id="risk" aria-labelledby="risk-title">
+  <header class="sheet-head">
+    <dl class="form">
+      <div class="form-no"><dt>编号</dt><dd>05</dd></div>
+      <div><dt>所属</dt><dd>客户服务与交易</dd></div>
+      <div class="form-wide"><dt>经手</dt><dd>交易服务、规则服务、风控专员、合规复核人、合规负责人、受权人员</dd></div>
+    </dl>
+    <p class="ask">命中规则后，谁来核实、谁来定结论？</p>
+    <h2 id="risk-title">交易监测、预警与人工复核</h2>
+    <p class="lede">交易事件可在主线之外异步进入风控。演示覆盖内部预警处置；对外报送权限和实际回执另行管理。</p>
+  </header>
+<figure class="flow" aria-labelledby="risk-flow-cap">
+  <figcaption id="risk-flow-cap" class="fig-cap">流程图：交易监测、预警与人工复核<span>主路径自上而下；分叉画在右侧，虚线表示补正后回到前面的步骤。</span></figcaption>
+  <ol class="flow-steps">
+<li class="flow-row"><div class="node" id="risk-step-1" data-step="1"><b class="node-no">1</b><span class="node-actor">交易服务、规则服务</span><strong class="node-do">接入交易事件并关联原流水</strong><p class="node-detail">核验事件来源、交易编号、必要字段，读取获准的历史窗口。</p><p class="node-out">产出：可追溯的监测输入</p></div><ul class="forks" aria-label="第 1 步的分叉"><li class="fork fork-wait" data-kind="wait" data-back="1"><span class="tag">补正</span><strong>来源或资料异常</strong><span class="fork-then">保留待核或重算任务，不自动形成结论。</span><a class="back" href="#risk-step-1">回到第 1 步</a></li></ul></li>
+<li class="flow-row"><div class="node" id="risk-step-2" data-step="2"><b class="node-no">2</b><span class="node-actor">规则服务</span><strong class="node-do">匹配规则并确定预警级别</strong><p class="node-detail">命中后保存证据、预警和关联工单，再发通知给相应岗位。蓝、黄、红按命中条数和 30 天内同类历史预警分级，边界见本章说明。</p><p class="node-out">产出：预警编号、工单及级别</p></div><ul class="forks" aria-label="第 2 步的分叉"><li class="fork fork-pass" data-kind="pass"><span class="tag">分流</span><strong>未命中</strong><span class="fork-then">结束本次检查，不生成待处置预警。</span></li><li class="fork fork-wait" data-kind="wait"><span class="tag">补正</span><strong>通知失败</strong><span class="fork-then">已保存的预警仍可在队列查询或补发。</span></li></ul></li>
+<li class="flow-row"><div class="node" id="risk-step-3" data-step="3"><b class="node-no">3</b><span class="node-actor">风控专员</span><strong class="node-do">按案件分派核查材料</strong><p class="node-detail">核对交易、客户背景和证据，写初审意见。</p><p class="node-out">产出：处理中状态、初审意见</p></div></li>
+<li class="flow-row"><div class="node" id="risk-step-4" data-step="4"><b class="node-no">4</b><span class="node-actor">合规复核人</span><strong class="node-do">独立复核并决定去向</strong><p class="node-detail">比对证据和意见，必要时让原风控专员补证。</p><p class="node-out">产出：排除、确认或退回补证</p></div><ul class="forks" aria-label="第 4 步的分叉"><li class="fork fork-pass" data-kind="pass"><span class="tag">分流</span><strong>误报或业务可解释</strong><span class="fork-then">保存排除依据并办结内部处置。</span></li><li class="fork fork-wait" data-kind="wait" data-back="3"><span class="tag">补正</span><strong>证据不足</strong><span class="fork-then">按同一预警号补证后再次复核。</span><a class="back" href="#risk-step-3">回到第 3 步</a></li></ul></li>
+<li class="flow-row"><div class="node" id="risk-step-5" data-step="5"><b class="node-no">5</b><span class="node-actor">合规负责人、受权人员</span><strong class="node-do">按授权处理后续事项</strong><p class="node-detail">记录已确认线索；适用时由独立批准、报送岗位按流程执行。</p><p class="node-out">产出：内部处置结论、后续任务或模拟报送状态</p></div><ul class="forks" aria-label="第 5 步的分叉"><li class="fork fork-wait" data-kind="wait"><span class="tag">补正</span><strong>报送渠道超时或结果未知</strong><span class="fork-then">按原案件和回执核对，区分模拟记录与外部接收。</span></li></ul></li>
+  </ol>
+  <div class="flow-end"><span class="seal" aria-hidden="true">办结<br>凭据</span><div><strong>办结或交接凭据</strong><p>规则版本与命中证据、初审意见、复核结论及另行报送的回执</p></div></div>
+</figure>
+<details class="handoff" id="risk-handoff-1"><summary>岗位交接图：风控处置</summary>
+<div class="handoff-scroll" tabindex="0" role="region" aria-label="风控处置岗位交接图，可横向滚动"><div class="lane-board" role="list" aria-label="风控处置按顺序经过的岗位" style="--lanes:4"><div class="lane-col" style="grid-column:1;grid-row:1/9" aria-hidden="true"></div><div class="lane-col" style="grid-column:2;grid-row:1/9" aria-hidden="true"></div><div class="lane-col" style="grid-column:3;grid-row:1/9" aria-hidden="true"></div><div class="lane-col" style="grid-column:4;grid-row:1/9" aria-hidden="true"></div><div class="lane-head" style="grid-column:1">交易与规则服务</div><div class="lane-head" style="grid-column:2">风控专员</div><div class="lane-head" style="grid-column:3">合规复核</div><div class="lane-head" style="grid-column:4">获权报送人员</div><div class="lane-node" role="listitem" style="grid-column:1;grid-row:2"><b>1</b><span class="sr-only">交易与规则服务：</span><strong>接收并匹配交易</strong><small>保存预警和关联工单。</small></div><div class="lane-node" role="listitem" style="grid-column:2;grid-row:3"><b>2</b><span class="sr-only">风控专员：</span><strong>核对证据并初审</strong><small>填写初审意见。</small></div><div class="lane-node" role="listitem" style="grid-column:3;grid-row:4"><b>3</b><span class="sr-only">合规复核：</span><strong>独立复核</strong><small>排除、确认或退回。</small></div><div class="lane-node" role="listitem" style="grid-column:2;grid-row:5"><b>4</b><span class="sr-only">风控专员：</span><strong>按需补证</strong><small>沿用原预警编号。</small></div><div class="lane-node" role="listitem" style="grid-column:3;grid-row:6"><b>5</b><span class="sr-only">合规复核：</span><strong>保存复核结果</strong><small>审批按适用条件执行。</small></div><div class="lane-node" role="listitem" style="grid-column:4;grid-row:7"><b>6</b><span class="sr-only">获权报送人员：</span><strong>必要时办理报送</strong><small>以批准和实际回执为准。</small></div></div></div></details>
+  <section class="demo" aria-labelledby="risk-demo"><h3 id="risk-demo"><span class="stamp">演示口径</span></h3><ul><li>1 条且无历史为蓝；2–3 条，或 1 条加 30 天内同类历史为黄；4 条及以上，或 3 条及以上加历史为红。<a class="oq" href="../02-需求分析/决策记录.md">OQ-03</a></li><li>"同类历史"指本次命中的任一条规则 30 天内对同一客户命中过。再与规则自带等级就高：高风险规则单条命中即为红，中高风险至少为黄。置信度蓝 0.40、黄 0.65、红 0.85。<a class="oq" href="../02-需求分析/决策记录.md">OQ-26 至 OQ-28</a></li><li>合规复核由风控专员兼任，一步处置到已确认或已排除。<a class="oq" href="../02-需求分析/决策记录.md">OQ-20</a></li><li>20 条规则以可疑交易识别规则文件（RW 编号）为准。报送只生成模拟状态。<a class="oq" href="../02-需求分析/决策记录.md">OQ-05、OQ-17</a></li></ul></section>
+  <div class="faq"><h3>常见疑问</h3><details><summary>风控为什么不能自动写成已报送？</summary><p>预警是核查线索。人工确认是内部处置结果。报送需要按事项获批并由有权人员办理，凭外部回执确认。</p></details></div>
+  <p class="refs">资料：<a href="../../input/需求文档.html">项目需求</a>、<a href="../../input/金融政策/反洗钱合规操作手册.md">反洗钱合规操作手册</a>、<a href="组织架构、角色与权限分析.md">组织与权限分析</a>、<a href="../02-需求分析/决策记录.md">决策记录</a></p>
+</article>
+
+<article class="sheet" id="complaint" aria-labelledby="complaint-title">
+  <header class="sheet-head">
+    <dl class="form">
+      <div class="form-no"><dt>编号</dt><dd>06</dd></div>
+      <div><dt>所属</dt><dd>客户服务与交易</dd></div>
+      <div class="form-wide"><dt>经手</dt><dd>客户、首问客服、主管或运营协调、处理人、有权审核人</dd></div>
+    </dl>
+    <p class="ask">客户的问题怎样跨岗位办理，最后谁通知客户？</p>
+    <h2 id="complaint-title">投诉登记、复核与回访</h2>
+    <p class="lede">例子是「申购已受理，但持仓未显示」。首问客服负责持续跟进，处理人查事实，审核人核对对客答复。</p>
+  </header>
+<figure class="flow" aria-labelledby="complaint-flow-cap">
+  <figcaption id="complaint-flow-cap" class="fig-cap">流程图：投诉登记、复核与回访<span>主路径自上而下；分叉画在右侧，虚线表示补正后回到前面的步骤。</span></figcaption>
+  <ol class="flow-steps">
+<li class="flow-row"><div class="node" id="complaint-step-1" data-step="1"><b class="node-no">1</b><span class="node-actor">客户、首问客服</span><strong class="node-do">受理并记录诉求</strong><p class="node-detail">记原交易流水、沟通渠道和需要解决的问题，生成投诉工单。</p><p class="node-out">产出：待处理工单、首问负责人</p></div></li>
+<li class="flow-row"><div class="node" id="complaint-step-2" data-step="2"><b class="node-no">2</b><span class="node-actor">主管或运营协调</span><strong class="node-do">分类并分派给归属处理人</strong><p class="node-detail">严重事项按适用规则升级给合规；登记接手人和时间。</p><p class="node-out">产出：处理中状态、经办人</p></div><ul class="forks" aria-label="第 2 步的分叉"><li class="fork fork-wait" data-kind="wait"><span class="tag">补正</span><strong>找不到分派人或超期</strong><span class="fork-then">向归口负责人升级，首问客服继续跟踪。</span></li></ul></li>
+<li class="flow-row"><div class="node" id="complaint-step-3" data-step="3"><b class="node-no">3</b><span class="node-actor">处理人</span><strong class="node-do">查原交易并提交处理意见</strong><p class="node-detail">分别核对交易受理、产品确认及到账。写清可以对客户解释的部分。</p><p class="node-out">产出：待审核状态、处理意见及凭据</p></div></li>
+<li class="flow-row"><div class="node" id="complaint-step-4" data-step="4"><b class="node-no">4</b><span class="node-actor">有权审核人</span><strong class="node-do">审核意见并决定下一步</strong><p class="node-detail">检查证据和权限，避免经办人审核自己的结论。</p><p class="node-out">产出：审核通过、退回或驳回</p></div><ul class="forks" aria-label="第 4 步的分叉"><li class="fork fork-wait" data-kind="wait" data-back="3"><span class="tag">补正</span><strong>退回补料</strong><span class="fork-then">使用原单据补齐材料，提交后重新审核。</span><a class="back" href="#complaint-step-3">回到第 3 步</a></li><li class="fork fork-stop" data-kind="stop"><span class="tag">终止</span><strong>驳回</strong><span class="fork-then">记录理由，按规则决定是否重提。</span></li></ul></li>
+<li class="flow-row"><div class="node" id="complaint-step-5" data-step="5"><b class="node-no">5</b><span class="node-actor">首问客服</span><strong class="node-do">反馈结论并跟踪回访</strong><p class="node-detail">把已审核的答复送给客户，记录反馈和回访后结单。</p><p class="node-out">产出：已完成工单、回访记录</p></div></li>
+  </ol>
+  <div class="flow-end"><span class="seal" aria-hidden="true">办结<br>凭据</span><div><strong>办结或交接凭据</strong><p>工单编号、处理证据、审核意见和反馈/回访记录</p></div></div>
+</figure>
+<details class="handoff" id="complaint-handoff-1"><summary>岗位交接图：投诉工单</summary>
+<div class="handoff-scroll" tabindex="0" role="region" aria-label="投诉工单岗位交接图，可横向滚动"><div class="lane-board" role="list" aria-label="投诉工单按顺序经过的岗位" style="--lanes:4"><div class="lane-col" style="grid-column:1;grid-row:1/9" aria-hidden="true"></div><div class="lane-col" style="grid-column:2;grid-row:1/9" aria-hidden="true"></div><div class="lane-col" style="grid-column:3;grid-row:1/9" aria-hidden="true"></div><div class="lane-col" style="grid-column:4;grid-row:1/9" aria-hidden="true"></div><div class="lane-head" style="grid-column:1">客户</div><div class="lane-head" style="grid-column:2">首问客服</div><div class="lane-head" style="grid-column:3">处理人</div><div class="lane-head" style="grid-column:4">审核人</div><div class="lane-node" role="listitem" style="grid-column:1;grid-row:2"><b>1</b><span class="sr-only">客户：</span><strong>提出投诉</strong><small>给出诉求或原流水。</small></div><div class="lane-node" role="listitem" style="grid-column:2;grid-row:3"><b>2</b><span class="sr-only">首问客服：</span><strong>登记并分派</strong><small>保留首问负责人。</small></div><div class="lane-node" role="listitem" style="grid-column:3;grid-row:4"><b>3</b><span class="sr-only">处理人：</span><strong>核实并提交意见</strong><small>证据随工单交接。</small></div><div class="lane-node" role="listitem" style="grid-column:4;grid-row:5"><b>4</b><span class="sr-only">审核人：</span><strong>审查证据和回复</strong><small>通过、退回或驳回。</small></div><div class="lane-node" role="listitem" style="grid-column:2;grid-row:6"><b>5</b><span class="sr-only">首问客服：</span><strong>对客反馈并回访</strong><small>审核通过后通知。</small></div><div class="lane-node" role="listitem" style="grid-column:1;grid-row:7"><b>6</b><span class="sr-only">客户：</span><strong>收到处理结果</strong><small>必要时补充反馈。</small></div></div></div></details>
+  <section class="demo" aria-labelledby="complaint-demo"><h3 id="complaint-demo"><span class="stamp">演示口径</span></h3><ul><li>工单状态按需求：待处理、处理中、待审核、已完成、已驳回。优先级用普通、紧急、特急，不做投诉分级时限。<a class="oq" href="../02-需求分析/决策记录.md">OQ-19</a></li></ul></section>
+  <div class="faq"><h3>常见疑问</h3><details><summary>工单「已完成」和交易「已确认」是两个状态吗？</summary><p>是。工单由处理、审核和回访记录闭环；交易和资金进度以原业务流水及回执为准。</p></details></div>
+  <p class="refs">资料：<a href="../../input/需求文档.html">项目需求</a>、<a href="../../input/金融政策/理财产品销售管理办法.md">理财产品销售管理办法</a>、<a href="组织架构、角色与权限分析.md">组织与权限分析</a></p>
+</article>
+<section class="track-head" id="operations-group" aria-labelledby="operations-group-title"><h2 id="operations-group-title">后台支撑：内部运营支撑</h2><p>统计看经营结果，知识决定可引用资料，记忆为授权会话延续上下文。</p></section>
+
+<article class="sheet" id="analysis" aria-labelledby="analysis-title">
+  <header class="sheet-head">
+    <dl class="form">
+      <div class="form-no"><dt>编号</dt><dd>07</dd></div>
+      <div><dt>所属</dt><dd>内部运营支撑</dd></div>
+      <div class="form-wide"><dt>经手</dt><dd>内部员工、分析助手、受控查询服务</dd></div>
+    </dl>
+    <p class="ask">一句经营问题怎样变成可以复核的报表？</p>
+    <h2 id="analysis-title">自然语言统计与只读查询</h2>
+    <p class="lede">内部员工可用业务语言查统计。系统先确认统计口径和可访问范围，再查询并解释真实结果。</p>
+  </header>
+<figure class="flow" aria-labelledby="analysis-flow-cap">
+  <figcaption id="analysis-flow-cap" class="fig-cap">流程图：自然语言统计与只读查询<span>主路径自上而下；分叉画在右侧，虚线表示补正后回到前面的步骤。</span></figcaption>
+  <ol class="flow-steps">
+<li class="flow-row"><div class="node" id="analysis-step-1" data-step="1"><b class="node-no">1</b><span class="node-actor">内部员工</span><strong class="node-do">提出统计问题</strong><p class="node-detail">例如「上月各产品类型的已确认申购额是多少？」</p><p class="node-out">产出：问题、日期范围和指标</p></div></li>
+<li class="flow-row"><div class="node" id="analysis-step-2" data-step="2"><b class="node-no">2</b><span class="node-actor">分析助手</span><strong class="node-do">确认口径和可查数据</strong><p class="node-detail">核对上月起止日、已确认状态、人民币金额及数据范围。</p><p class="node-out">产出：统计定义及授权范围</p></div><ul class="forks" aria-label="第 2 步的分叉"><li class="fork fork-wait" data-kind="wait" data-back="1"><span class="tag">补正</span><strong>时间、单位或状态不清楚</strong><span class="fork-then">追问后再生成查询。</span><a class="back" href="#analysis-step-1">回到第 1 步</a></li><li class="fork fork-stop" data-kind="stop"><span class="tag">终止</span><strong>权限不足</strong><span class="fork-then">说明允许的范围或转审批，结束本次查询。</span></li></ul></li>
+<li class="flow-row"><div class="node" id="analysis-step-3" data-step="3"><b class="node-no">3</b><span class="node-actor">受控查询服务</span><strong class="node-do">校验查询并执行只读统计</strong><p class="node-detail">按权限限定数据集、字段、行数和超时，返回实际查询结果。</p><p class="node-out">产出：结构化结果及执行状态</p></div><ul class="forks" aria-label="第 3 步的分叉"><li class="fork fork-pass" data-kind="pass"><span class="tag">分流</span><strong>确实无记录</strong><span class="fork-then">显示无记录并附统计范围。</span></li><li class="fork fork-wait" data-kind="wait"><span class="tag">补正</span><strong>查询中断或结果截断</strong><span class="fork-then">标明超时或只展示部分记录，保留原因。</span></li></ul></li>
+<li class="flow-row"><div class="node" id="analysis-step-4" data-step="4"><b class="node-no">4</b><span class="node-actor">分析助手、内部员工</span><strong class="node-do">核对表格、口径与说明</strong><p class="node-detail">文字解释只使用结果支持的数字。按授权保存脱敏审计。</p><p class="node-out">产出：可复核统计表、时间与单位</p></div></li>
+  </ol>
+  <div class="flow-end"><span class="seal" aria-hidden="true">办结<br>凭据</span><div><strong>办结或交接凭据</strong><p>查询日期、单位、权限范围、真实返回的表格或失败状态</p></div></div>
+</figure>
+
+  <section class="demo" aria-labelledby="analysis-demo"><h3 id="analysis-demo"><span class="stamp">演示口径</span></h3><ul><li>只允许单条查询语句读取数据，最多返回 100 行。结果缓存按用户权限范围区分。</li></ul></section>
+  <div class="faq"><h3>常见疑问</h3><details><summary>为什么同一句话给不同员工的结果可能不同？</summary><p>相同指标仍受所属组织、数据对象和字段权限限制。查询结果及缓存要随权限范围区分。</p></details></div>
+  <p class="refs">资料：<a href="../../input/需求文档.html">项目需求</a>、<a href="../../input/功能设计文档.html">Agent 功能设计</a>、<a href="组织架构、角色与权限分析.md">组织与权限分析</a></p>
+</article>
+
+<article class="sheet" id="knowledge" aria-labelledby="knowledge-title">
+  <header class="sheet-head">
+    <dl class="form">
+      <div class="form-no"><dt>编号</dt><dd>08</dd></div>
+      <div><dt>所属</dt><dd>内部运营支撑</dd></div>
+      <div class="form-wide"><dt>经手</dt><dd>资料责任人、知识服务、业务或知识审核人、智能客服</dd></div>
+    </dl>
+    <p class="ask">客服引用的产品或政策说明是从哪里来的？</p>
+    <h2 id="knowledge-title">知识资料入库、发布与下线</h2>
+    <p class="lede">原文件按资料分类和读者范围登记。检索索引生成后，业务方核验来源、版本与权限，合格资料再供问答引用。</p>
+  </header>
+<figure class="flow" aria-labelledby="knowledge-flow-cap">
+  <figcaption id="knowledge-flow-cap" class="fig-cap">流程图：知识资料入库、发布与下线<span>主路径自上而下；分叉画在右侧，虚线表示补正后回到前面的步骤。</span></figcaption>
+  <ol class="flow-steps">
+<li class="flow-row"><div class="node" id="knowledge-step-1" data-step="1"><b class="node-no">1</b><span class="node-actor">资料责任人</span><strong class="node-do">提交文档和适用范围</strong><p class="node-detail">注明类别、版本、生效时间和公开或内部读者。</p><p class="node-out">产出：待入库文档</p></div></li>
+<li class="flow-row"><div class="node" id="knowledge-step-2" data-step="2"><b class="node-no">2</b><span class="node-actor">知识服务</span><strong class="node-do">保存原件并分块建索引</strong><p class="node-detail">每个检索片段能回到原件、版本及章节。</p><p class="node-out">产出：原件、切片和索引记录</p></div><ul class="forks" aria-label="第 2 步的分叉"><li class="fork fork-wait" data-kind="wait" data-back="2"><span class="tag">补正</span><strong>部分索引失败</strong><span class="fork-then">保留待处理状态，修复索引再核验。</span><a class="back" href="#knowledge-step-2">回到第 2 步</a></li></ul></li>
+<li class="flow-row"><div class="node" id="knowledge-step-3" data-step="3"><b class="node-no">3</b><span class="node-actor">业务或知识审核人</span><strong class="node-do">核验内容质量和读者范围</strong><p class="node-detail">样查召回结果，检查内部资料在外部会话中是否受控。</p><p class="node-out">产出：核验记录、发布批准</p></div><ul class="forks" aria-label="第 3 步的分叉"><li class="fork fork-stop" data-kind="stop" data-back="1"><span class="tag">终止</span><strong>资料有误或权限不清</strong><span class="fork-then">退回资料责任人修订版本或范围。</span><a class="back" href="#knowledge-step-1">回到第 1 步</a></li></ul></li>
+<li class="flow-row"><div class="node" id="knowledge-step-4" data-step="4"><b class="node-no">4</b><span class="node-actor">知识服务、智能客服</span><strong class="node-do">激活版本并供授权检索</strong><p class="node-detail">问答在命中后引用可见版本，失效资料退出召回。</p><p class="node-out">产出：有效版本及问答引用记录</p></div></li>
+<li class="flow-row"><div class="node" id="knowledge-step-5" data-step="5"><b class="node-no">5</b><span class="node-actor">资料责任人、知识服务</span><strong class="node-do">有新版或到期时停用</strong><p class="node-detail">停止旧版召回，按留存要求保留历史出处和记录。</p><p class="node-out">产出：下线状态、替换或撤回记录</p></div></li>
+  </ol>
+  <div class="flow-end"><span class="seal" aria-hidden="true">办结<br>凭据</span><div><strong>办结或交接凭据</strong><p>文档版本、来源索引、发布记录及下线记录</p></div></div>
+</figure>
+<details class="handoff" id="knowledge-handoff-1"><summary>岗位交接图：知识发布</summary>
+<div class="handoff-scroll" tabindex="0" role="region" aria-label="知识发布岗位交接图，可横向滚动"><div class="lane-board" role="list" aria-label="知识发布按顺序经过的岗位" style="--lanes:4"><div class="lane-col" style="grid-column:1;grid-row:1/8" aria-hidden="true"></div><div class="lane-col" style="grid-column:2;grid-row:1/8" aria-hidden="true"></div><div class="lane-col" style="grid-column:3;grid-row:1/8" aria-hidden="true"></div><div class="lane-col" style="grid-column:4;grid-row:1/8" aria-hidden="true"></div><div class="lane-head" style="grid-column:1">资料责任人</div><div class="lane-head" style="grid-column:2">知识服务</div><div class="lane-head" style="grid-column:3">审核人</div><div class="lane-head" style="grid-column:4">智能客服</div><div class="lane-node" role="listitem" style="grid-column:1;grid-row:2"><b>1</b><span class="sr-only">资料责任人：</span><strong>上传文档与说明</strong><small>填类别、版本和受众。</small></div><div class="lane-node" role="listitem" style="grid-column:2;grid-row:3"><b>2</b><span class="sr-only">知识服务：</span><strong>原文留存并建立索引</strong><small>记录片段出处。</small></div><div class="lane-node" role="listitem" style="grid-column:3;grid-row:4"><b>3</b><span class="sr-only">审核人：</span><strong>核对召回及访问范围</strong><small>合格后批准发布。</small></div><div class="lane-node" role="listitem" style="grid-column:2;grid-row:5"><b>4</b><span class="sr-only">知识服务：</span><strong>激活有效版本</strong><small>按对象限制检索。</small></div><div class="lane-node" role="listitem" style="grid-column:4;grid-row:6"><b>5</b><span class="sr-only">智能客服：</span><strong>引用获准片段</strong><small>说明来源。</small></div></div></div></details>
+  <section class="demo" aria-labelledby="knowledge-demo"><h3 id="knowledge-demo"><span class="stamp">演示口径</span></h3><ul><li>新版生效后旧版切片不再召回。发布回滚本期不做。</li></ul></section>
+  <div class="faq"><h3>常见疑问</h3><details><summary>上传以后为什么有时还查不到？</summary><p>上传只是收到原件。索引结果和访问范围核验完毕、版本激活后才能召回。失效版本退出查询。</p></details></div>
+  <p class="refs">资料：<a href="../../input/需求文档.html">项目需求</a>、<a href="../../input/功能设计文档.html">Agent 功能设计</a>、<a href="组织架构、角色与权限分析.md">组织与权限分析</a></p>
+</article>
+
+<article class="sheet" id="memory" aria-labelledby="memory-title">
+  <header class="sheet-head">
+    <dl class="form">
+      <div class="form-no"><dt>编号</dt><dd>09</dd></div>
+      <div><dt>所属</dt><dd>内部运营支撑</dd></div>
+      <div class="form-wide"><dt>经手</dt><dd>业务助手、记忆服务、定期维护、下次授权会话</dd></div>
+    </dl>
+    <p class="ask">系统记住了什么，什么能作为下次的依据？</p>
+    <h2 id="memory-title">会话上下文、画像沉淀与记忆校准</h2>
+    <p class="lede">当前会话、客户画像与长期知识承担不同用途。先按权限取上下文，再决定本轮产生的信息能否进入可复用的档案。</p>
+  </header>
+<figure class="flow" aria-labelledby="memory-flow-cap">
+  <figcaption id="memory-flow-cap" class="fig-cap">流程图：会话上下文、画像沉淀与记忆校准<span>主路径自上而下；分叉画在右侧，虚线表示补正后回到前面的步骤。</span></figcaption>
+  <ol class="flow-steps">
+<li class="flow-row"><div class="node" id="memory-step-1" data-step="1"><b class="node-no">1</b><span class="node-actor">业务助手</span><strong class="node-do">开会话时核对身份和归属</strong><p class="node-detail">只读取同一授权范围内的最近对话、画像和资料版本。</p><p class="node-out">产出：可用上下文</p></div></li>
+<li class="flow-row"><div class="node" id="memory-step-2" data-step="2"><b class="node-no">2</b><span class="node-actor">业务助手</span><strong class="node-do">用可核对的上下文完成本轮</strong><p class="node-detail">判断信息是客观事实还是客户表述，保留来源和时间。</p><p class="node-out">产出：答复、工具记录与候选标签</p></div><ul class="forks" aria-label="第 2 步的分叉"><li class="fork fork-wait" data-kind="wait"><span class="tag">补正</span><strong>来源冲突或低可信</strong><span class="fork-then">保留不同证据，必要时向客户核实或转人工。</span></li></ul></li>
+<li class="flow-row"><div class="node" id="memory-step-3" data-step="3"><b class="node-no">3</b><span class="node-actor">记忆服务</span><strong class="node-do">归档并校验可更新标签</strong><p class="node-detail">通过规则校验的内容回写画像标签。正式风评由独立评估记录生效。</p><p class="node-out">产出：会话归档、标签证据</p></div></li>
+<li class="flow-row"><div class="node" id="memory-step-4" data-step="4"><b class="node-no">4</b><span class="node-actor">定期维护</span><strong class="node-do">重算置信及更新过期状态</strong><p class="node-detail">按来源、证据、冲突和时效校准，过时的信息降权或退出召回。</p><p class="node-out">产出：更新后的置信度、过期或保留标记</p></div><ul class="forks" aria-label="第 4 步的分叉"><li class="fork fork-pass" data-kind="pass"><span class="tag">分流</span><strong>属于审计或留存资料</strong><span class="fork-then">按所属留存规则保存，退出召回与删除分别处理。</span></li></ul></li>
+<li class="flow-row"><div class="node" id="memory-step-5" data-step="5"><b class="node-no">5</b><span class="node-actor">下次授权会话</span><strong class="node-do">按当前场景再次召回</strong><p class="node-detail">回看仍有效的近期上下文和已核实证据，开始下一轮。</p><p class="node-out">产出：新一轮上下文</p></div></li>
+  </ol>
+  <div class="flow-end"><span class="seal" aria-hidden="true">办结<br>凭据</span><div><strong>办结或交接凭据</strong><p>会话归档、标签来源及证据、复核或过期状态</p></div></div>
+</figure>
+
+  <section class="demo" aria-labelledby="memory-demo"><h3 id="memory-demo"><span class="stamp">演示口径</span></h3><ul><li>每轮对话同时写入短期记忆和会话归档表，不等会话结束。<a class="oq" href="../02-需求分析/决策记录.md">OQ-21</a></li><li>置信度来源只用需求的四档：风评问卷、AI 对话提取、用户自述、默认值。<a class="oq" href="../02-需求分析/决策记录.md">OQ-12</a></li></ul></section>
+  <div class="faq"><h3>常见疑问</h3><details><summary>客户上一轮说愿意冒险，会自动提高风险等级吗？</summary><p>这一表述可作为来源明确的画像候选标签。正式评级仍以有效风险测评和审批记录为准。</p></details></div>
+  <p class="refs">资料：<a href="../../input/需求文档.html">项目需求</a>、<a href="../../input/记忆架构设计.html">记忆架构设计</a>、<a href="组织架构、角色与权限分析.md">组织与权限分析</a></p>
+</article>
+<section class="track-head" id="referrals-group" aria-labelledby="referrals-group-title"><h2 id="referrals-group-title">转介：专属与企业服务</h2><p>本期承接咨询、登记和转介，专业核档及正式办理由对应业务线负责。</p></section>
+
+<article class="sheet" id="private" aria-labelledby="private-title">
+  <header class="sheet-head">
+    <dl class="form">
+      <div class="form-no"><dt>编号</dt><dd>10</dd></div>
+      <div><dt>所属</dt><dd>专属与企业服务</dd></div>
+      <div class="form-wide"><dt>经手</dt><dd>客户、理财顾问、归属客户经理、客户经理、私人银行团队</dd></div>
+    </dl>
+    <p class="ask">资产多，就能直接办理私人银行或家族信托业务吗？</p>
+    <h2 id="private-title">高净值客户核档与私人银行转介</h2>
+    <p class="lede">公司服务制度以可投资金融资产和观察期判断层级。本期可提供说明、受理和转介，正式核档和专属业务由负责团队办理。</p>
+  </header>
+<figure class="flow" aria-labelledby="private-flow-cap">
+  <figcaption id="private-flow-cap" class="fig-cap">流程图：高净值客户核档与私人银行转介<span>主路径自上而下；分叉画在右侧，虚线表示补正后回到前面的步骤。</span></figcaption>
+  <ol class="flow-steps">
+<li class="flow-row"><div class="node" id="private-step-1" data-step="1"><b class="node-no">1</b><span class="node-actor">客户、理财顾问</span><strong class="node-do">提出高净值服务诉求</strong><p class="node-detail">识别资产配置、传承、家族信托或专属咨询。</p><p class="node-out">产出：服务目的和授权意向</p></div></li>
+<li class="flow-row"><div class="node" id="private-step-2" data-step="2"><b class="node-no">2</b><span class="node-actor">归属客户经理</span><strong class="node-do">核对客户范围和资料口径</strong><p class="node-detail">按专属服务规范核对可认定资产、范围与观察期，收集能证明资格的资料。</p><p class="node-out">产出：待核档材料及计量口径</p></div><ul class="forks" aria-label="第 2 步的分叉"><li class="fork fork-wait" data-kind="wait"><span class="tag">补正</span><strong>信息不全或样例与制度有差异</strong><span class="fork-then">保留差异和缺项，交有权团队核档。</span></li></ul></li>
+<li class="flow-row"><div class="node" id="private-step-3" data-step="3"><b class="node-no">3</b><span class="node-actor">客户经理、私人银行团队</span><strong class="node-do">确认转介范围并登记</strong><p class="node-detail">客户同意后，仅移交事项相关资料，由接收团队签收。</p><p class="node-out">产出：转介编号、资料范围和接手人</p></div><ul class="forks" aria-label="第 3 步的分叉"><li class="fork fork-stop" data-kind="stop"><span class="tag">终止</span><strong>客户不同意共享</strong><span class="fork-then">结束转介，只保留必要沟通记录。</span></li></ul></li>
+<li class="flow-row"><div class="node" id="private-step-4" data-step="4"><b class="node-no">4</b><span class="node-actor">私人银行团队</span><strong class="node-do">专业评估、给出后续阶段</strong><p class="node-detail">核对服务权益并按权限安排专属讨论。具体资质审批、信托签署及外部结果另有正式凭据。</p><p class="node-out">产出：交接回执、待补材料或后续安排</p></div></li>
+  </ol>
+  <div class="flow-end"><span class="seal" aria-hidden="true">办结<br>凭据</span><div><strong>办结或交接凭据</strong><p>转介工单、接收团队、所需材料及交接回执</p></div></div>
+</figure>
+
+  <section class="demo" aria-labelledby="private-demo"><h3 id="private-demo"><span class="stamp">演示口径</span></h3><ul><li>本期不做核档。客户A沿用样例给定的钻石等级，并注明与服务规范的差异。<a class="oq" href="../02-需求分析/决策记录.md">OQ-18</a></li><li>系统只记录咨询并建转介工单，家族信托等业务不在系统内办理。</li></ul></section>
+  <div class="faq"><h3>常见疑问</h3><details><summary>为什么资产总额和客户等级不是一一对应？</summary><p>服务规范以认可的可投资金融资产和日均观察期判定：钻石为 600 万–1000 万元，私行为 1000 万元以上。客户A样例写 AUM 3000 万级，却期望匹配钻石 VIP；按规范，这一资产规模应属私行。</p></details></div>
+  <p class="refs">资料：<a href="../../input/公司业务/高净值客户服务规范.md">高净值客户服务规范</a>、<a href="../02-需求分析/需求分析.md">需求分析</a>、<a href="组织架构、角色与权限分析.md">组织与权限分析</a></p>
+</article>
+
+<article class="sheet" id="enterprise" aria-labelledby="enterprise-title">
+  <header class="sheet-head">
+    <dl class="form">
+      <div class="form-no"><dt>编号</dt><dd>11</dd></div>
+      <div><dt>所属</dt><dd>专属与企业服务</dd></div>
+      <div class="form-wide"><dt>经手</dt><dd>企业联系人、客户经理、机构团队、机构金融团队</dd></div>
+    </dl>
+    <p class="ask">企业融资、对公理财或跨境需求，应交给谁？</p>
+    <h2 id="enterprise-title">企业金融咨询与机构转介</h2>
+    <p class="lede">企业金融方案涵盖企业信贷、供应链金融、企业理财、现金管理和跨境业务。财富管家本期只承接咨询与转介。</p>
+  </header>
+<figure class="flow" aria-labelledby="enterprise-flow-cap">
+  <figcaption id="enterprise-flow-cap" class="fig-cap">流程图：企业金融咨询与机构转介<span>主路径自上而下；分叉画在右侧，虚线表示补正后回到前面的步骤。</span></figcaption>
+  <ol class="flow-steps">
+<li class="flow-row"><div class="node" id="enterprise-step-1" data-step="1"><b class="node-no">1</b><span class="node-actor">企业联系人、客户经理</span><strong class="node-do">记录企业及需求品类</strong><p class="node-detail">核验联系人及代表范围，识别融资、现金管理、跨境或其他服务。</p><p class="node-out">产出：企业、办理目的及初步资料</p></div><ul class="forks" aria-label="第 1 步的分叉"><li class="fork fork-wait" data-kind="wait" data-back="1"><span class="tag">补正</span><strong>代表资格不明</strong><span class="fork-then">只提供一般公开材料；补授权后再收敏感资料。</span><a class="back" href="#enterprise-step-1">回到第 1 步</a></li></ul></li>
+<li class="flow-row"><div class="node" id="enterprise-step-2" data-step="2"><b class="node-no">2</b><span class="node-actor">客户经理</span><strong class="node-do">按现行方案给材料清单</strong><p class="node-detail">以应收账款融资为例，需核对合同、履约和应收凭证等材料。</p><p class="node-out">产出：资料清单及待补项</p></div></li>
+<li class="flow-row"><div class="node" id="enterprise-step-3" data-step="3"><b class="node-no">3</b><span class="node-actor">客户经理、机构团队</span><strong class="node-do">经授权登记并签收转介</strong><p class="node-detail">将最少必要材料交接到对应团队，记录接手人和时点。</p><p class="node-out">产出：跟进编号和签收回执</p></div><ul class="forks" aria-label="第 3 步的分叉"><li class="fork fork-stop" data-kind="stop"><span class="tag">终止</span><strong>企业不同意转介</strong><span class="fork-then">结束转交，保留可对外提供的咨询说明。</span></li></ul></li>
+<li class="flow-row"><div class="node" id="enterprise-step-4" data-step="4"><b class="node-no">4</b><span class="node-actor">机构金融团队</span><strong class="node-do">在正式渠道独立办理</strong><p class="node-detail">应收真实性确认、授信审批和放款按独立职责和凭据推进。</p><p class="node-out">产出：继续办理指引或独立业务回执</p></div></li>
+  </ol>
+  <div class="flow-end"><span class="seal" aria-hidden="true">办结<br>凭据</span><div><strong>办结或交接凭据</strong><p>咨询事项、授权记录、企业团队签收及待补材料</p></div></div>
+</figure>
+
+  <section class="demo" aria-labelledby="enterprise-demo"><h3 id="enterprise-demo"><span class="stamp">演示口径</span></h3><ul><li>系统只记录咨询并建转介工单。应收确权、授信和放款不在系统内实现。</li></ul></section>
+  <div class="faq"><h3>常见疑问</h3><details><summary>拿到转介编号就代表贷款获批吗？</summary><p>转介编号只证明这次需求已登记或转交。应收确权、授信和放款各由有权团队办理并出具各自结果。</p></details></div>
+  <p class="refs">资料：<a href="../../input/公司业务/企业金融服务方案.md">企业金融服务方案</a>、<a href="../02-需求分析/需求分析.md">需求分析</a>、<a href="组织架构、角色与权限分析.md">组织与权限分析</a></p>
+</article>
+<section class="sources" id="sources" aria-labelledby="sources-title">
+  <h2 id="sources-title">资料与口径</h2>
+  <p>图册根据 XX 科技项目需求、内部业务材料和组织分析整理。流程图描述业务上应当怎样办；演示系统采用的角色、适当性矩阵和金额阈值已于 2026 年 12 月 4 日定版，写在每条流程的「演示口径」里。页面中的金额和份额为示意。</p>
+  <p>项目文档：<a href="业务流程.md">业务流程详解</a>、<a href="../02-需求分析/需求分析.md">需求分析</a>、<a href="../02-需求分析/决策记录.md">决策记录</a>、<a href="组织架构、角色与权限分析.md">组织与权限分析</a></p>
+  <p>原始资料：<a href="../../input/需求文档.html">项目需求</a>、<a href="../../input/功能设计文档.html">Agent 功能设计</a>、<a href="../../input/金融政策/个人投资者适当性管理指南.md">适当性管理指南</a>、<a href="../../input/金融政策/理财产品销售管理办法.md">理财产品销售管理办法</a>、<a href="../../input/金融政策/反洗钱合规操作手册.md">反洗钱合规操作手册</a></p>
+</section>
+</div>
+</div>
+</main>
+<footer class="frame foot"><span>智能财富管家 业务流程凭证簿</span><a href="#top">返回页首</a></footer>
+<script>
+// 画流程图和岗位交接图的连线。节点是 HTML，连线按节点实际位置画在 SVG 里，宽度变化时重画。
+(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const narrowMq = matchMedia('(max-width:720px)');
+
+  const rect = (el, o) => {
+    const r = el.getBoundingClientRect();
+    return { l: r.left - o.left, r: r.right - o.left, t: r.top - o.top, b: r.bottom - o.top, w: r.width };
+  };
+
+  // 每个图一层 SVG，重画前清空
+  const layer = (host) => {
+    let svg = host.querySelector(':scope > svg.wires');
+    if (!svg) {
+      svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('class', 'wires');
+      svg.setAttribute('aria-hidden', 'true');
+      host.prepend(svg);
+    }
+    const o = host.getBoundingClientRect();
+    svg.setAttribute('width', o.width);
+    svg.setAttribute('height', o.height);
+    svg.setAttribute('viewBox', `0 0 ${o.width} ${o.height}`);
+    svg.replaceChildren();
+    return { svg, o };
+  };
+
+  const line = (svg, d, cls, arrow) => {
+    const p = document.createElementNS(NS, 'path');
+    p.setAttribute('d', d);
+    p.setAttribute('class', cls);
+    if (arrow) p.setAttribute('marker-end', `url(#ah-${arrow})`);
+    svg.appendChild(p);
+  };
+
+  function drawFlow(fig) {
+    if (!fig.offsetWidth) return;
+    const { svg, o } = layer(fig);
+    const narrow = narrowMq.matches;
+
+    // 主路径：每一步连到下一步，最后连到办结凭据
+    const chain = [...fig.querySelectorAll('.node'), fig.querySelector('.flow-end')];
+    for (let i = 0; i < chain.length - 1; i++) {
+      const a = rect(chain[i], o), b = rect(chain[i + 1], o);
+      const x = narrow ? a.l + 18 : a.l + a.w / 2;
+      line(svg, `M${x} ${a.b}V${b.t - 1}`, 'w-main', 'main');
+    }
+
+    const forksAll = [...fig.querySelectorAll('.fork')];
+    const gutter = Math.max(0, ...forksAll.map((f) => rect(f, o).r)) + 12;
+    const into = {};
+    let lane = 0;
+
+    fig.querySelectorAll('.flow-row').forEach((row) => {
+      const node = row.querySelector('.node');
+      const forks = [...row.querySelectorAll('.fork')];
+      if (!node || !forks.length) return;
+      const n = rect(node, o);
+      const fb = forks.map((f) => rect(f, o));
+
+      if (narrow) {
+        // 窄屏：分叉缩进在步骤下方，从主路径竖线伸出短线；回到某步只用文字链接
+        fb.forEach((f, k) => line(svg, `M${n.l + 18} ${f.t + 18}H${f.l - 1}`, `w-fork w-${forks[k].dataset.kind}`, forks[k].dataset.kind));
+        return;
+      }
+
+      // 宽屏：步骤右侧伸出一根虚线主干，分到每个分叉
+      const y0 = n.t + 30;
+      const xg = (n.r + fb[0].l) / 2;
+      line(svg, `M${n.r} ${y0}H${xg}V${fb[fb.length - 1].t + 18}`, 'w-trunk');
+      fb.forEach((f, k) => {
+        const kind = forks[k].dataset.kind;
+        line(svg, `M${xg} ${f.t + 18}H${f.l - 1}`, `w-fork w-${kind}`, kind);
+        const back = forks[k].dataset.back;
+        if (!back) return;
+        // 回到某步：沿右侧走廊上行，在目标步骤上方的空隙里横穿，再向下指进目标步骤。
+        // 每条线占一条走廊；同一目标的多条线错开高度和落点，避免重叠
+        const t = rect(fig.querySelector(`.node[data-step="${back}"]`), o);
+        const nth = (into[back] = (into[back] || 0) + 1) - 1;
+        const gx = gutter + lane++ * 8;
+        const ty = t.t - 10 - nth * 6;
+        const tx = t.r - 26 - nth * 14;
+        line(svg, `M${f.r} ${f.t + 18}H${gx}V${ty}H${tx}V${t.t - 1}`, 'w-back', 'back');
+      });
+    });
+  }
+
+  function drawLanes(board) {
+    if (!board.offsetWidth) return;
+    const { svg, o } = layer(board);
+    const nodes = [...board.querySelectorAll('.lane-node')];
+    for (let i = 0; i < nodes.length - 1; i++) {
+      const a = rect(nodes[i], o), b = rect(nodes[i + 1], o);
+      const ax = a.l + a.w / 2, bx = b.l + b.w / 2;
+      const d = Math.abs(ax - bx) < 2
+        ? `M${ax} ${a.b}V${b.t - 1}`
+        : `M${ax} ${a.b}V${(a.b + b.t) / 2}H${bx}V${b.t - 1}`;
+      line(svg, d, 'w-main', 'main');
+    }
+  }
+
+  const draw = (el) => (el.classList.contains('flow') ? drawFlow(el) : drawLanes(el));
+  const drawAll = () => document.querySelectorAll('.flow, .lane-board').forEach(draw);
+  const ro = new ResizeObserver((entries) => entries.forEach((e) => draw(e.target)));
+  document.querySelectorAll('.flow, .lane-board').forEach((el) => ro.observe(el));
+  narrowMq.addEventListener('change', drawAll);
+  if (document.fonts) document.fonts.ready.then(drawAll);
+  drawAll();
+})();
+
+</script>
+</body>
+</html>
