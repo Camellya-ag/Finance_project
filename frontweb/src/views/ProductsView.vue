@@ -1,6 +1,6 @@
 <script setup>
-import { ref, onMounted, watch } from 'vue'
-import { PackageOpen, Search, X, ShieldCheck } from 'lucide-vue-next'
+import { ref, computed, onMounted, watch } from 'vue'
+import { PackageOpen, Search, ShieldCheck } from 'lucide-vue-next'
 import api, { USE_MOCK } from '../api/index.js'
 import { store } from '../store.js'
 
@@ -9,13 +9,18 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = ref(10)
 const loading = ref(false)
-const error = ref('')
+// 列表错误与弹窗内检查错误分开，避免弹窗里的 403 在页面级再显示一次
+const listError = ref('')
+const checkError = ref('')
 const detail = ref(null)
+const detailLoading = ref(false)
+const dialogVisible = ref(false)
 const checking = ref(false)
 const result = ref(null)
 const customerId = ref(store.role === 'customer' ? store.customerId : '')
 const filters = ref({ keyword: '', product_type: '', risk_level: '', status: '' })
 const types = USE_MOCK ? ['货币型', '债券型', '混合型', '股票型', '现金管理', '国债', 'QDII'] : ['货币基金', '债券基金', '混合基金', '股票基金', '银行理财', '保险产品', '信托产品', '结构性存款']
+const riskTagType = { R1: 'success', R2: 'primary', R3: 'warning', R4: 'warning', R5: 'danger' }
 const reasons = {
   LEVEL_EXCEEDED: '产品风险等级高于客户可购买的最高等级',
   ASSESSMENT_EXPIRED: '风险测评已过期，请重新测评',
@@ -24,8 +29,11 @@ const reasons = {
   INCOME_ASSET_LIMIT: '无收入且资产不足 1 万元，只能购买 R1–R2 产品',
   PRODUCT_NOT_ON_SALE: '产品当前不在售',
 }
-function showError(res) {
-  error.value = `【${res.code}】${res.message}${res.trace_id ? ` · trace_id: ${res.trace_id}` : ''}`
+function formatError(res) {
+  return `【${res.code}】${res.message}${res.trace_id ? ` · trace_id: ${res.trace_id}` : ''}`
+}
+function formatReturn(v) {
+  return v == null ? '—' : `${v}${String(v).includes('%') ? '' : '%'}`
 }
 function normalize(p) {
   return USE_MOCK ? {
@@ -34,17 +42,28 @@ function normalize(p) {
     min_amount: p.min, status: p.status || '在售',
   } : p
 }
+const detailRows = computed(() => {
+  if (!detail.value) return []
+  const d = detail.value
+  return [
+    ['产品代码', d.product_code], ['类型', d.product_type], ['风险等级', d.risk_level],
+    ['状态', d.status], ['起投金额（元）', d.min_amount],
+    ['期限（天）', d.term_days === 0 ? '活期' : d.term_days], ['基金经理', d.fund_manager],
+    ['净值', d.nav], ['净值日期', d.nav_date],
+    ['申购费率（%）', d.purchase_fee_rate], ['赎回费率（%）', d.redeem_fee_rate],
+  ]
+})
 let listRequest = 0
 async function load() {
   const current = ++listRequest
   loading.value = true
-  error.value = ''
+  listError.value = ''
   const query = { ...filters.value, page: page.value, page_size: pageSize.value }
   if (USE_MOCK) { query.risk = query.risk_level; query.type = query.product_type }
   const res = await api.products(query)
   if (current !== listRequest) return
   loading.value = false
-  if (res.code !== 200) { showError(res); items.value = []; total.value = 0; return }
+  if (res.code !== 200) { listError.value = formatError(res); items.value = []; total.value = 0; return }
   items.value = (res.data?.items || []).map(normalize)
   total.value = res.data?.total || 0
 }
@@ -55,35 +74,43 @@ function close() {
   ++detailRequest
   ++checkRequest
   checking.value = false
+  detailLoading.value = false
   detail.value = null
   result.value = null
+  checkError.value = ''
 }
 async function open(p) {
-  close()
+  ++checkRequest
+  checking.value = false
+  detail.value = null
+  result.value = null
+  checkError.value = ''
+  detailLoading.value = true
+  dialogVisible.value = true
   const current = ++detailRequest
-  error.value = ''
   const res = await api.product(p.id)
   if (current !== detailRequest) return
-  if (res.code !== 200) { showError(res); return }
+  detailLoading.value = false
+  if (res.code !== 200) { checkError.value = formatError(res); return }
   detail.value = normalize(res.data)
 }
 async function check() {
   if (!detail.value || checking.value) return
   const id = USE_MOCK ? customerId.value : Number(customerId.value)
   if (!id || (!USE_MOCK && (!Number.isSafeInteger(id) || id < 1))) {
-    error.value = '请输入有效的客户 ID；服务端将检查客户归属。'
+    checkError.value = '请输入有效的客户 ID；服务端将检查客户归属。'
     return
   }
   const current = ++checkRequest
   const productId = detail.value.id
   const selectedCustomer = String(customerId.value)
   checking.value = true
-  error.value = ''
+  checkError.value = ''
   result.value = null
   const res = await api.suitabilityCheck({ customer_id: id, product_id: productId })
   if (current !== checkRequest || productId !== detail.value?.id || selectedCustomer !== String(customerId.value)) return
   checking.value = false
-  if (res.code !== 200 && res.code !== 1005) { showError(res); return }
+  if (res.code !== 200 && res.code !== 1005) { checkError.value = formatError(res); return }
   result.value = { ...res.data, code: res.code, message: res.message }
 }
 watch(customerId, () => { ++checkRequest; checking.value = false; result.value = null }, { flush: 'sync' })
@@ -96,46 +123,136 @@ onMounted(load)
       <div><h1 class="page-title">产品目录与适当性检查</h1><p class="page-desc">查看产品资料，适当性结论由服务端返回。</p></div>
       <PackageOpen :size="24" />
     </div>
-    <div v-if="error" role="alert" class="notice red mb-16">{{ error }}</div>
-    <form class="card card-pad row mb-16" style="flex-wrap:wrap" @submit.prevent="search">
-      <input v-model="filters.keyword" maxlength="64" placeholder="产品名称、代码或基金经理" aria-label="产品关键字" />
-      <select v-model="filters.product_type" aria-label="产品类型"><option value="">全部类型</option><option v-for="t in types" :key="t">{{ t }}</option></select>
-      <select v-model="filters.risk_level" aria-label="产品风险等级"><option value="">全部风险等级</option><option v-for="r in ['R1','R2','R3','R4','R5']" :key="r">{{ r }}</option></select>
-      <select v-model="filters.status" aria-label="产品状态"><option value="">全部状态</option><option v-for="s in ['在售','暂停','到期','清盘']" :key="s">{{ s }}</option></select>
-      <button class="btn btn-primary" :disabled="loading"><Search :size="14" /> 筛选</button>
-    </form>
-    <section class="card" style="overflow:auto">
-      <table class="table">
-        <thead><tr><th>产品</th><th>类型</th><th>风险等级</th><th>预期年化</th><th>起投金额（元）</th><th>状态</th><th>操作</th></tr></thead>
-        <tbody><tr v-for="p in items" :key="p.id">
-          <td>{{ p.product_name }}<div class="tiny muted">{{ p.product_code }}</div></td><td>{{ p.product_type }}</td>
-          <td>{{ p.risk_level }}</td><td>{{ p.expected_return == null ? '—' : `${p.expected_return}${String(p.expected_return).includes('%') ? '' : '%'}` }}</td>
-          <td>{{ p.min_amount }}</td><td>{{ p.status }}</td><td><button class="btn btn-sm" @click="open(p)">详情与适当性</button></td>
-        </tr></tbody>
-      </table>
-      <div v-if="!items.length" class="empty">{{ loading ? '正在加载产品…' : '暂无产品' }}</div>
-      <div class="row between card-pad">
-        <span>共 {{ total }} 款 · 第 {{ page }} 页</span>
-        <div class="row"><button class="btn btn-sm" :disabled="page <= 1 || loading" @click="page--; load()">上一页</button><button class="btn btn-sm" :disabled="page * pageSize >= total || loading" @click="page++; load()">下一页</button></div>
+    <el-alert v-if="listError" class="mb-16" type="error" :title="listError" :closable="false" show-icon />
+    <el-form class="card card-pad filter-bar mb-16" inline @submit.prevent="search">
+      <el-form-item>
+        <el-input
+          v-model="filters.keyword"
+          maxlength="64"
+          placeholder="产品名称、代码或基金经理"
+          aria-label="产品关键字"
+          clearable
+          style="width: 220px"
+          @keyup.enter="search"
+        />
+      </el-form-item>
+      <el-form-item>
+        <el-select v-model="filters.product_type" placeholder="全部类型" aria-label="产品类型" clearable style="width: 140px">
+          <el-option v-for="t in types" :key="t" :value="t" :label="t" />
+        </el-select>
+      </el-form-item>
+      <el-form-item>
+        <el-select v-model="filters.risk_level" placeholder="全部风险等级" aria-label="产品风险等级" clearable style="width: 130px">
+          <el-option v-for="r in ['R1','R2','R3','R4','R5']" :key="r" :value="r" :label="r" />
+        </el-select>
+      </el-form-item>
+      <el-form-item>
+        <el-select v-model="filters.status" placeholder="全部状态" aria-label="产品状态" clearable style="width: 110px">
+          <el-option v-for="s in ['在售','暂停','到期','清盘']" :key="s" :value="s" :label="s" />
+        </el-select>
+      </el-form-item>
+      <el-form-item>
+        <el-button type="primary" native-type="submit" :loading="loading"><Search :size="14" style="margin-right:4px" />筛选</el-button>
+      </el-form-item>
+    </el-form>
+    <section class="card card-pad">
+      <el-table v-loading="loading" :data="items" style="width: 100%">
+        <el-table-column label="产品" min-width="200">
+          <template #default="{ row }">
+            {{ row.product_name }}
+            <div class="tiny muted mono">{{ row.product_code }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="product_type" label="类型" width="110" />
+        <el-table-column label="风险等级" width="90">
+          <template #default="{ row }">
+            <el-tag :type="riskTagType[row.risk_level] || 'info'" size="small" effect="light">{{ row.risk_level }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="预期年化" width="100" align="right">
+          <template #default="{ row }"><span class="num">{{ formatReturn(row.expected_return) }}</span></template>
+        </el-table-column>
+        <el-table-column label="起投金额（元）" width="130" align="right">
+          <template #default="{ row }"><span class="num">{{ row.min_amount }}</span></template>
+        </el-table-column>
+        <el-table-column prop="status" label="状态" width="80">
+          <template #default="{ row }">
+            <el-tag :type="row.status === '在售' ? 'success' : 'info'" size="small" effect="plain">{{ row.status }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="130" fixed="right">
+          <template #default="{ row }">
+            <el-button size="small" @click="open(row)">详情与适当性</el-button>
+          </template>
+        </el-table-column>
+        <template #empty>{{ loading ? '正在加载产品…' : '暂无产品' }}</template>
+      </el-table>
+      <div class="row between mt-16">
+        <span class="small muted">共 {{ total }} 款</span>
+        <el-pagination
+          v-model:current-page="page"
+          :page-size="pageSize"
+          :total="total"
+          layout="prev, pager, next"
+          background
+          :disabled="loading"
+          @current-change="load"
+        />
       </div>
     </section>
-    <div v-if="detail" class="overlay" @click.self="close">
-      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="product-title">
-        <div class="modal-head"><b id="product-title">{{ detail.product_name }}</b><button class="btn btn-sm" aria-label="关闭产品详情" @click="close"><X :size="14" /></button></div>
-        <div class="modal-body">
-          <div v-for="row in [['产品代码', detail.product_code], ['类型', detail.product_type], ['风险等级', detail.risk_level], ['状态', detail.status], ['起投金额（元）', detail.min_amount], ['期限（天）', detail.term_days === 0 ? '活期' : detail.term_days], ['基金经理', detail.fund_manager], ['净值', detail.nav], ['净值日期', detail.nav_date], ['申购费率（%）', detail.purchase_fee_rate], ['赎回费率（%）', detail.redeem_fee_rate]]" :key="row[0]" class="kv"><span>{{ row[0] }}</span><span>{{ row[1] ?? '—' }}</span></div>
-          <div class="notice mt-16">适当性检查仅供核验，不办理申购。员工仅能检查授权范围内的客户。</div>
-          <label class="row mt-16">客户 ID <input v-model="customerId" :disabled="store.role === 'customer'" aria-label="适当性客户ID" /></label>
-          <button class="btn btn-primary mt-12" :disabled="checking" @click="check"><ShieldCheck :size="14" /> {{ checking ? '检查中…' : '检查适当性' }}</button>
-          <div v-if="error" role="alert" class="notice red mt-12">{{ error }}</div>
-          <div v-if="result" class="notice mt-12" :class="result.is_suitable ? '' : 'red'" style="display:block" data-testid="suitability-result">
-            <b>【{{ result.code }}】{{ result.is_suitable ? '适当性检查通过' : '适当性检查未通过' }}</b>
-            <p v-if="result.reason_code">{{ reasons[result.reason_code] || result.message }}（{{ result.reason_code }}）</p>
+
+    <el-dialog
+      v-model="dialogVisible"
+      :title="detail?.product_name || '产品详情'"
+      width="min(520px, 94vw)"
+      @close="close"
+    >
+      <div v-loading="detailLoading">
+        <template v-if="detail">
+          <el-descriptions :column="1" border size="small">
+            <el-descriptions-item v-for="row in detailRows" :key="row[0]" :label="row[0]">
+              <span class="num">{{ row[1] ?? '—' }}</span>
+            </el-descriptions-item>
+          </el-descriptions>
+          <el-alert class="mt-16" type="info" :closable="false" show-icon
+            title="适当性检查仅供核验，不办理申购。员工仅能检查授权范围内的客户。" />
+          <div class="row mt-16">
+            <span class="small strong" style="flex:0 0 auto">客户 ID</span>
+            <el-input
+              v-model="customerId"
+              :disabled="store.role === 'customer'"
+              aria-label="适当性客户ID"
+              style="width: 180px"
+            />
+            <el-button type="primary" :loading="checking" @click="check">
+              <ShieldCheck v-if="!checking" :size="14" style="margin-right:4px" />{{ checking ? '检查中…' : '检查适当性' }}
+            </el-button>
+          </div>
+        </template>
+        <el-alert v-if="checkError" class="mt-12" type="error" :title="checkError" :closable="false" show-icon />
+        <el-alert
+          v-if="result"
+          class="mt-12 suit-result"
+          :type="result.is_suitable ? 'success' : 'error'"
+          :closable="false"
+          show-icon
+          data-testid="suitability-result"
+        >
+          <template #title>【{{ result.code }}】{{ result.is_suitable ? '适当性检查通过' : '适当性检查未通过' }}</template>
+          <template #default>
+            <p v-if="result.reason_code" style="margin:4px 0">{{ reasons[result.reason_code] || result.message }}（{{ result.reason_code }}）</p>
             <div>客户等级：{{ result.risk_level_match?.customer_level ?? '—' }} · 最高可购：{{ result.risk_level_match?.max_allowed ?? '—' }} · 产品等级：{{ result.risk_level_match?.product_level ?? '—' }}</div>
             <div>需风险揭示：{{ result.need_disclosure ? '是' : '否' }} · 规则版本：{{ result.rule_version }}</div>
-          </div>
-        </div>
-      </section>
-    </div>
+          </template>
+        </el-alert>
+      </div>
+    </el-dialog>
   </div>
 </template>
+
+<style scoped>
+.filter-bar { display: flex; flex-wrap: wrap; align-items: center; }
+.filter-bar :deep(.el-form-item) { margin-right: 12px; margin-bottom: 0; }
+.suit-result :deep(.el-alert__content) { width: 100%; }
+.num { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--navy-800); }
+</style>
