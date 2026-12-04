@@ -36,7 +36,7 @@
 }
 ```
 
-`trace_id` 也会放在响应头 `X-Trace-Id` 里，与日志、事件信封里的一致（NFR-05）。
+`trace_id` 也会放在响应头 `X-Trace-Id` 里，与日志、事件信封里的一致（NFR-05）。`trace_id` 只由服务端生成，请求里带的 `X-Request-ID` 一律忽略，避免伪造的编号混进日志和审计。
 
 ### 1.3 状态码
 
@@ -522,6 +522,25 @@ data: [DONE]
 
 返回 `{recalculated, expired, duration_ms}`。与每周日 03:00 的定时任务共用一把 Redis 锁，同时只能运行一次；已在运行时返回 400"重算正在进行"。
 
+### 2.13 用户与角色管理
+
+沿用后端基项目的用户、角色管理功能（基项目差异清单第八节 Q5），路径从 `/api/v1/users`、`/api/v1/roles` 改到 `/api/admin/` 下，只给管理员。
+
+| 方法 | 路径 | 权限码 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/api/admin/users` | `system.user.view` | 用户列表（掩码），可按类型、岗位、状态筛选 |
+| PUT | `/api/admin/users/{id}/roles` | `system.role.manage` | 替换用户的角色绑定。员工的内置角色必须与岗位一致，改岗位时同步改 `employee_role`（表设计 3.11） |
+| GET | `/api/admin/roles` | `system.role.manage` | 角色列表 |
+| POST | `/api/admin/roles` | `system.role.manage` | 新建非内置角色 |
+| PATCH | `/api/admin/roles/{id}` | `system.role.manage` | 修改名称、备注、状态；内置角色不能停用 |
+| PUT | `/api/admin/roles/{id}/permissions` | `system.role.manage` | 替换角色的权限 |
+| GET | `/api/admin/permissions` | `system.role.manage` | 权限码列表，按模块分组 |
+
+- 角色不提供删除接口，不用的角色改为"停用"。
+- 授权变更后删除相关用户的权限缓存 `perm:{user_id}`（表设计第八节），所以变更最迟在下一个请求生效。
+- 改授权会影响 FR-503 的权限验收。验收用的是种子数据里的初始授权；演示前如果改过，用 `seed_data.py` 恢复。
+- 所有授权变更都写审计日志（NFR-13）。
+
 ### 2.12 通知
 
 | 方法 | 路径 | 角色 | 说明 | 需求 |
@@ -555,6 +574,7 @@ data: [DONE]
 | 工单创建 | | 名下，风评重做 | 名下，投诉建议 | | |
 | 工单审核（approve、reject、send_back、assign） | | | | | ✓ |
 | 知识库管理、置信度重算 | | | | | ✓ |
+| 用户与角色管理 | | | | | ✓ |
 | 图谱统计 | | ✓ | ✓ | ✓ | ✓ |
 | 通知（本人） | | ✓ | ✓ | ✓ | ✓ |
 
@@ -627,6 +647,7 @@ Redis 频道 `event:{event_type}`，信封为需求 §6.5 的五个字段：`eve
 | 文件上传 | 限制类型和大小，按内容判断类型，对象名由服务端生成 | FR-103 |
 | 并发 | 10 个会话并发（OQ-32）。写操作靠幂等键和条件更新保证不重复 | FR-808 |
 | 超时 | 单次请求总超时 30 秒；工具层超时见架构 4.12 | NFR-04 |
+| 登录限流 | 沿用基项目的按 IP 限流，默认 60 秒内最多 30 次登录请求，超出返回 HTTP 429。阈值和开关放 `.env`，答辩现场需要时可关闭 | 基项目差异清单 Q6 |
 | CORS | 不开放。Vue 页面和接口同源：开发时经 Vite 代理，演示时由 FastAPI 托管 `dist/`（架构 3.4）。如果以后必须跨域，只放行 `http://127.0.0.1:5173` 一个来源，并在 `Access-Control-Expose-Headers` 里加 `X-Trace-Id`、`X-Renewed-Token` | — |
 
 ---
@@ -680,6 +701,7 @@ Redis 频道 `event:{event_type}`，信封为需求 §6.5 的五个字段：`eve
 | 错误码 | 1004 本期不返回 | 本期不拦截交易 |
 | 不提供 | `POST /api/chat/risk` | §6.6 本来就没有，风控对话走统一入口 |
 | 新增 | `GET /api/notifications` | Vue 前端读取跨 Agent 通知（2.12） |
+| 新增 | `/api/admin/users`、`/api/admin/roles`、`/api/admin/permissions` | 沿用基项目的用户与角色管理（2.13，OQ-34） |
 | 不提供 | `POST /api/auth/logout` | Token 无状态，前端删除 Token 即退出（1.4） |
 
 ---
