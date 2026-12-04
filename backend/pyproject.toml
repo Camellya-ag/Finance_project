@@ -25,6 +25,7 @@ dependencies = [
     "pymilvus>=2.5,<2.6",
     "tiktoken>=0.8",
     "python-docx>=1.1",
+    "python-multipart>=0.0.20",
 ]
 
 [dependency-groups]
@@ -61,4 +62,5 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S105", "S106", "S311"]
+"tests/rag/**" = ["E501"]  # 中文测试数据的行宽按显示宽度算，不折行
 "scripts/**" = ["S105", "S106", "S311", "S603", "S607"]

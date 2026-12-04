@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -16,6 +17,7 @@ from fastapi import FastAPI
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import HTMLResponse
 
+from app.ai.rag.factory import get_vector_store, register_default_retriever
 from app.core.config import get_settings
 from app.core.database import check_connectivity, close_redis, dispose_engines, get_engine, get_ro_engine
 from app.core.exceptions.handlers import register_exception_handlers
@@ -29,6 +31,17 @@ logger = logging.getLogger("app")
 OPENAPI_URL = "/openapi.json"
 
 
+async def _ensure_milvus_collections() -> None:
+    """后台确认 3 个 Milvus 集合存在（不存在就建）。失败只记日志，上传时会再试一次。"""
+    try:
+        await get_vector_store().ensure_collections()
+        logger.info("Milvus 集合就绪")
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Milvus 集合确认失败: %s", type(exc).__name__)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     s = get_settings()
@@ -39,7 +52,11 @@ async def lifespan(app: FastAPI):
             logger.info("数据库连通: %s", label)
         except Exception as exc:  # noqa: BLE001 - 连不上也继续启动，由 /api/health 报告 down
             logger.error("数据库连接失败: %s (%s)", label, type(exc).__name__)
+    # RAG：注册检索实现（惰性，没配 Embedding Key、Milvus 没起来都不影响启动，检索会转关键词降级）
+    register_default_retriever()
+    ensure_task = asyncio.create_task(_ensure_milvus_collections())
     yield
+    ensure_task.cancel()
     await dispose_engines()
     await close_redis()
     close_logging_handlers()
