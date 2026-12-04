@@ -62,7 +62,7 @@ def sections(prefix: str, n: int = 8) -> str:
 def test_default_collection_parameters():
     assert (SPECS["faq"].top_k, SPECS["faq"].min_score) == (3, 0.75)
     for name in ("product", "policy"):
-        assert (SPECS[name].top_k, SPECS[name].min_score) == (5, 0.7)
+        assert (SPECS[name].top_k, SPECS[name].min_score) == (5, 0.65)
     assert SPECS["faq"].index_type == "HNSW" and SPECS["product"].index_type == "IVF_FLAT"
 
 

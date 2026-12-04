@@ -32,8 +32,8 @@ class CollectionSpec:
 
 SPECS: dict[CollectionName, CollectionSpec] = {
     "faq": CollectionSpec("faq", 3, 0.75, "HNSW", {"M": 16, "efConstruction": 200}, {"ef": 64}),
-    "product": CollectionSpec("product", 5, 0.7, "IVF_FLAT", {"nlist": 32}, {"nprobe": 8}),
-    "policy": CollectionSpec("policy", 5, 0.7, "IVF_FLAT", {"nlist": 32}, {"nprobe": 8}),
+    "product": CollectionSpec("product", 5, 0.65, "IVF_FLAT", {"nlist": 32}, {"nprobe": 8}),
+    "policy": CollectionSpec("policy", 5, 0.65, "IVF_FLAT", {"nlist": 32}, {"nprobe": 8}),
 }
 
 # 不指定集合、也没有 top_k 时，合并结果最多返回的条数（产品、政策的默认 TopK）

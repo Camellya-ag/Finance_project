@@ -5,7 +5,8 @@ RAG 一侧在 app/ai/rag/ 下实现 Retriever，并通过 set_retriever() 注册
 
 约定（架构 4.9、表设计第七节、API 2.4）：
 - collection 取 "faq" / "product" / "policy"，对应 fin_faq_collection 等 3 个集合；None 表示三个都查、合并排序。
-- top_k、min_score 为 None 时用集合默认值：FAQ TopK 3、阈值 0.75；产品、政策 TopK 5、阈值 0.7。
+- top_k、min_score 为 None 时用集合默认值：FAQ TopK 3、阈值 0.75；产品、政策 TopK 5、阈值 0.65
+  （2026-12-04 按真实 Embedding 分数从 0.7 下调，OQ-10）。
 - access_scopes 是允许召回的访问范围。客户角色只传 {"公开"}；员工传 {"公开", "内部"}（FR-108）。
 - 查询文本送 Embedding 前由 Retriever 自己做占位符脱敏（core/mask.PlaceholderMasker），调用方不用管。
 - 结果里只有分数不低于阈值的命中；全部低于阈值时 hits 为空、below_threshold 为 True，调用方返回兜底话术（FR-105）。

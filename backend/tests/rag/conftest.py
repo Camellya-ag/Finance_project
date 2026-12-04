@@ -14,6 +14,7 @@ import uuid
 from contextlib import asynccontextmanager
 
 import pytest
+from sqlalchemy import text
 
 from app.ai.rag.contract import set_retriever
 from app.ai.rag.retrieval import MilvusVectorStore, RagRetriever
@@ -152,3 +153,20 @@ async def rag_client(db_session, embedder, mem_store, storage, redis_knowledge):
     async with AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
     set_retriever(None)
+
+
+
+@pytest.fixture
+async def db_session(db_session):
+    """覆盖上层的 db_session：在本测试的事务里先把库里已导入的真实知识文档藏起来，测试结束随事务回滚恢复。
+
+    真实知识库导入后，fin_knowledge_meta 里有与导入脚本同名的 doc_key 和"有效"状态的正文，
+    会让"幂等导入""关键词降级"这类按全表断言的用例误判。
+    """
+    await db_session.execute(
+        text(
+            "UPDATE fin_knowledge_meta SET doc_key = CONCAT('zz-real-', id), status = '过期' "
+            "WHERE doc_key NOT LIKE 'zz-real-%'"
+        )
+    )
+    yield db_session
