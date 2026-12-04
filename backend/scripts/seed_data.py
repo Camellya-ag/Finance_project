@@ -17,7 +17,7 @@ from __future__ import annotations
 import asyncio
 import sys
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -33,6 +33,7 @@ from app.core.config import BACKEND_ROOT  # noqa: E402
 from app.core.security.security import hash_password, verify_password  # noqa: E402
 from app.model.entities import (  # noqa: E402
     FinCustomerProfile,
+    FinRiskAssessment,
     SysPermission,
     SysRole,
     SysRolePermission,
@@ -103,6 +104,24 @@ def _customer(
     }
 
 
+def birth_for_age(age: int, today: date) -> date:
+    """按运行种子当天倒推出生日期，保证实足年龄正好是 age（FR-205 边界客户，表设计第十节）。
+
+    取"今天减 age 年"的生日：今天生日刚好满 age 岁。2 月 29 日倒推到非闰年取 2 月 28 日。
+    """
+    try:
+        return today.replace(year=today.year - age)
+    except ValueError:  # 2 月 29 日
+        return today.replace(year=today.year - age, month=2, day=28)
+
+
+def minus_one_year(day: date) -> date:
+    try:
+        return day.replace(year=day.year - 1)
+    except ValueError:
+        return day.replace(year=day.year - 1, month=2, day=28)
+
+
 # 7 位样例客户（表设计第十节；等级按 OQ-24）。两个数据集各有一位王建国、陈秀兰，手机尾号不同（FR-507）
 CUSTOMERS: list[dict[str, Any]] = [
     # 年龄、职业、收入、资产、投资经验、开户时间取自 input/用户研判规则/用户信息数据示例.md（前 5 位）
@@ -155,6 +174,91 @@ CUSTOMERS: list[dict[str, Any]] = [
         annual_income=Decimal("138000.00"), total_assets=Decimal("1200000.00"),
     ),
 ]
+
+
+# ---------------------------------------------------------------------------
+# 边界客户（表设计第十节，FR-205、FR-808）：年龄、无收入资产、风评过期、无画像。
+# 出生日期按运行种子当天倒推（保证年龄一直正确）；过期客户的风评日期也按当天计算，
+# 所以这些客户的行在跨天重跑时会被更新（uptodate 针对同一天的重跑成立）。
+# ---------------------------------------------------------------------------
+def boundary_customers(today: date) -> list[dict[str, Any]]:
+    yesterday = today - timedelta(days=1)
+    return [
+        # 年龄熔断边界：17 岁（<18，需人工审核）、18 岁（正常）、80 岁（正常）、81 岁（>80，需人工审核）
+        _customer(
+            "bound_age17", "边十七", "男", birth_for_age(17, today), "普通", 8, "13911010017", "6222020000000083307",
+            date(2025, 6, 1), "advisor_li", "manager_sun", "C2", 30,
+            need_manual_review=1,
+            investment_experience="0-1年", occupation="高中学生", annual_income_range="10万以下",
+            annual_income=Decimal("0.00"), total_assets=Decimal("20000.00"),
+        ),
+        _customer(
+            "bound_age18", "边十八", "女", birth_for_age(18, today), "普通", 9, "13911010018", "6222020000000096650",
+            date(2025, 6, 1), "advisor_zhou", "manager_wu", "C2", 30,
+            investment_experience="0-1年", occupation="公司职员", annual_income_range="10万以下",
+            annual_income=Decimal("60000.00"), total_assets=Decimal("30000.00"),
+        ),
+        _customer(
+            "bound_age80", "边八十", "男", birth_for_age(80, today), "普通", 10, "13911010080", "6222020000000109914",
+            date(2015, 3, 1), "advisor_li", "manager_wu", "C1", 12,
+            investment_experience="5-10年", occupation="退休工人", annual_income_range="10万以下",
+            annual_income=Decimal("60000.00"), total_assets=Decimal("500000.00"),
+        ),
+        _customer(
+            "bound_age81", "边八一", "女", birth_for_age(81, today), "普通", 11, "13911010081", "6222020000000113201",
+            date(2015, 3, 1), "advisor_zhou", "manager_sun", "C1", 12,
+            need_manual_review=1,
+            investment_experience="5-10年", occupation="退休教师", annual_income_range="10万以下",
+            annual_income=Decimal("70000.00"), total_assets=Decimal("600000.00"),
+        ),
+        # 无收入且资产边界：9,999 元触发 FM-02（仅 R1–R2），10,000 元不触发（FR-205）
+        _customer(
+            "bound_poor9999", "边九九", "男", date(1990, 6, 15), "普通", 12, "13911019999", "6222020000000126645",
+            date(2023, 1, 10), "advisor_li", "manager_wu", "C2", 35,
+            investment_experience="0-1年", occupation="无固定职业", annual_income_range="10万以下",
+            annual_income=Decimal("0.00"), total_assets=Decimal("9999.00"),
+        ),
+        _customer(
+            "bound_poor10000", "边一万", "女", date(1990, 6, 15), "普通", 13, "13911010000", "6222020000000139988",
+            date(2023, 1, 10), "advisor_zhou", "manager_sun", "C2", 35,
+            investment_experience="0-1年", occupation="无固定职业", annual_income_range="10万以下",
+            annual_income=Decimal("0.00"), total_assets=Decimal("10000.00"),
+        ),
+        # 风评有效期边界：昨天到期（过期，FR-205）、今天到期（仍有效）
+        _customer(
+            "bound_expired_y", "边昨期", "男", date(1985, 4, 20), "普通", 14, "13911020001", "6222020000000143256",
+            date(2020, 5, 15), "advisor_li", "manager_sun", "C2", 35,
+            investment_experience="3-5年", occupation="公司职员", annual_income_range="10-20万",
+            annual_income=Decimal("150000.00"), total_assets=Decimal("200000.00"),
+            assessment_valid_until=yesterday,
+        ),
+        _customer(
+            "bound_expired_t", "边今期", "女", date(1985, 4, 20), "普通", 15, "13911020002", "6222020000000156699",
+            date(2020, 5, 15), "advisor_zhou", "manager_wu", "C2", 35,
+            investment_experience="3-5年", occupation="公司职员", annual_income_range="10-20万",
+            annual_income=Decimal("160000.00"), total_assets=Decimal("220000.00"),
+            assessment_valid_until=today,
+        ),
+        # 空画像客户（FR-808）：有用户、有归属，但没有画像行
+        {
+            "user": {
+                "username": "bound_noprofile",
+                "real_name": "边无像",
+                "gender": "男",
+                "birth_date": date(1992, 9, 9),
+                "customer_level": "普通",
+                "id_card": fake_id_card("310104", date(1992, 9, 9), 16, True),
+                "phone": "13911020003",
+                "bank_card": "6222020000000169023",
+                "open_date": date(2026, 11, 20),
+            },
+            "advisor": "advisor_li",
+            "manager": "manager_wu",
+            "profile": None,
+        },
+    ]
+
+
 
 
 # ---------------------------------------------------------------------------
@@ -307,7 +411,8 @@ async def _bind_exactly(session: AsyncSession, stats: Stats, user: SysUser, role
     await session.flush()
 
 
-async def seed_users(session: AsyncSession, stats: Stats) -> None:
+async def seed_users(session: AsyncSession, stats: Stats, today: date | None = None) -> dict[str, SysUser]:
+    today = today or date.today()
     roles = {r.code: r for r in (await session.scalars(select(SysRole))).all()}
     employees: dict[str, SysUser] = {}
     for e in EMPLOYEES:
@@ -326,28 +431,88 @@ async def seed_users(session: AsyncSession, stats: Stats) -> None:
         await _bind_exactly(session, stats, user, roles[EMPLOYEE_ROLE_TO_CODE[e["employee_role"]].value])
         employees[e["username"]] = user
 
-    for c in CUSTOMERS:
+    # 常规风评日期（样例客户与多数边界客户）：评估日 = 今天 - 90 天，有效期 +1 年，必然晚于今天
+    default_valid_until = (today - timedelta(days=90)).replace(year=(today - timedelta(days=90)).year + 1)
+
+    users: dict[str, SysUser] = dict(employees)
+    for c in CUSTOMERS + boundary_customers(today):
         user = await _upsert_user(
             session,
             stats,
             {**c["user"], "user_type": "CUSTOMER", "employee_role": None, "status": "正常", "close_time": None},
         )
         await _bind_exactly(session, stats, user, roles[RoleCode.CUSTOMER.value])
+        users[c["user"]["username"]] = user
+        if c["profile"] is None:
+            continue  # 空画像客户（FR-808）：不写画像行
         advisor, manager = employees[c["advisor"]], employees[c["manager"]]
         # 写引用列前确认类型（表设计第二节"写入校验"）
         assert advisor.employee_role == "理财顾问" and manager.employee_role == "客户经理"
+        profile = dict(c["profile"])
+        profile["assessment_valid_until"] = profile.get("assessment_valid_until") or default_valid_until
+        if profile["assessment_valid_until"] == date(2027, 9, 30):  # _customer 的占位默认值
+            profile["assessment_valid_until"] = default_valid_until
         await _upsert(
             session,
             stats,
             FinCustomerProfile,
             {"customer_id": user.id},
-            {"advisor_id": advisor.id, "manager_id": manager.id, **c["profile"]},
+            {"advisor_id": advisor.id, "manager_id": manager.id, **profile},
+        )
+    return users
+
+
+# ---------------------------------------------------------------------------
+# 风评答卷与记录（D3，表设计第十节）：每位有画像的客户一条 fin_risk_assessment，
+# 16 题答卷由问卷分值反解（answers_for_total），总分落在 OQ-24 指定的等级分档内。
+# assessor_type=AI评估、operator_id 为空（客户自评口径）。
+# ---------------------------------------------------------------------------
+async def seed_assessments(
+    session: AsyncSession, stats: Stats, users: dict[str, SysUser], today: date | None = None
+) -> None:
+    from app.model.enums import CUSTOMER_RISK_NAMES, questionnaire_level
+    from app.service.assessment import answers_for_total, load_questionnaire
+
+    today = today or date.today()
+    version = load_questionnaire()["version"]
+    default_assessment_date = today - timedelta(days=90)
+
+    for c in CUSTOMERS + boundary_customers(today):
+        if c["profile"] is None:
+            continue
+        username = c["user"]["username"]
+        user = users[username]
+        valid_until = c["profile"]["assessment_valid_until"]
+        if valid_until == date(2027, 9, 30):  # _customer 的占位默认值：与 seed_users 同一口径
+            valid_until = default_assessment_date.replace(year=default_assessment_date.year + 1)
+        assessment_date = minus_one_year(valid_until)  # valid_until = 评估日 + 1 年（表设计 3.6）
+        total_score = int(c["profile"]["risk_score"])
+        level_code = questionnaire_level(total_score)
+        await _upsert(
+            session,
+            stats,
+            FinRiskAssessment,
+            {"request_id": f"seed-{username}-v1"},
+            {
+                "customer_id": user.id,
+                "assessment_date": assessment_date,
+                "questionnaire_version": version,
+                "total_score": total_score,
+                "risk_level": CUSTOMER_RISK_NAMES[level_code],
+                "risk_level_code": level_code,
+                "answers": answers_for_total(total_score),
+                "assessor_type": "AI评估",
+                "operator_id": None,
+                "valid_until": valid_until,
+            },
         )
 
 
 async def seed_all(session: AsyncSession) -> Stats:
+    today = date.today()
     stats = await seed_rbac(session)
-    await seed_users(session, stats)
+    users = await seed_users(session, stats, today)
+    await seed_assessments(session, stats, users, today)
     return stats
 
 
