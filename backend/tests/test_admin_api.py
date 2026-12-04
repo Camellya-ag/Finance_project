@@ -72,7 +72,9 @@ async def test_role_lifecycle(client, world, admin_h, db_session):
     resp = await client.put(f"/api/admin/roles/{role['id']}/permissions", json={"permission_ids": ids}, headers=admin_h)
     assert sorted(resp.json()["data"]["permissions"]) == ["alert.view", "workorder.view"]
 
-    resp = await client.patch(f"/api/admin/roles/{role['id']}", json={"name": "审计", "status": "停用"}, headers=admin_h)
+    resp = await client.patch(
+        f"/api/admin/roles/{role['id']}", json={"name": "审计", "status": "停用"}, headers=admin_h
+    )
     assert resp.status_code == 200
     assert resp.json()["data"]["name"] == "审计" and resp.json()["data"]["status"] == "停用"
 
@@ -114,7 +116,8 @@ async def test_grant_change_invalidates_cache_and_takes_effect_next_request(clie
     assert await perm_cache.get_cached(advisor_id) is not None
 
     role_id = world.roles["advisor"].id
-    current = next(r for r in (await client.get("/api/admin/roles", headers=admin_h)).json()["data"] if r["id"] == role_id)
+    roles = (await client.get("/api/admin/roles", headers=admin_h)).json()["data"]
+    current = next(r for r in roles if r["id"] == role_id)
     ids = await _perm_ids(db_session, *current["permissions"], "system.role.manage")
     resp = await client.put(f"/api/admin/roles/{role_id}/permissions", json={"permission_ids": ids}, headers=admin_h)
     assert resp.status_code == 200
