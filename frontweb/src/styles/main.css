@@ -225,17 +225,23 @@ select:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(47,107,255,
 @keyframes blink { 0%, 60%, 100% { opacity: .25; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
 .chat-input { border-top: 1px solid var(--border); padding: 13px 16px 14px; background: #fff; }
 .quick-prompts { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 10px; }
-.quick-prompt { font-size: 11px; padding: 5px 10px; border-radius: 16px; border: 1px solid var(--border); color: var(--text-secondary); background: #fff; }
-.quick-prompt:hover { border-color: var(--gold-500); color: #8a6b1f; background: #fffcf3; }
-.input-row { display: flex; gap: 10px; align-items: flex-end; }
-.input-row textarea {
-  flex: 1; resize: none; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
-  font-size: 13px; line-height: 1.5; outline: none; max-height: 100px; min-height: 42px;
+.quick-prompt-el.el-button { margin-left: 0; font-weight: 400; }
+.quick-prompts .el-button + .el-button { margin-left: 0; }
+.quick-prompt-el.el-button:hover, .quick-prompt-el.el-button:focus {
+  border-color: var(--gold-500); color: #8a6b1f; background: #fffcf3;
 }
-.input-row textarea:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(47,107,255,.08); }
-.send-btn { height: 42px; padding: 0 16px; border-radius: 10px; border: none; background: var(--navy-800); color: #fff; font-weight: 600; display: flex; align-items: center; gap: 6px; }
-.send-btn:hover { background: var(--navy-700); }
-.send-btn:disabled { background: #cbd5e1; cursor: not-allowed; }
+.input-row { display: flex; gap: 10px; align-items: flex-end; }
+.input-row .el-textarea { flex: 1; }
+.send-btn-el.el-button { height: 40px; font-weight: 600; }
+.btn-gold-el.el-button {
+  background: var(--gold-500); border-color: var(--gold-500); color: var(--navy-900); font-weight: 600;
+}
+.btn-gold-el.el-button:hover, .btn-gold-el.el-button:focus {
+  background: var(--gold-400); border-color: var(--gold-400); color: var(--navy-900);
+}
+.chat-alert { font-size: 12px; }
+.chat-alert .el-alert__title { font-size: 12px; line-height: 1.7; }
+.mono { font-family: Consolas, monospace; }
 
 .source-card { border: 1px solid var(--border); border-left: 3px solid var(--gold-500); background: #fffdf7; border-radius: 8px; padding: 10px 12px; }
 .source-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 11.5px; padding: 3px 0; color: var(--text-secondary); }
