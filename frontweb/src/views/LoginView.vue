@@ -7,7 +7,7 @@ import {
 } from 'lucide-vue-next'
 import { store } from '../store'
 import { USE_MOCK } from '../api/index.js'
-import { ACCOUNTS, DEFAULT_PASSWORD } from '../data/auth'
+import { ACCOUNTS, LIVE_ACCOUNTS, DEFAULT_PASSWORD } from '../data/auth'
 
 const router = useRouter()
 const route = useRoute()
@@ -17,6 +17,7 @@ const password = ref('')
 const showPassword = ref(false)
 const loading = ref(false)
 const error = ref(null)
+const accounts = USE_MOCK ? ACCOUNTS : LIVE_ACCOUNTS
 
 const features = [
   { icon: Sparkles, title: '5 类智能 Agent', desc: '客服 · 投顾 · 风控 · 数据分析 · 业务操作' },
@@ -25,10 +26,12 @@ const features = [
   { icon: Activity, title: '三层记忆体系', desc: '短期会话 · 中期画像 · 长期知识图谱' },
 ]
 
-function fill(account) {
+function quickLogin(account) {
+  if (loading.value) return
   username.value = account.username
   password.value = DEFAULT_PASSWORD
   error.value = null
+  submit()
 }
 
 async function submit() {
@@ -124,10 +127,10 @@ async function submit() {
           </button>
         </form>
 
-        <div v-if="USE_MOCK" class="divider"><span>演示账号快速填充</span></div>
+        <div class="divider"><span>{{ USE_MOCK ? "演示账号快速登录" : "测试账号快速登录" }}</span></div>
 
-        <div v-if="USE_MOCK" class="account-grid">
-          <button v-for="a in ACCOUNTS" :key="a.username" class="account-chip" :class="{ active: username === a.username }" @click="fill(a)">
+        <div class="account-grid">
+          <button v-for="a in accounts" :key="a.username" type="button" class="account-chip" :class="{ active: username === a.username }" :disabled="loading" :title="a.title" @click="quickLogin(a)">
             <span class="chip-avatar">{{ a.initials }}</span>
             <span class="chip-text">
               <b>{{ a.name }}</b>
@@ -136,9 +139,10 @@ async function submit() {
           </button>
         </div>
 
-        <div v-if="USE_MOCK" class="login-tip">
+        <div class="login-tip">
           <ShieldCheck :size="14" />
-          <span>初始密码统一为 <b>{{ DEFAULT_PASSWORD }}</b>；采用 Mock JWT（HS256 · 24h），无 Token 返回 401，越权返回 403。</span>
+          <span v-if="USE_MOCK">初始密码统一为 <b>{{ DEFAULT_PASSWORD }}</b>；采用 Mock JWT（HS256 · 24h），无 Token 返回 401，越权返回 403。</span>
+          <span v-else>点击账号直接登录，测试账号初始密码统一为 <b>{{ DEFAULT_PASSWORD }}</b>；权限由服务端校验。</span>
         </div>
       </div>
 

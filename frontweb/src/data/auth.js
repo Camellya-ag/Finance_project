@@ -16,6 +16,18 @@ export const ACCOUNTS = [
   { username: 'admin', password: DEFAULT_PASSWORD, role: 'admin', name: '系统管理员', title: '管理员 · G16/G19/G28', initials: '管' },
 ]
 
+// 真实后端的种子账号（backend/scripts/seed_data.py），登录页快捷登录用
+export const LIVE_ACCOUNTS = [
+  { username: 'customer_a', name: '王建国', title: '客户A · 钻石 · C4', initials: '王' },
+  { username: 'customer_b', name: '陈秀兰', title: '客户B · 普通 · C1', initials: '陈' },
+  { username: 'advisor_li', name: '李明哲', title: '理财顾问', initials: '李' },
+  { username: 'advisor_zhou', name: '周雨桐', title: '理财顾问', initials: '周' },
+  { username: 'manager_sun', name: '孙浩然', title: '客户经理', initials: '孙' },
+  { username: 'manager_wu', name: '吴静怡', title: '客户经理', initials: '吴' },
+  { username: 'risk_qian', name: '钱志远', title: '风控专员', initials: '钱' },
+  { username: 'admin', name: '何建平', title: '管理员', initials: '何' },
+]
+
 // 前端可访问的页面权限（与需求分析 §3 演示角色表 + API 权限矩阵对齐）
 export const ROUTE_ROLES = {
   dashboard: ['customer', 'advisor', 'manager', 'risk', 'analyst', 'admin'],
