@@ -1,0 +1,145 @@
+# 风险评估问卷 v1（FR-206）：16 题，每题 A–D 四个选项。
+# 覆盖四个维度：收入、投资经验、风险承受力、投资目标，各 4 题。
+# 分值设计：全选 A（最低）= 0 分，全选 D（最高）= 100 分；
+# 每个维度第 1 题选项为 0/2/4/7，其余三题为 0/2/4/6，所以总分覆盖
+# 0–100 的几乎所有整数（除 1、3、5、99），OQ-02 的每个分档都能取到。
+# 对外接口不返回分值（API 2.5），分值只在服务端计算。
+
+version: v1
+
+questions:
+  # ---- 收入（q1–q4，满分 25）----
+  - q: 1
+    dimension: 收入
+    title: 您的家庭年收入大约为？
+    options:
+      - {key: A, text: 10 万元以下, score: 0}
+      - {key: B, text: 10–30 万元, score: 2}
+      - {key: C, text: 30–100 万元, score: 4}
+      - {key: D, text: 100 万元以上, score: 7}
+  - q: 2
+    dimension: 收入
+    title: 您的主要收入来源稳定性如何？
+    options:
+      - {key: A, text: 没有固定收入来源, score: 0}
+      - {key: B, text: 收入波动较大（自由职业、个体经营）, score: 2}
+      - {key: C, text: 收入基本稳定（工薪）, score: 4}
+      - {key: D, text: 收入非常稳定且有多元来源, score: 6}
+  - q: 3
+    dimension: 收入
+    title: 您的可投资资产大约为？
+    options:
+      - {key: A, text: 5 万元以下, score: 0}
+      - {key: B, text: 5–20 万元, score: 2}
+      - {key: C, text: 20–100 万元, score: 4}
+      - {key: D, text: 100 万元以上, score: 6}
+  - q: 4
+    dimension: 收入
+    title: 您计划用于投资的资金占家庭总资产的比例为？
+    options:
+      - {key: A, text: 10% 以下, score: 0}
+      - {key: B, text: 10%–30%, score: 2}
+      - {key: C, text: 30%–50%, score: 4}
+      - {key: D, text: 50% 以上, score: 6}
+
+  # ---- 投资经验（q5–q8，满分 25）----
+  - q: 5
+    dimension: 投资经验
+    title: 您的投资年限为？
+    options:
+      - {key: A, text: 没有投资经验, score: 0}
+      - {key: B, text: 1 年以内, score: 2}
+      - {key: C, text: 1–5 年, score: 4}
+      - {key: D, text: 5 年以上, score: 7}
+  - q: 6
+    dimension: 投资经验
+    title: 您曾投资过的产品中，风险最高的是？
+    options:
+      - {key: A, text: 银行存款、国债、货币基金, score: 0}
+      - {key: B, text: 银行理财、债券基金, score: 2}
+      - {key: C, text: 混合基金、指数基金, score: 4}
+      - {key: D, text: 股票、股票基金、期货期权等衍生品, score: 6}
+  - q: 7
+    dimension: 投资经验
+    title: 您对金融产品和市场风险的理解程度？
+    options:
+      - {key: A, text: 基本不了解, score: 0}
+      - {key: B, text: 了解一些基础知识, score: 2}
+      - {key: C, text: 比较熟悉，能看懂产品说明书和净值波动, score: 4}
+      - {key: D, text: 非常熟悉，有系统的投资知识和方法, score: 6}
+  - q: 8
+    dimension: 投资经验
+    title: 您过去投资的交易频率大约为？
+    options:
+      - {key: A, text: 几乎没有交易, score: 0}
+      - {key: B, text: 每年几次, score: 2}
+      - {key: C, text: 每月几次, score: 4}
+      - {key: D, text: 每周都有交易, score: 6}
+
+  # ---- 风险承受力（q9–q12，满分 25）----
+  - q: 9
+    dimension: 风险承受力
+    title: 您能接受的最大投资亏损比例为？
+    options:
+      - {key: A, text: 不能接受任何本金亏损, score: 0}
+      - {key: B, text: 5% 以内, score: 2}
+      - {key: C, text: 10%–20%, score: 4}
+      - {key: D, text: 30% 以上, score: 7}
+  - q: 10
+    dimension: 风险承受力
+    title: 如果您的投资在一年内下跌了 20%，您会怎么做？
+    options:
+      - {key: A, text: 立即全部赎回，止损离场, score: 0}
+      - {key: B, text: 赎回一部分，降低仓位, score: 2}
+      - {key: C, text: 继续持有，等待回升, score: 4}
+      - {key: D, text: 逢低加仓，摊低成本, score: 6}
+  - q: 11
+    dimension: 风险承受力
+    title: 您如何看待投资收益与风险的关系？
+    options:
+      - {key: A, text: 本金安全第一，宁可收益低, score: 0}
+      - {key: B, text: 希望收益略高于存款，可以接受小幅波动, score: 2}
+      - {key: C, text: 愿意承担一定风险换取更高收益, score: 4}
+      - {key: D, text: 愿意承担较大风险追求高收益, score: 6}
+  - q: 12
+    dimension: 风险承受力
+    title: 您的家庭是否有稳定的应急资金储备？
+    options:
+      - {key: A, text: 没有，投资资金可能就是全部积蓄, score: 0}
+      - {key: B, text: 有少量储备，可应付 1–3 个月开支, score: 2}
+      - {key: C, text: 有较充足储备，可应付 3–12 个月开支, score: 4}
+      - {key: D, text: 储备充足，投资资金长期不会动用, score: 6}
+
+  # ---- 投资目标（q13–q16，满分 25）----
+  - q: 13
+    dimension: 投资目标
+    title: 您的投资目标是什么？
+    options:
+      - {key: A, text: 资产保值，跑赢通胀即可, score: 0}
+      - {key: B, text: 资产稳健增值, score: 2}
+      - {key: C, text: 资产较快增值, score: 4}
+      - {key: D, text: 资产大幅增值, score: 7}
+  - q: 14
+    dimension: 投资目标
+    title: 您计划的投资期限为？
+    options:
+      - {key: A, text: 半年以内, score: 0}
+      - {key: B, text: 半年到 1 年, score: 2}
+      - {key: C, text: 1–3 年, score: 4}
+      - {key: D, text: 3 年以上, score: 6}
+  - q: 15
+    dimension: 投资目标
+    title: 这笔投资资金在短期内是否有明确用途（如购房、教育）？
+    options:
+      - {key: A, text: 1 年内要用，不能承受波动, score: 0}
+      - {key: B, text: 1–2 年内可能要用, score: 2}
+      - {key: C, text: 2–5 年内不急用, score: 4}
+      - {key: D, text: 5 年以上都不会动用, score: 6}
+  - q: 16
+    dimension: 投资目标
+    title: 您期望的年化收益率大约为？
+    options:
+      - {key: A, text: 2%–3%，比存款高一点就行, score: 0}
+      - {key: B, text: 3%–6%, score: 2}
+      - {key: C, text: 6%–10%, score: 4}
+      - {key: D, text: 10% 以上, score: 6}
