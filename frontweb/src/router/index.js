@@ -1,0 +1,99 @@
+import { createRouter, createWebHashHistory } from 'vue-router'
+import { store } from '../store'
+import { ROUTE_ROLES } from '../data/auth'
+
+const routes = [
+  { path: '/login', name: 'login', component: () => import('../views/LoginView.vue'), meta: { public: true, title: '登录' } },
+  { path: '/', redirect: '/dashboard' },
+  {
+    path: '/dashboard',
+    name: 'dashboard',
+    component: () => import('../views/DashboardView.vue'),
+    meta: { title: '工作台', group: '总览', roles: ROUTE_ROLES.dashboard },
+  },
+  {
+    path: '/customer-service',
+    name: 'customer-service',
+    component: () => import('../views/CustomerServiceView.vue'),
+    meta: { title: '智能客服 Agent', group: 'Agent 工作台', roles: ROUTE_ROLES['customer-service'] },
+  },
+  {
+    path: '/advisor',
+    name: 'advisor',
+    component: () => import('../views/AdvisorView.vue'),
+    meta: { title: '投顾助手 Agent', group: 'Agent 工作台', roles: ROUTE_ROLES.advisor },
+  },
+  {
+    path: '/risk',
+    name: 'risk',
+    component: () => import('../views/RiskView.vue'),
+    meta: { title: '风控监测 Agent', group: 'Agent 工作台', roles: ROUTE_ROLES.risk },
+  },
+  {
+    path: '/analyst',
+    name: 'analyst',
+    component: () => import('../views/AnalystView.vue'),
+    meta: { title: '数据分析 Agent', group: 'Agent 工作台', roles: ROUTE_ROLES.analyst },
+  },
+  {
+    path: '/operator',
+    name: 'operator',
+    component: () => import('../views/OperatorView.vue'),
+    meta: { title: '业务操作 Agent', group: 'Agent 工作台', roles: ROUTE_ROLES.operator },
+  },
+  {
+    path: '/profile',
+    name: 'profile',
+    component: () => import('../views/ProfileView.vue'),
+    meta: { title: '客户画像', group: '业务对象', roles: ROUTE_ROLES.profile },
+  },
+  {
+    path: '/assessment',
+    name: 'assessment',
+    component: () => import('../views/AssessmentView.vue'),
+    meta: { title: '风险测评问卷', group: '业务对象', roles: ROUTE_ROLES.assessment },
+  },
+  {
+    path: '/graph',
+    name: 'graph',
+    component: () => import('../views/GraphView.vue'),
+    meta: { title: '知识图谱', group: '业务对象', roles: ROUTE_ROLES.graph },
+  },
+  {
+    path: '/workorders',
+    name: 'workorders',
+    component: () => import('../views/WorkOrderView.vue'),
+    meta: { title: '工单中心', group: '运营管理', roles: ROUTE_ROLES.workorders },
+  },
+  {
+    path: '/knowledge',
+    name: 'knowledge',
+    component: () => import('../views/KnowledgeView.vue'),
+    meta: { title: '知识库管理', group: '运营管理', roles: ROUTE_ROLES.knowledge },
+  },
+  { path: '/:pathMatch(.*)*', redirect: '/dashboard' },
+]
+
+const router = createRouter({
+  history: createWebHashHistory(),
+  routes,
+  scrollBehavior: () => ({ top: 0 }),
+})
+
+// 路由守卫：未登录 → 401 回登录页；越权 → 403 回工作台
+router.beforeEach((to) => {
+  if (to.meta.public) {
+    if (to.name === 'login' && store.isLoggedIn) return { name: 'dashboard' }
+    return true
+  }
+  if (!store.isLoggedIn) {
+    return { name: 'login', query: { redirect: to.fullPath } }
+  }
+  if (to.meta.roles && !to.meta.roles.includes(store.role)) {
+    store.notify('您无权访问该页面（403）', 'error')
+    return { name: 'dashboard' }
+  }
+  return true
+})
+
+export default router

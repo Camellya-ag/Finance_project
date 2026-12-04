@@ -22,3 +22,9 @@ Thumbs.db
 desktop.ini
 .idea/
 .vscode/
+
+# 前端调试产物
+frontweb/login.yaml
+frontweb/.verify-*.mjs
+frontweb/dist/
+frontweb/.env.local
