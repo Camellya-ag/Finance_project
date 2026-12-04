@@ -11,4 +11,8 @@ window.addEventListener('auth:expired', () => {
   router.push({ name: 'login' })
 })
 
+window.addEventListener('auth:forbidden', () => {
+  store.notify('您无权执行该操作（403）', 'error')
+})
+
 createApp(App).use(router).mount('#app')

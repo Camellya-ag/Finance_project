@@ -4,7 +4,7 @@ import {
   Headset, BookOpen, Database, BrainCircuit, PhoneCall, ShieldCheck, Info, Wallet, Radio,
 } from 'lucide-vue-next'
 import ChatWorkspace from '../components/ChatWorkspace.vue'
-import api from '../api/index.js'
+import api, { USE_MOCK } from '../api/index.js'
 import { store } from '../store'
 
 const chatRef = ref(null)
@@ -56,6 +56,7 @@ function fail(res) {
 }
 
 onMounted(async () => {
+  if (!USE_MOCK) return
   const res = await api.knowledgeList()
   if (fail(res)) return
   const counts = {}
@@ -69,11 +70,9 @@ async function runRouteAcceptance() {
   routeIndex.value += 1
   const res = await api.chat({
     agent_type: 'customer',
-    session_id: `accept-${Date.now()}`,
+    session_id: crypto.randomUUID(),
     message: item.text,
-    customer_id: store.customerId,
-    role: store.role,
-    user_name: store.user?.name || '',
+    ...(USE_MOCK ? { customer_id: store.customerId, role: store.role, user_name: store.user?.name || '' } : {}),
   })
   const d = res?.data || {}
   const code = res?.code ?? 500
@@ -94,7 +93,7 @@ async function runRouteAcceptance() {
 
 // 知识检索验收：检索结果由后端返回，页面只做展示。
 async function runKnowledgeAcceptance() {
-  const res = await api.knowledgeSearch({ query: '基金申购后多久确认', collection: 'FAQ 知识库', top_k: 3 })
+  const res = await api.knowledgeSearch({ query: '基金申购后多久确认', collection: USE_MOCK ? 'FAQ 知识库' : 'faq', top_k: 3 })
   if (fail(res)) return
   const rows = (res.data?.results || []).map((r) => [
     r.title || r.id || '—',
@@ -110,7 +109,7 @@ async function runKnowledgeAcceptance() {
 const initialMessages = [
   {
     id: 'cs-0', role: 'assistant', time: '14:20',
-    blocks: [{ type: 'text', content: '您好，我是 XX 科技智能财富管家。我可以为您解答产品信息、申购流程、监管政策等常见问题，所有回答都会附上知识库来源。请问有什么可以帮您？' }],
+    blocks: [{ type: 'text', content: '您好，我是 XX 科技智能财富管家。我可以为您解答产品信息、申购流程、监管政策等常见问题，引用知识库时会附上来源。请问有什么可以帮您？' }],
   },
 ]
 
@@ -137,7 +136,7 @@ const suggestions = [
       </div>
       <div class="page-actions">
         <span class="tag tag-blue"><ShieldCheck :size="12" /> 只读检索</span>
-        <span class="tag tag-gray">FAQ 0.75 / 产品政策 0.70</span>
+        <span v-if="USE_MOCK" class="tag tag-gray">FAQ 0.75 / 产品政策 0.70</span>
       </div>
     </div>
 
@@ -170,7 +169,7 @@ const suggestions = [
           </div>
         </section>
 
-        <section class="card">
+        <section v-if="USE_MOCK" class="card">
           <div class="card-head"><h3 class="card-title"><Database :size="15" /> 知识库状态</h3><span class="tag tag-green">正常</span></div>
           <div style="padding:12px 16px 16px">
             <div v-for="k in knowledgeCollections" :key="k.code" style="padding:9px 0;border-bottom:1px dashed var(--border)">
@@ -195,7 +194,7 @@ const suggestions = [
           </div>
         </section>
 
-        <section class="card">
+        <section v-if="USE_MOCK" class="card">
           <div class="card-head"><h3 class="card-title"><Radio :size="15" /> 跨 Agent 关注线索</h3><span class="tag tag-gray">FR-803</span></div>
           <div style="padding:12px 16px 16px" class="small">
             <div v-for="i in ['product_inquiry 产品咨询', 'policy_explain 政策解读', 'faq 常见问题', 'chitchat 闲聊', 'transfer_human 转人工']" :key="i" class="row" style="padding:5px 0;color:var(--text-secondary)">
@@ -205,7 +204,7 @@ const suggestions = [
           </div>
         </section>
 
-        <button class="btn" style="width:100%" @click="store.notify('已生成人工转接单（模拟）')">
+        <button v-if="USE_MOCK" class="btn" style="width:100%" @click="store.notify('已生成人工转接单（模拟）')">
           <PhoneCall :size="14" /> 生成人工转接单
         </button>
       </template>

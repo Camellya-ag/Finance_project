@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   LayoutDashboard, Headset, Sparkles, ShieldAlert, Database,
@@ -8,6 +8,7 @@ import {
   LogOut, CircleAlert, ClipboardCheck,
 } from 'lucide-vue-next'
 import { store, ROLES } from './store'
+import { USE_MOCK } from './api/index.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -19,7 +20,7 @@ const navGroups = [
     items: [
       { path: '/customer-service', name: 'customer-service', label: '智能客服 Agent', icon: Headset },
       { path: '/advisor', name: 'advisor', label: '投顾助手 Agent', icon: Sparkles },
-      { path: '/risk', name: 'risk', label: '风控监测 Agent', icon: ShieldAlert, badge: '3' },
+      { path: '/risk', name: 'risk', label: '风控监测 Agent', icon: ShieldAlert, badge: USE_MOCK ? '3' : '' },
       { path: '/analyst', name: 'analyst', label: '数据分析 Agent', icon: Database },
       { path: '/operator', name: 'operator', label: '业务操作 Agent', icon: ArrowLeftRight },
     ],
@@ -27,6 +28,7 @@ const navGroups = [
   {
     label: '业务对象',
     items: [
+      ...(!USE_MOCK ? [{ path: '/products', name: 'products', label: '产品目录与适当性', icon: BookOpen }] : []),
       { path: '/profile', name: 'profile', label: '客户画像', icon: UsersRound },
       { path: '/assessment', name: 'assessment', label: '风险测评问卷', icon: ClipboardCheck },
       { path: '/graph', name: 'graph', label: '知识图谱', icon: Network },
@@ -48,7 +50,7 @@ const visibleGroups = computed(() => navGroups
 const currentTitle = computed(() => route.meta.title || '工作台')
 const currentGroup = computed(() => route.meta.group || '总览')
 
-onMounted(() => { store.refreshDirectory() })
+
 
 function logout() {
   store.logout()
@@ -92,7 +94,7 @@ function logout() {
       <div class="sidebar-footer">
         <div class="env-badge">
           <span class="dot"></span>
-          <span v-if="!store.navCollapsed">Mock 环境 · v1.0 原型</span>
+          <span v-if="!store.navCollapsed">{{ USE_MOCK ? 'Mock 环境 · v1.0 原型' : '已连接后端' }}</span>
         </div>
       </div>
     </aside>
@@ -115,7 +117,7 @@ function logout() {
               <option v-for="r in ROLES" :key="r.key" :value="r.key">{{ r.label }} · {{ r.user }}</option>
             </select>
           </div>
-          <button class="icon-btn" title="通知" @click="store.notify('当前有 3 条待处理预警')">
+          <button v-if="USE_MOCK" class="icon-btn" title="通知" @click="store.notify('当前有 3 条待处理预警')">
             <Bell :size="16" /><span class="badge-dot"></span>
           </button>
           <div class="user-block">

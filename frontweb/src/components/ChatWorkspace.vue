@@ -1,10 +1,10 @@
 <script setup>
-import { ref, nextTick, defineProps, defineExpose, defineEmits, computed, onUnmounted } from 'vue'
+import { ref, nextTick, defineProps, defineExpose, defineEmits, computed, onUnmounted, onMounted } from 'vue'
 import {
   FileText, Sparkles, Send, RotateCcw, ShieldCheck, ShieldAlert, CheckCircle2,
   XCircle, Clock3, Copy, CircleAlert, Bot,
 } from 'lucide-vue-next'
-import api from '../api/index.js'
+import api, { USE_MOCK } from '../api/index.js'
 import { store } from '../store.js'
 
 const props = defineProps({
@@ -23,12 +23,14 @@ const props = defineProps({
 const emit = defineEmits(['confirm', 'decline', 'session-change'])
 
 const MAX_ROUNDS = 20
-let sessionSeq = 0
-function newSessionId() {
-  return `s-${Date.now().toString(36)}-${++sessionSeq}`
-}
-const sessionId = ref(newSessionId())
+function newSessionId() { return crypto.randomUUID() }
+const storageKey = 'jr_chat_' + (USE_MOCK ? 'mock' : 'live') + '_' + (store.user?.id || store.user?.username) + '_' + props.agentType
+const savedSession = USE_MOCK ? null : sessionStorage.getItem(storageKey)
+const sessionId = ref(savedSession || newSessionId())
 const messages = ref(structuredClone(props.initialMessages))
+let activeController = null
+const restoring = ref(false)
+let disposed = false
 const input = ref('')
 const typing = ref(false)
 const streaming = ref(false)
@@ -36,7 +38,11 @@ const bodyEl = ref(null)
 const truncated = ref(false)
 const nowTs = ref(Date.now())
 const timer = setInterval(() => { nowTs.value = Date.now() }, 1000)
-onUnmounted(() => clearInterval(timer))
+onUnmounted(() => {
+  disposed = true
+  clearInterval(timer)
+  activeController?.abort()
+})
 
 const now = () => new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
 let seq = 100
@@ -66,69 +72,109 @@ function pushAssistant(blocks, time) {
 // delta 逐段累加实现打字机效果；final 里服务端下发的 display_blocks 直接按纯文本渲染。
 async function send(text) {
   const query = (text ?? input.value).trim()
-  if (!query || typing.value || streaming.value) return
+  if (!query || typing.value || streaming.value || restoring.value) return
+  if (query.length > 2000) { store.notify('问题不能超过 2000 字', 'error'); return }
   input.value = ''
   messages.value.push({ id: nextId(), role: 'user', time: now(), blocks: [{ type: 'text', content: query }] })
   enforceLimit()
   typing.value = true
   scrollBottom()
 
-  const msg = { id: nextId(), role: 'assistant', time: now(), blocks: [], streamed: true, streaming: true }
-  messages.value.push(msg)
+  messages.value.push({ id: nextId(), role: 'assistant', time: now(), blocks: [], streamed: true, streaming: true, completed: false })
+  const msg = messages.value[messages.value.length - 1]
   streaming.value = true
   let fullText = ''
-  let textBlock = null
-  let intent = ''
+  const requestSession = sessionId.value
+  activeController = new AbortController()
+  if (!USE_MOCK) sessionStorage.setItem(storageKey, requestSession)
 
   const payload = {
     agent_type: props.agentType,
     session_id: sessionId.value,
     message: query,
-    customer_id: store.customerId,
-    role: store.role,
-    user_name: store.user?.name || '',
+    ...(USE_MOCK ? { customer_id: store.customerId, role: store.role, user_name: store.user?.name || '' } : {}),
     context: { page: props.agentType },
   }
 
   try {
     await api.chatStream(payload, (evt) => {
+      if (disposed || requestSession !== sessionId.value) return
       const d = evt.data || {}
-      if (evt.event === 'meta') {
-        intent = d.intent || ''
-      } else if (evt.event === 'delta') {
+      if (evt.event === 'delta') {
         fullText += String(d.text || '')
-        if (!textBlock) {
-          textBlock = { type: 'text', content: '' }
-          msg.blocks.push(textBlock)
-        }
-        textBlock.content = fullText
+        msg.blocks = [{ type: 'text', content: fullText }]
+        typing.value = false
         scrollBottom()
       } else if (evt.event === 'final') {
-        // 服务端下发的展示块优先；没有则保留已流式的文本
-        if (Array.isArray(d.display_blocks) && d.display_blocks.length) {
+        if (USE_MOCK && Array.isArray(d.display_blocks) && d.display_blocks.length) {
           msg.blocks = d.display_blocks
+        } else {
+          if (d.reply) fullText = d.reply
+          msg.blocks = fullText ? [{ type: 'text', content: fullText }] : []
+          const sources = d.fallback ? [] : (d.source_references || d.sources || [])
+          if (sources.length) msg.blocks.push({ type: 'sources', items: sources.map((r) => ({ ...r, name: r.title && r.source ? `${r.title} · ${r.source}` : (r.title || r.source || '知识来源') })) })
         }
       } else if (evt.event === 'error') {
-        msg.blocks = [{ type: 'danger', content: `【${d.code || 500}】${d.message || '请求失败'}${d.trace_id ? ` · trace_id: ${d.trace_id}` : ''}` }]
+        const fallback = d.reply || d.data?.reply
+        msg.blocks = fallback
+          ? [{ type: 'text', content: fallback }]
+          : [{ type: 'danger', content: '【' + (d.code || 500) + '】' + (d.message || '请求失败') + (d.trace_id ? ' · trace_id: ' + d.trace_id : '') }]
+      } else if (evt.event === 'done') {
+        msg.completed = true
       }
-    })
+    }, activeController.signal)
   } catch (err) {
     msg.blocks = [{ type: 'danger', content: `【500】网络异常：${err?.message || '请稍后重试'}` }]
   } finally {
     msg.streaming = false
-    streaming.value = false
-    typing.value = false
-    scrollBottom()
+    if (requestSession === sessionId.value && !disposed) {
+      streaming.value = false
+      typing.value = false
+      activeController = null
+      scrollBottom()
+    }
   }
 }
 
 function clear() {
+  activeController?.abort()
+  activeController = null
+  streaming.value = false
+  typing.value = false
   sessionId.value = newSessionId()
+  if (!USE_MOCK) sessionStorage.removeItem(storageKey)
   messages.value = []
   input.value = ''
   truncated.value = false
   emit('session-change', sessionId.value)
 }
+
+async function restoreHistory() {
+  if (USE_MOCK || streaming.value || restoring.value) return
+  restoring.value = true
+  const currentSession = sessionId.value
+  try {
+    let res = await api.chatHistory(currentSession, { page: 1, page_size: 100 })
+    if (disposed || currentSession !== sessionId.value) return
+    if (res.code === 404) { store.notify('当前会话暂无历史记录'); return }
+    if (res.code !== 200) { store.notify('【' + res.code + '】' + res.message, 'error'); return }
+    const total = res.data?.total || 0
+    let rows = Array.isArray(res.data) ? res.data : res.data?.items || []
+    // 超过一页时取最近两页，保证可恢复完整的最后 20 轮。
+    if (total > 100) {
+      const lastPage = Math.ceil(total / 100)
+      const pages = await Promise.all([lastPage - 1, lastPage].map((page) => api.chatHistory(currentSession, { page, page_size: 100 })))
+      const failed = pages.find((p) => p.code !== 200)
+      if (failed) { store.notify('【' + failed.code + '】' + failed.message, 'error'); return }
+      rows = pages.flatMap((p) => p.data?.items || [])
+    }
+    if (disposed || currentSession !== sessionId.value) return
+    messages.value = rows.map((r) => ({ id: nextId(), role: r.role, time: r.create_time || '', blocks: [{ type: 'text', content: r.content }] }))
+    enforceLimit()
+    scrollBottom()
+  } finally { restoring.value = false }
+}
+onMounted(() => { if (savedSession) restoreHistory() })
 
 function onKeydown(e) {
   if (e.key === 'Enter' && !e.shiftKey) {
@@ -151,7 +197,7 @@ function confirmBlock(block, ok) {
   emit(ok ? 'confirm' : 'decline', block)
 }
 
-defineExpose({ pushAssistant, messages, sessionId, clear })
+defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory })
 </script>
 
 <template>
@@ -164,17 +210,18 @@ defineExpose({ pushAssistant, messages, sessionId, clear })
           </div>
           <div>
             <div class="chat-agent-name">{{ agentName }}</div>
-            <div class="chat-agent-status"><span class="dot"></span> {{ streaming ? 'SSE 流式输出中…' : '在线' }} · {{ agentSubtitle || 'Mock 推理服务已就绪' }}</div>
+            <div class="chat-agent-status"><span class="dot"></span> {{ streaming ? 'SSE 流式输出中…' : '在线' }} · {{ agentSubtitle || (USE_MOCK ? 'Mock 推理服务已就绪' : '客服服务已连接') }}</div>
           </div>
         </div>
         <div class="row" style="gap:8px">
           <span class="tag tag-gray mono" :title="sessionId">会话 {{ sessionId.slice(-8) }}</span>
-          <button class="btn btn-sm" @click="clear"><RotateCcw :size="13" /> 新会话</button>
+          <button v-if="!USE_MOCK" class="btn btn-sm" :disabled="streaming || restoring" @click="restoreHistory">{{ restoring ? '恢复中…' : '恢复历史' }}</button>
+          <button class="btn btn-sm" :disabled="restoring" @click="clear"><RotateCcw :size="13" /> 新会话</button>
         </div>
       </div>
 
       <div ref="bodyEl" class="chat-body">
-        <p class="chat-date">今天 · 演示会话（所有回答均为 Mock 数据，归档前已脱敏）</p>
+        <p class="chat-date">{{ USE_MOCK ? '今天 · 演示会话（所有回答均为 Mock 数据，归档前已脱敏）' : '当前会话 · 回复及知识来源均由服务端返回' }}</p>
         <div v-if="truncated" class="tiny muted mb-12">已超过 20 轮上下文窗口，最早轮次已截掉（FR-808）。</div>
 
         <div v-for="msg in messages" :key="msg.id" class="msg" :class="msg.role">
@@ -305,7 +352,7 @@ defineExpose({ pushAssistant, messages, sessionId, clear })
                 </div>
               </div>
             </template>
-            <div class="msg-time">{{ msg.time }}<span v-if="msg.streamed"> · SSE 流式输出 {{ msg.streaming ? '…' : '· [DONE]' }}</span></div>
+            <div class="msg-time">{{ msg.time }}<span v-if="msg.streamed"> · SSE 流式输出 {{ msg.streaming ? '…' : (msg.completed ? '· [DONE]' : '· 已中断') }}</span></div>
           </div>
         </div>
 
@@ -320,8 +367,8 @@ defineExpose({ pushAssistant, messages, sessionId, clear })
           <button v-for="s in suggestions" :key="s" class="quick-prompt" @click="send(s)">{{ s }}</button>
         </div>
         <div class="input-row">
-          <textarea v-model="input" :placeholder="placeholder" rows="1" :disabled="streaming" @keydown="onKeydown"></textarea>
-          <button class="send-btn" :disabled="!input.trim() || typing || streaming" @click="send()"><Send :size="15" /> 发送</button>
+          <textarea v-model="input" :placeholder="placeholder" rows="1" :disabled="streaming || restoring" maxlength="2000" @keydown="onKeydown"></textarea>
+          <button class="send-btn" :disabled="!input.trim() || typing || streaming || restoring" @click="send()"><Send :size="15" /> 发送</button>
         </div>
       </div>
     </section>
