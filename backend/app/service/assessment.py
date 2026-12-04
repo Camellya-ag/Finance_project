@@ -82,7 +82,7 @@ def answers_for_total(target: int) -> list[dict[str, str]]:
     """反解一组恰好得到 target 分的答案（种子数据用，DP 子集和，确定性取第一组解）。"""
     options = [q["options"] for q in load_questionnaire()["questions"]]
     dp: dict[int, tuple[str, ...]] = {0: ()}
-    for idx, opts in enumerate(options):
+    for opts in options:
         ndp: dict[int, tuple[str, ...]] = {}
         for total, path in dp.items():
             for opt in opts:

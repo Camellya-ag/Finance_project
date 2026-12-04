@@ -262,7 +262,11 @@ def loss_tolerance_adjustment(max_loss_tolerance: str | None) -> int:
 
 def dimension_preference(*, risk_level_code=None, emotional_deduction: int = 0, max_loss_tolerance=None) -> float:
     """维度三 = 测评基础分 + 情绪化扣分 + 亏损承受调整，钳制到 [0, 30]。"""
-    raw = questionnaire_part_score(risk_level_code) + emotional_deduction + loss_tolerance_adjustment(max_loss_tolerance)
+    raw = (
+        questionnaire_part_score(risk_level_code)
+        + emotional_deduction
+        + loss_tolerance_adjustment(max_loss_tolerance)
+    )
     return float(min(30, max(0, raw)))
 
 

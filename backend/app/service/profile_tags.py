@@ -191,9 +191,16 @@ def merge_tags(
     for nt in new_tags:
         tag, content, source = nt["tag"], nt["content"], nt["source"]
         evidence = nt.get("evidence", "")
-        active_idx = next((i for i, u in enumerate(units) if u["tag"] == tag and u["status"] == "active"), None)
+        active_idx = next(
+            (i for i, u in enumerate(units) if u["tag"] == tag and u["status"] == "active"), None
+        )
         new_unit = new_memory_unit(
-            tag=tag, content=content, source=source, evidence=evidence, info_type=nt.get("info_type", "客观事实"), now=now
+            tag=tag,
+            content=content,
+            source=source,
+            evidence=evidence,
+            info_type=nt.get("info_type", "客观事实"),
+            now=now,
         )
 
         if active_idx is None:

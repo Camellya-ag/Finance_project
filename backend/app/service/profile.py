@@ -47,6 +47,13 @@ logger = logging.getLogger(__name__)
 NO_PROFILE_MESSAGE = "请先完成风险测评"
 _MAX_LOCK_RETRIES = 3
 
+def _coerce_field(key: str, value: Any) -> Any:
+    """金额字段转 Decimal（annual_income / total_assets），其余原样。"""
+    if key in ("annual_income", "total_assets") and value is not None:
+        return Decimal(str(value))
+    return value
+
+
 # PUT 可更新的画像字段（增量更新；risk_* / judge_* / need_manual_review 由系统维护，不接受输入）
 UPDATABLE_FIELDS = {
     "investment_experience",
@@ -207,7 +214,9 @@ def profile_payload(profile: FinCustomerProfile, user: SysUser | None, *, includ
         "risk_level": profile.risk_level,
         "risk_level_code": profile.risk_level_code,
         "risk_score": profile.risk_score,
-        "assessment_valid_until": profile.assessment_valid_until.isoformat() if profile.assessment_valid_until else None,
+        "assessment_valid_until": (
+            profile.assessment_valid_until.isoformat() if profile.assessment_valid_until else None
+        ),
         "need_manual_review": bool(profile.need_manual_review),
         "investment_experience": profile.investment_experience,
         "occupation": profile.occupation,
@@ -291,7 +300,7 @@ async def create_profile(
     profile = FinCustomerProfile(customer_id=customer_id, advisor_id=principal.user_id)
     for key, value in (fields or {}).items():
         if key in UPDATABLE_FIELDS:
-            setattr(profile, key, Decimal(str(value)) if key in ("annual_income", "total_assets") and value is not None else value)
+            setattr(profile, key, _coerce_field(key, value))
     db.add(profile)
     await db.flush()
 
@@ -350,7 +359,9 @@ async def update_profile(
     for t in tags or []:
         if not t.get("tag") or not t.get("content") or not t.get("source"):
             raise BadRequestError("标签必须包含 tag、content、source")
-        incoming.append({"tag": t["tag"], "content": t["content"], "source": t["source"], "evidence": t.get("evidence", "")})
+        incoming.append(
+            {"tag": t["tag"], "content": t["content"], "source": t["source"], "evidence": t.get("evidence", "")}
+        )
 
     last_merge = None
     version = 0
@@ -371,13 +382,14 @@ async def update_profile(
         values: dict[str, Any] = {}
         for key, value in (fields or {}).items():
             if key in UPDATABLE_FIELDS:
-                values[key] = Decimal(str(value)) if key in ("annual_income", "total_assets") and value is not None else value
+                values[key] = _coerce_field(key, value)
 
         last_merge = merge_tags(list(profile.memory_units or []), incoming) if incoming else None
         memory_units = last_merge.memory_units if last_merge else list(profile.memory_units or [])
-        tag_conflicts = merge_conflict_log(profile.tag_conflicts or [], last_merge.conflicts_added) if last_merge else list(
-            profile.tag_conflicts or []
-        )
+        if last_merge:
+            tag_conflicts = merge_conflict_log(profile.tag_conflicts or [], last_merge.conflicts_added)
+        else:
+            tag_conflicts = list(profile.tag_conflicts or [])
         confidence = active_confidence_average(memory_units)
         version = int(profile.profile_version)
 
