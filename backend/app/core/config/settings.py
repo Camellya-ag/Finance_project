@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -16,7 +17,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # backend/app/core/config/settings.py → parents[4] 是仓库根
 REPO_ROOT = Path(__file__).resolve().parents[4]
 BACKEND_ROOT = REPO_ROOT / "backend"
-ENV_FILE = REPO_ROOT / ".env"
+# 默认读仓库根的 .env。在 git worktree 里开发时，worktree 根目录没有 .env，
+# 用环境变量 WEALTH_ENV_FILE 指向主检出的 .env（开发计划 5.3）
+ENV_FILE = Path(os.environ.get("WEALTH_ENV_FILE") or REPO_ROOT / ".env")
 
 
 class Settings(BaseSettings):
@@ -86,6 +89,31 @@ class Settings(BaseSettings):
 
     # ---- 健康检查 ----
     HEALTH_TIMEOUT_SECONDS: float = 2.0
+
+    # ---- LLM（D-01：DeepSeek 主，通义千问备，都走 OpenAI 兼容接口）----
+    DEEPSEEK_API_KEY: SecretStr = SecretStr("")
+    DEEPSEEK_BASE_URL: str = "https://api.deepseek.com"
+    DEEPSEEK_MODEL: str = "deepseek-chat"
+    DASHSCOPE_API_KEY: SecretStr = SecretStr("")  # 千问备用模型与 Embedding 共用（D-02）
+    DASHSCOPE_BASE_URL: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    BACKUP_LLM_MODEL: str = "qwen-plus"
+    LLM_TEMPERATURE: float = 0.1  # 固定低温度，减少意图识别和抽取的随机性
+    LLM_TIMEOUT_SECONDS: float = 20.0
+    LLM_RETRY_DELAYS: tuple[float, ...] = (1.0, 2.0, 4.0)  # 主模型重试间隔，之后切备用（FR-806）
+
+    # ---- Embedding 与 RAG（D-02，表设计第七节）----
+    EMBEDDING_MODEL: str = "text-embedding-v3"
+    EMBEDDING_DIM: int = 1024
+    EMBEDDING_TIMEOUT_SECONDS: float = 1.0  # 超时与 Milvus 故障同样处理，转关键词检索（架构 4.9）
+    EMBEDDING_BATCH_SIZE: int = 10
+    MILVUS_TIMEOUT_SECONDS: float = 2.0
+    RAG_CHUNK_TOKENS: int = 512
+    RAG_CHUNK_OVERLAP: int = 64
+
+    # ---- 短期记忆（FR-106）----
+    SESSION_TOKEN_BUDGET: int = 4096
+    SESSION_IDLE_TTL_SECONDS: int = 1800
+    SESSION_MAX_AGE_SECONDS: int = 86400
 
     @field_validator("LOG_DIR", mode="after")
     @classmethod
