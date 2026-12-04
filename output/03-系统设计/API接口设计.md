@@ -708,7 +708,7 @@ Redis 频道 `event:{event_type}`，信封为需求 §6.5 的五个字段：`eve
 
 ## 十、Vue 前端对接
 
-前端是 Vue 3 原型（`C:\Users\Windows\WorkBuddy AI\jingrong`），`src/api/index.js` 已经按统一响应格式封装了请求，目前走 Mock。对接后端时设 `VITE_USE_MOCK=false`。原型里的接口路径是按早期设想写的，和本文对不上，对接前要按下表改 `src/api/index.js`。
+前端是 Vue 3 原型，在仓库根的 `frontweb/`，由主会话接手。`src/api/index.js` 已经按统一响应格式封装了请求，目前走 Mock。对接后端时设 `VITE_USE_MOCK=false`。原型里的接口路径是按早期设想写的，和本文对不上，对接前要按下表改 `src/api/index.js`。
 
 | 原型方法 | 原型的写法 | 本文的接口 |
 | --- | --- | --- |
