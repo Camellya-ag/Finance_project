@@ -1,0 +1,326 @@
+"""Agent 执行骨架的 LangGraph 图（架构 3.2，OQ-39）。
+
+AgentBase.handle() / handle_stream() 每次请求跑一遍这张图。节点与条件边：
+
+    START → recall → archive_user → classify
+    classify ─┬─ 置信度低于 _intent_threshold() → clarify ─┐
+              └─ 否则 → authorize → handle ─────────────────┴→ respond
+    respond → finalize → archive_assistant → publish → END
+
+- recall：召回短期记忆（不含本轮），分配轮次号。
+- archive_user：用户消息先写归档、先进短期记忆（后面任何一步失败都不丢，OQ-21）。
+- classify：调用 classify_intent 钩子；低置信时本轮意图记为 clarify。
+- clarify：追问话术（IntentResult.clarify_question，没有就用默认话术），不进授权和处理。
+- authorize：只调用 policy.authorize（角色 → Agent 能力上限 → 对象级），不在图里另写权限判断；不过就抛 ForbiddenError。
+- handle：调用 get_handler(intent)(ctx)，产出 HandlerResult；子类提供了子图时，这个节点就是子图（见下）。
+- respond：发 meta 事件，再把 HandlerResult 的 text 或 stream 逐块作为 delta 事件发出。
+- finalize：回复脱敏（mask_text），组装 AgentReply，发 final 事件。
+- archive_assistant：写助手消息的归档和短期记忆。
+- publish：事件广播钩子 _publish_event。
+
+事件（meta、delta、final）由节点用 get_stream_writer() 写出，AgentBase 以 astream(stream_mode="custom") 读取，
+顺序与改造前一致。handle_stream 下节点每发一个事件都等消费方取走再继续（AgentRun.lockstep），
+所以客户端断开时 LLM 流随之停止，部分归档的内容就是已经送出的 delta。
+
+图在中途停下（任一节点抛异常、客户端断开）时，后面的节点不会执行；AgentBase 在 finally 里调用同样的
+archive_assistant / publish_reply 补做：有完整回复写完整的，否则有多少写多少；LLM 主备都失败时写兜底话术。
+
+子图扩展点（给业务操作 Agent 这类多步流程用：缺参追问、同名消歧、二次确认）：
+
+    class MyState(AgentGraphState, total=False):       # 继承 AgentGraphState，私有字段只在子图里可见
+        missing: list[str]
+
+    async def ask_more(state: MyState, runtime: Runtime[AgentRun]) -> dict:
+        ctx = runtime.context.ctx                         # AgentContext：db、principal、llm、masker、intent……
+        return {"result": HandlerResult(text="请问申购金额是多少？", extras={"status": "need_more_info"})}
+
+    class OperatorAgent(AgentBase):
+        @classmethod
+        def build_handler_graph(cls) -> StateGraph:
+            g = StateGraph(MyState, context_schema=AgentRun)
+            g.add_node("ask_more", ask_more)
+            ...                                             # 自己的节点与条件边
+            return g                                        # 不要 compile，骨架负责编译并挂到 handle 节点
+
+        def get_handler(self, intent):                     # 仍是抽象钩子；挂了子图后不会被调用
+            raise NotImplementedError
+
+约定：子图读 state["intent"]（已通过授权的意图）和 runtime.context.ctx，结束时必须写出 state["result"]
+（HandlerResult，text 或 stream 二选一）；子图里不要自己发事件（meta、delta 由 respond 节点统一发出）。
+子图同样不带 checkpointer，跨轮状态（等待补参、待确认令牌等）由子类自己存 Redis。
+子图里的业务授权仍然只调用 policy.authorize，适当性、二次确认与幂等仍然只在对应的 Service 里。
+"""
+
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Literal, TypedDict
+
+from langgraph.config import get_stream_writer
+from langgraph.graph import END, START, StateGraph
+from langgraph.runtime import Runtime
+
+from app.ai.agents.base import (
+    CLARIFY_INTENT,
+    DEFAULT_CLARIFY_TEXT,
+    AgentContext,
+    AgentEvent,
+    AgentReply,
+    HandlerResult,
+    IntentResult,
+)
+from app.ai.memory.short_term import write_archive_row
+from app.core.mask import mask_text
+from app.core.security.policy import authorize
+
+if TYPE_CHECKING:
+    from langgraph.graph.state import CompiledStateGraph
+
+    from app.ai.agents.base import AgentBase
+
+
+class AgentGraphState(TypedDict, total=False):
+    """图状态：节点之间传递的本轮数据。依赖（db、principal、LLM 等）在 runtime context 里，不放进状态。"""
+
+    message: str  # 本轮用户消息原文（图的输入）
+    intent: IntentResult  # classify 的结果（同时写在 ctx.intent，handler 照旧从 ctx 读）
+    intent_name: str  # 本轮归档、meta 事件用的意图名；低置信时为 clarify
+    needs_clarify: bool  # 置信度低于阈值
+    result: HandlerResult  # clarify / handle（或子图）的产出
+    raw_text: str  # respond 拼好的原始回复（未脱敏）
+    reply: AgentReply  # finalize 组装的回复
+
+
+@dataclass
+class AgentRun:
+    """一次请求的运行依赖与记录，作为 LangGraph 的 runtime context 传给每个节点（子图里同样可用）。
+
+    除了 ctx，其余字段是给图外兜底用的：图中途停下时，AgentBase 据此决定补写什么归档、是否补发事件广播。
+    """
+
+    ctx: AgentContext
+    lockstep: bool = False  # True：每个事件送出后等消费方取走再继续（AgentBase._run 设置）
+    user_archived: bool = False
+    intent_name: str | None = None
+    final_text: str | None = None
+    reply: AgentReply | None = None
+    assistant_archive_started: bool = False
+    publish_started: bool = False
+    _delivered: asyncio.Event = field(default_factory=asyncio.Event, repr=False)
+
+    @property
+    def agent(self) -> AgentBase:
+        return self.ctx.agent
+
+    @property
+    def archive_customer_id(self) -> int | None:
+        return self.ctx.request.customer_id or self.ctx.request.principal.customer_id
+
+    async def emit(self, event: AgentEvent) -> None:
+        """在节点里发出一个事件；lockstep 时等消费方取走（AgentBase 调用 delivered()）再返回。"""
+        writer = get_stream_writer()
+        if self.lockstep:
+            self._delivered.clear()
+        writer(event)
+        if self.lockstep:
+            await self._delivered.wait()
+
+    def delivered(self) -> None:
+        self._delivered.set()
+
+
+# ---------------------------------------------------------------------------
+# 图内外共用的两步：助手消息归档、事件广播
+# ---------------------------------------------------------------------------
+async def archive_assistant(run: AgentRun, text: str | None) -> None:
+    """写助手消息的归档与短期记忆；text 为空不写。只执行一次（先置标记，写失败也不在 finally 里重试）。"""
+    run.assistant_archive_started = True
+    if not text:
+        return
+    ctx = run.ctx
+    req = ctx.request
+    await write_archive_row(
+        ctx.db,
+        session_id=req.session_id,
+        turn_no=ctx.turn_no,
+        role="assistant",
+        user_id=req.principal.user_id,
+        agent_type=run.agent.label,
+        content=text,
+        customer_id=run.archive_customer_id,
+        intent=run.intent_name,
+        tool_calls=ctx.tool_calls,
+        trace_id=req.trace_id,
+    )
+    await run.agent.memory.append(req.session_id, "assistant", text, turn_no=ctx.turn_no, intent=run.intent_name)
+
+
+async def publish_reply(run: AgentRun) -> None:
+    run.publish_started = True
+    if run.reply is not None:
+        await run.agent._publish_event(run.ctx, run.reply)
+
+
+# ---------------------------------------------------------------------------
+# 节点
+# ---------------------------------------------------------------------------
+async def recall(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    ctx = runtime.context.ctx
+    mem = ctx.agent.memory
+    ctx.history = await mem.recall(ctx.request.session_id)
+    ctx.turn_no = await mem.next_turn(ctx.request.session_id)
+    return {}
+
+
+async def archive_user(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    run = runtime.context
+    ctx = run.ctx
+    req = ctx.request
+    masked_message = mask_text(req.message) or ""
+    await write_archive_row(
+        ctx.db,
+        session_id=req.session_id,
+        turn_no=ctx.turn_no,
+        role="user",
+        user_id=req.principal.user_id,
+        agent_type=run.agent.label,
+        content=req.message,
+        customer_id=run.archive_customer_id,
+        trace_id=req.trace_id,
+    )
+    await run.agent.memory.append(req.session_id, "user", masked_message, turn_no=ctx.turn_no)
+    run.user_archived = True
+    return {}
+
+
+async def classify(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    run = runtime.context
+    ctx = run.ctx
+    intent = await run.agent.classify_intent(ctx)
+    ctx.intent = intent
+    needs_clarify = intent.confidence < run.agent._intent_threshold()
+    run.intent_name = CLARIFY_INTENT if needs_clarify else intent.name
+    return {"intent": intent, "intent_name": run.intent_name, "needs_clarify": needs_clarify}
+
+
+def route_after_classify(state: AgentGraphState) -> Literal["clarify", "authorize"]:
+    return "clarify" if state["needs_clarify"] else "authorize"
+
+
+async def clarify(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    return {"result": HandlerResult(text=state["intent"].clarify_question or DEFAULT_CLARIFY_TEXT)}
+
+
+async def authorize_intent(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    """授权：角色 → Agent 能力上限 → 对象级，全部交给 policy.authorize；任何一步不过抛 ForbiddenError。"""
+    ctx = runtime.context.ctx
+    agent = runtime.context.agent
+    intent = state["intent"]
+    await authorize(
+        ctx.principal,
+        agent.required_permission(intent.name),
+        agent.build_resource(ctx, intent),
+        via_agent=agent.name,
+        db=ctx.db,
+    )
+    return {}
+
+
+async def handle(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    ctx = runtime.context.ctx
+    return {"result": await runtime.context.agent.get_handler(state["intent"].name)(ctx)}
+
+
+async def respond(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    run = runtime.context
+    ctx = run.ctx
+    result = state.get("result")
+    if not isinstance(result, HandlerResult):
+        raise TypeError("处理节点（或子图）必须产出 state['result']（HandlerResult）")
+    await run.emit(
+        AgentEvent(
+            "meta",
+            {
+                "session_id": ctx.request.session_id,
+                "turn_no": ctx.turn_no,
+                "intent": state["intent_name"],
+                "confidence": state["intent"].confidence,
+            },
+        )
+    )
+    if result.stream is not None:
+        parts: list[str] = []
+        async for piece in result.stream:
+            parts.append(piece)
+            await run.emit(AgentEvent("delta", piece))
+        raw = "".join(parts)
+    else:
+        raw = result.text or ""
+        await run.emit(AgentEvent("delta", raw))
+    return {"raw_text": raw}
+
+
+async def finalize(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    run = runtime.context
+    ctx = run.ctx
+    result = state["result"]
+    final_text = mask_text(state["raw_text"]) or ""
+    reply = AgentReply(
+        session_id=ctx.request.session_id,
+        turn_no=ctx.turn_no,
+        agent_type=run.agent.name,
+        reply=final_text,
+        intent=state["intent_name"],
+        confidence=state["intent"].confidence,
+        source_references=result.source_references,
+        tool_calls=ctx.tool_calls,
+        suggestions=result.suggestions,
+        degraded=ctx.degraded,
+        extras=result.extras,
+    )
+    run.final_text = final_text
+    run.reply = reply
+    await run.emit(AgentEvent("final", reply))
+    return {"reply": reply}
+
+
+async def archive_assistant_node(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    await archive_assistant(runtime.context, runtime.context.final_text)
+    return {}
+
+
+async def publish(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    await publish_reply(runtime.context)
+    return {}
+
+
+# ---------------------------------------------------------------------------
+# 组装
+# ---------------------------------------------------------------------------
+def build_agent_graph(handler_graph: StateGraph | None = None, *, name: str = "agent") -> CompiledStateGraph:
+    """组装并编译骨架图。handler_graph 是子类的子图（未编译），给出时替换 handle 节点。"""
+    g = StateGraph(AgentGraphState, context_schema=AgentRun)
+    g.add_node("recall", recall)
+    g.add_node("archive_user", archive_user)
+    g.add_node("classify", classify)
+    g.add_node("clarify", clarify)
+    g.add_node("authorize", authorize_intent)
+    g.add_node("handle", handler_graph.compile(name=f"{name}_handler") if handler_graph is not None else handle)
+    g.add_node("respond", respond)
+    g.add_node("finalize", finalize)
+    g.add_node("archive_assistant", archive_assistant_node)
+    g.add_node("publish", publish)
+
+    g.add_edge(START, "recall")
+    g.add_edge("recall", "archive_user")
+    g.add_edge("archive_user", "classify")
+    g.add_conditional_edges("classify", route_after_classify, {"clarify": "clarify", "authorize": "authorize"})
+    g.add_edge("clarify", "respond")
+    g.add_edge("authorize", "handle")
+    g.add_edge("handle", "respond")
+    g.add_edge("respond", "finalize")
+    g.add_edge("finalize", "archive_assistant")
+    g.add_edge("archive_assistant", "publish")
+    g.add_edge("publish", END)
+    return g.compile(name=name)
