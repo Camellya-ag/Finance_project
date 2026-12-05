@@ -239,20 +239,35 @@ class CustomerAgent(AgentBase):
             .order_by(FinHoldings.id)
         )
         rows = (await ctx.db.execute(stmt)).all()
+        # 明细放结构化字段 holdings（字段名与投顾 Agent 一致，金额、份额是字符串），前端渲染成表格和图表；
+        # 正文只给汇总，避免和表格重复（归档里存的也是这句汇总）
+        holdings = [
+            {
+                "product_id": h.product_id,
+                "product_code": p.product_code if p else None,
+                "product_name": p.product_name if p else f"产品{h.product_id}",
+                "product_type": p.product_type if p else None,
+                "risk_level": p.risk_level if p else None,
+                "shares": str(h.shares),
+                "cost_amount": str(h.cost_amount),
+                "current_value": str(h.current_value),
+                "profit_loss": str(h.profit_loss),
+            }
+            for h, p in rows
+        ]
         if not rows:
             text = "您目前没有持有中的产品。"
         else:
-            lines = ["您当前的持仓如下："]
-            for i, (h, p) in enumerate(rows, 1):
-                pname = p.product_name if p else f"产品{h.product_id}"
-                pcode = f"（{p.product_code}）" if p else ""
-                lines.append(
-                    f"{i}. {pname}{pcode}：份额 {h.shares:,.4f}，成本 {_fmt_money(h.cost_amount)} 元，"
-                    f"市值 {_fmt_money(h.current_value)} 元，盈亏 {_fmt_money(h.profit_loss)} 元"
-                )
-            text = "\n".join(lines)
+            total = sum((h.current_value or 0 for h, _ in rows), 0)
+            pnl = sum((h.profit_loss or 0 for h, _ in rows), 0)
+            text = (
+                f"您当前持有 {len(rows)} 只产品，合计市值 {_fmt_money(total)} 元，"
+                f"合计盈亏 {_fmt_money(pnl)} 元，明细见下表。"
+            )
         return HandlerResult(
-            text=text, suggestions=_SUGGESTIONS["持仓查询"], extras={"fallback": False, "sources": []}
+            text=text,
+            suggestions=_SUGGESTIONS["持仓查询"],
+            extras={"fallback": False, "sources": [], "holdings": holdings},
         )
 
     async def _handle_transactions(self, ctx: AgentContext) -> HandlerResult:
@@ -267,20 +282,29 @@ class CustomerAgent(AgentBase):
             .limit(5)
         )
         rows = (await ctx.db.execute(stmt)).all()
+        # 明细放结构化字段 transactions（字段同 API 2.7 交易进度，金额、份额是字符串），正文只给汇总
+        transactions = [
+            {
+                "transaction_no": t.transaction_no,
+                "transaction_type": t.transaction_type,
+                "product_name": p.product_name if p else None,
+                "amount": None if t.amount is None else str(t.amount),
+                "shares": None if t.shares is None else str(t.shares),
+                "status": t.status,
+                "trade_time": t.trade_time.isoformat(sep=" ", timespec="seconds") if t.trade_time else None,
+                "confirm_date": t.confirm_date.isoformat() if t.confirm_date else None,
+            }
+            for t, p in rows
+        ]
         if not rows:
             text = "您近期没有交易记录。"
         else:
-            lines = ["您最近的交易进度如下："]
-            for i, (t, p) in enumerate(rows, 1):
-                pname = p.product_name if p else "-"
-                confirm = f"，确认日 {t.confirm_date}" if t.confirm_date else ""
-                lines.append(
-                    f"{i}. {t.transaction_type} {pname}，金额 {_fmt_money(t.amount)} 元，"
-                    f"状态：{t.status}{confirm}（流水号 {t.transaction_no}）"
-                )
-            text = "\n".join(lines)
+            pending = sum(1 for t, _ in rows if t.status == "待确认")
+            text = f"您最近的 {len(rows)} 笔交易中，{pending} 笔待份额确认，明细见下表。"
         return HandlerResult(
-            text=text, suggestions=_SUGGESTIONS["交易进度"], extras={"fallback": False, "sources": []}
+            text=text,
+            suggestions=_SUGGESTIONS["交易进度"],
+            extras={"fallback": False, "sources": [], "transactions": transactions},
         )
 
 

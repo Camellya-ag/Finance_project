@@ -304,15 +304,18 @@ async def test_customer_reads_own_holdings_and_not_others(db_session, world, llm
     await _seed_holding(db_session, c2.id, "客户二的股票基金")
     own = await ask(world, db_session, "cust1", "我的持仓")
     assert own.intent == "持仓查询"
-    assert "客户一的债券基金" in own.reply and "1,000.5000" in own.reply and "1,020.50" in own.reply
-    assert "客户二的股票基金" not in own.reply
+    # 正文只给汇总，明细在结构化字段 holdings 里（金额、份额是字符串）
+    assert "1 只产品" in own.reply and "1,020.50" in own.reply
+    rows = own.extras["holdings"]
+    assert [r["product_name"] for r in rows] == ["客户一的债券基金"]
+    assert rows[0]["shares"] == "1000.5000" and rows[0]["current_value"] == "1020.50" and rows[0]["profit_loss"] == "20.50"
     assert retriever.calls == [] and llm.main.generate_calls == []  # 数据直接来自库，不经 LLM 生成
     # 指定他人 customer_id → 对象级拒绝
     with pytest.raises(ForbiddenError):
         await ask(world, db_session, "cust1", "我的持仓", customer_id=c2.id)
     # 客户 2 看到的只有自己的
     other = await ask(world, db_session, "cust2", "我的持仓")
-    assert "客户二的股票基金" in other.reply and "客户一的债券基金" not in other.reply
+    assert [r["product_name"] for r in other.extras["holdings"]] == ["客户二的股票基金"]
 
 
 async def test_customer_without_holdings_gets_plain_message(db_session, world, llm, retriever):
@@ -339,8 +342,10 @@ async def test_transaction_progress_own_only(db_session, world, llm, retriever):
         )
     await db_session.flush()
     reply = await ask(world, db_session, "cust1", "查一下交易进度")
-    assert reply.intent == "交易进度" and reply.reply.count("流水号") == 1  # 只有本人那一笔
-    assert "待确认" in reply.reply and "进度基金" in reply.reply
+    assert reply.intent == "交易进度" and "1 笔交易" in reply.reply and "1 笔待份额确认" in reply.reply
+    txns = reply.extras["transactions"]
+    assert len(txns) == 1  # 只有本人那一笔
+    assert txns[0]["status"] == "待确认" and txns[0]["product_name"] == "进度基金" and txns[0]["amount"] == "5000.00"
     with pytest.raises(ForbiddenError):
         await ask(world, db_session, "cust1", "查一下交易进度", customer_id=c2.id)
 
@@ -350,7 +355,7 @@ async def test_staff_must_pass_object_level_authorize_for_customer_id(db_session
     c1, c2 = world.users["cust1"], world.users["cust2"]
     await _seed_holding(db_session, c1.id, "客户一的债券基金")
     seen = await ask(world, db_session, "advisor1", "我的持仓", customer_id=c1.id)  # 名下客户
-    assert "客户一的债券基金" in seen.reply
+    assert [r["product_name"] for r in seen.extras["holdings"]] == ["客户一的债券基金"]
     with pytest.raises(ForbiddenError):
         await ask(world, db_session, "advisor1", "我的持仓", customer_id=c2.id)  # 别人的客户
     none = await ask(world, db_session, "advisor1", "我的持仓")  # 没指定客户
