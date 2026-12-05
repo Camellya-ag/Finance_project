@@ -124,7 +124,7 @@ onMounted(load)
       <PackageOpen :size="24" />
     </div>
     <el-alert v-if="listError" class="mb-16" type="error" :title="listError" :closable="false" show-icon />
-    <el-form class="card card-pad filter-bar mb-16" inline @submit.prevent="search">
+    <el-card shadow="never" class="mb-16"><el-form class="filter-bar" inline @submit.prevent="search">
       <el-form-item>
         <el-input
           v-model="filters.keyword"
@@ -154,8 +154,8 @@ onMounted(load)
       <el-form-item>
         <el-button type="primary" native-type="submit" :loading="loading"><Search :size="14" style="margin-right:4px" />筛选</el-button>
       </el-form-item>
-    </el-form>
-    <section class="card card-pad">
+    </el-form></el-card>
+    <el-card>
       <el-table v-loading="loading" :data="items" style="width: 100%">
         <el-table-column label="产品" min-width="200">
           <template #default="{ row }">
@@ -185,7 +185,7 @@ onMounted(load)
             <el-button size="small" @click="open(row)">详情与适当性</el-button>
           </template>
         </el-table-column>
-        <template #empty>{{ loading ? '正在加载产品…' : '暂无产品' }}</template>
+        <template #empty><el-empty :description="loading ? '正在加载产品…' : '暂无产品'" :image-size="64" /></template>
       </el-table>
       <div class="row between mt-16">
         <span class="small muted">共 {{ total }} 款</span>
@@ -199,7 +199,7 @@ onMounted(load)
           @current-change="load"
         />
       </div>
-    </section>
+    </el-card>
 
     <el-dialog
       v-model="dialogVisible"
@@ -251,7 +251,7 @@ onMounted(load)
 </template>
 
 <style scoped>
-.filter-bar { display: flex; flex-wrap: wrap; align-items: center; }
+.filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 0; }
 .filter-bar :deep(.el-form-item) { margin-right: 12px; margin-bottom: 0; }
 .suit-result :deep(.el-alert__content) { width: 100%; }
 .num { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--navy-800); }

@@ -21,7 +21,7 @@ const uploading = ref(false)
 const deleting = ref(false)
 const pendingDelete = ref(null)
 const file = ref(null)
-const fileInput = ref(null)
+const uploadRef = ref(null)
 const form = ref({ title: '', knowledge_type: 'FAQ', access_scope: '公开', doc_key: '' })
 const types = ['产品说明', '政策法规', 'FAQ', '操作指南', '市场研报']
 const statusTagType = { 有效: 'success', 过期: 'info', 草稿: 'warning' }
@@ -62,14 +62,19 @@ async function search() {
   results.value = res.data?.results || []
   searchMessage.value = res.code === 1002 ? (res.message || '没有检索到相关资料') : `召回 ${results.value.length} 条知识片段`
 }
-function chooseFile(event) { file.value = event.target.files?.[0] || null }
+function chooseFile(uploadFile) { file.value = uploadFile.raw || null }
+function removeFile() { file.value = null }
+function replaceFile(files) {
+  uploadRef.value?.clearFiles()
+  uploadRef.value?.handleStart(files[0])
+}
 function openUpload() {
   showUpload.value = true
   error.value = ''
 }
 function resetUpload() {
   file.value = null
-  if (fileInput.value) fileInput.value.value = ''
+  uploadRef.value?.clearFiles()
   form.value = { title: '', knowledge_type: 'FAQ', access_scope: '公开', doc_key: '' }
 }
 async function upload() {
@@ -116,8 +121,8 @@ onMounted(load)
     </div>
     <el-alert v-if="error" class="mb-16" type="error" :title="error" :closable="false" show-icon />
 
-    <section class="card card-pad mb-16">
-      <h2 class="card-title">知识检索</h2>
+    <el-card class="mb-16">
+      <template #header><h2 class="row small strong">知识检索</h2></template>
       <el-form class="row mt-12" inline @submit.prevent="search">
         <el-input
           v-model="keyword"
@@ -136,15 +141,15 @@ onMounted(load)
         <el-button native-type="submit" :loading="searching"><Search v-if="!searching" :size="14" style="margin-right:4px" />{{ searching ? '检索中…' : '检索' }}</el-button>
       </el-form>
       <p role="status" class="small muted">{{ searchMessage }}</p>
-      <div v-for="(r, i) in results" :key="i" class="card card-pad mt-12">
-        <b>{{ r.title || r.source }}</b><p style="white-space:pre-wrap">{{ r.content }}</p>
+      <el-card v-for="(r, i) in results" :key="i" class="mt-12">
+        <template #header><b>{{ r.title || r.source }}</b></template><p style="white-space:pre-wrap">{{ r.content }}</p>
         <span class="small muted">来源：{{ r.source }} · {{ r.collection }} · 相关度 {{ r.score ?? '—' }}</span>
-      </div>
-    </section>
+      </el-card>
+    </el-card>
 
-    <section class="card card-pad">
-      <div class="between mb-16">
-        <h2 class="card-title">文档列表 · 共 {{ total }} 份</h2>
+    <el-card>
+      <template #header><div class="between wrap">
+        <h2 class="row small strong">文档列表 · 共 {{ total }} 份</h2>
         <div class="row">
           <el-select v-model="filters.knowledge_type" placeholder="全部类型" aria-label="知识类型" clearable style="width: 130px" @change="filter">
             <el-option v-for="t in types" :key="t" :value="t" :label="t" />
@@ -155,7 +160,7 @@ onMounted(load)
             <el-option value="草稿" label="草稿" />
           </el-select>
         </div>
-      </div>
+      </div></template>
       <el-table v-loading="loading" :data="docs" style="width: 100%">
         <el-table-column label="文档" min-width="200">
           <template #default="{ row }">
@@ -180,7 +185,7 @@ onMounted(load)
             </el-button>
           </template>
         </el-table-column>
-        <template #empty>{{ loading ? '正在加载…' : '暂无文档' }}</template>
+        <template #empty><el-empty :description="loading ? '正在加载…' : '暂无文档'" :image-size="64" /></template>
       </el-table>
       <div class="row between mt-16">
         <span class="small muted">共 {{ total }} 份</span>
@@ -194,12 +199,15 @@ onMounted(load)
           @current-change="load"
         />
       </div>
-    </section>
+    </el-card>
 
     <el-dialog v-model="showUpload" title="上传知识文档" width="min(480px, 94vw)">
       <el-form label-position="top" @submit.prevent="upload">
         <el-form-item label="文档文件（txt / md / docx，最大 10 MB）" required>
-          <input ref="fileInput" type="file" accept=".txt,.md,.docx" class="file-input" @change="chooseFile" />
+          <el-upload ref="uploadRef" :auto-upload="false" accept=".txt,.md,.docx" :limit="1"
+            :on-change="chooseFile" :on-remove="removeFile" :on-exceed="replaceFile" :disabled="uploading">
+            <el-button>选择文档</el-button>
+          </el-upload>
         </el-form-item>
         <el-form-item label="标题（可选）">
           <el-input v-model="form.title" maxlength="200" />
@@ -235,12 +243,3 @@ onMounted(load)
     </el-dialog>
   </div>
 </template>
-
-<style scoped>
-.mono { font-family: Consolas, monospace; }
-.file-input { font-size: 12.5px; color: var(--text-secondary); width: 100%; }
-.file-input::file-selector-button {
-  border: 1px solid var(--border); background: var(--surface-soft); color: var(--text-secondary);
-  border-radius: 7px; padding: 6px 12px; font-size: 12px; cursor: pointer; margin-right: 10px; font-family: inherit;
-}
-</style>

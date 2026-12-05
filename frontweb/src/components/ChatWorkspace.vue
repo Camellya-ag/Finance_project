@@ -200,9 +200,10 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory })
 </script>
 
 <template>
-  <div class="chat-layout">
-    <section class="card chat-card">
-      <div class="chat-head">
+  <el-row :gutter="16" class="chat-layout">
+    <el-col :xs="24" :lg="17">
+    <el-card class="chat-card">
+      <template #header><div class="chat-head">
         <div class="chat-agent">
           <div class="chat-agent-icon" :style="{ background: color }">
             <component :is="icon" :size="19" />
@@ -217,7 +218,7 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory })
           <el-button v-if="!USE_MOCK" size="small" :loading="restoring" :disabled="streaming" @click="restoreHistory">{{ restoring ? '恢复中…' : '恢复历史' }}</el-button>
           <el-button size="small" :disabled="restoring" @click="clear"><RotateCcw :size="13" style="margin-right:3px" />新会话</el-button>
         </div>
-      </div>
+      </div></template>
 
       <div ref="bodyEl" class="chat-body">
         <p class="chat-date">{{ USE_MOCK ? '今天 · 演示会话（所有回答均为 Mock 数据，归档前已脱敏）' : '当前会话 · 回复及知识来源均由服务端返回' }}</p>
@@ -250,31 +251,31 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory })
                 </div>
               </div>
 
-              <div v-else-if="block.type === 'sources'" class="msg-block source-card">
-                <div class="row small strong mb-12" style="color:#8a6b1f">
+              <el-card shadow="never" v-else-if="block.type === 'sources'" class="msg-block" style="border-left:3px solid #c9a84c;background:#fffdf7">
+                <template #header><div class="row small strong" style="color:#8a6b1f">
                   <FileText :size="14" /> 引用来源 · 共 {{ block.items.length }} 条
-                </div>
+                </div></template>
                 <div v-for="(s, i) in block.items" :key="i" class="source-row">
                   <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">【{{ i + 1 }}】{{ s.name }}</span>
                   <span class="muted tiny" style="width:52px;text-align:right">{{ Number(s.score).toFixed(2) }}</span>
-                  <span class="score-bar"><i :style="{ width: `${Number(s.score) * 100}%` }"></i></span>
+                  <el-progress :percentage="Math.max(0, Math.min(100, Number(s.score) * 100))" :stroke-width="4" :show-text="false" color="#c9a84c" style="width:52px" />
                 </div>
-              </div>
+              </el-card>
 
               <div v-else-if="block.type === 'products'" class="msg-block">
                 <el-alert v-if="block.note" class="mb-12" type="warning" :title="block.note" :closable="false" />
-                <div v-for="(p, i) in block.items" :key="i" class="product-rec">
-                  <div class="p-head">
-                    <span class="p-name">{{ i + 1 }}. {{ p.name }}</span>
+                <el-card shadow="never" v-for="(p, i) in block.items" :key="i" class="mb-12">
+                  <div class="row between wrap">
+                    <span class="strong small">{{ i + 1 }}. {{ p.name }}</span>
                     <el-tag size="small" :type="p.risk === 'R1' ? 'success' : p.risk === 'R2' ? 'primary' : p.risk === 'R3' ? 'warning' : 'danger'">{{ p.risk }}</el-tag>
                   </div>
-                  <div class="p-meta">
+                  <div class="row wrap tiny muted mt-8">
                     <span>预期年化 <b style="color:#16a34a">{{ p.return }}</b></span>
                     <span>起投 {{ p.min }}</span>
                     <span>匹配度 {{ p.match }}</span>
                   </div>
-                  <div class="p-reason">{{ p.reason }}</div>
-                </div>
+                  <div class="small mt-8">{{ p.reason }}</div>
+                </el-card>
               </div>
 
               <div v-else-if="block.type === 'sql'" class="msg-block">
@@ -282,11 +283,11 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory })
                   <div class="code-head"><span>SQL · 只读校验通过 · 注入 {{ block.injectedTables || 3 }} 张表 · {{ block.fewShots || 3 }} 个 few-shot</span><el-button size="small" text style="color:#dcc071" @click="copySql(block.sql)"><Copy :size="12" style="margin-right:2px" />复制</el-button></div>
                   {{ block.sql }}
                 </div>
-                <div class="card mt-8" style="overflow:hidden">
+                <el-card class="mt-8" :body-style="{ padding: '0' }" style="overflow:hidden">
                   <el-table :data="block.rows.map((row) => Object.fromEntries(row.map((cell, ci) => ['c' + ci, cell])))" size="small" style="width:100%">
                     <el-table-column v-for="(c, ci) in block.columns" :key="c" :prop="'c' + ci" :label="c" :align="ci > 0 ? 'right' : 'left'" />
                   </el-table>
-                </div>
+                </el-card>
                 <el-alert v-if="block.tableNote" class="mt-8" type="warning" :title="block.tableNote" :closable="false" show-icon />
                 <el-alert class="mt-8" type="info" :closable="false" show-icon>
                   <template #title><span><b>结果解读：</b>{{ block.interpretation }}</span></template>
@@ -314,35 +315,35 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory })
                 show-icon
               />
 
-              <div v-else-if="block.type === 'confirm'" class="msg-block card" style="border-color:#f3e6bd;background:#fffdf7">
-                <div class="card-head" style="border-color:#f3e6bd;padding:12px 16px">
-                  <span class="card-title"><ShieldAlert :size="15" color="#e08a0b" /> 待二次确认</span>
+              <el-card v-else-if="block.type === 'confirm'" class="msg-block" style="border-color:#f3e6bd;background:#fffdf7">
+                <template #header><div class="row between wrap">
+                  <span class="row small strong"><ShieldAlert :size="15" color="#e08a0b" /> 待二次确认</span>
                   <el-tag size="small" type="warning">绑定经办人 · 剩余 {{ remaining(block) }}</el-tag>
-                </div>
-                <div style="padding:8px 16px 14px">
-                  <div v-for="(row, i) in block.rows" :key="i" class="kv"><span>{{ row[0] }}</span><span>{{ row[1] }}</span></div>
+                </div></template>
+                <div >
+                  <el-descriptions :column="1" border size="small"><el-descriptions-item v-for="(row, i) in block.rows" :key="i"><template #label>{{ row[0] }}</template>{{ row[1] }}</el-descriptions-item></el-descriptions>
                   <div class="muted tiny mt-12">{{ block.tip || '请在弹窗中点击“确认执行”；超时、换人或参数变更均视为未确认，需重新发起。' }}</div>
                   <div class="row mt-12" style="gap:8px">
-                    <el-button size="small" class="btn-gold-el" @click="confirmBlock(block, true)">确认执行</el-button>
+                    <el-button size="small" color="#c9a84c" @click="confirmBlock(block, true)">确认执行</el-button>
                     <el-button size="small" @click="confirmBlock(block, false)">取消</el-button>
                   </div>
                 </div>
-              </div>
+              </el-card>
 
-              <div v-else-if="block.type === 'result'" class="msg-block card" style="padding:14px 16px">
+              <el-card v-else-if="block.type === 'result'" class="msg-block" >
                 <div class="row" style="align-items:flex-start">
                   <CheckCircle2 :size="17" color="#16a34a" style="flex:0 0 17px;margin-top:2px" />
                   <div>
                     <div class="strong" style="color:#166534">{{ block.title }}</div>
-                    <div v-for="(row, i) in block.rows" :key="i" class="kv"><span>{{ row[0] }}</span><span>{{ row[1] }}</span></div>
+                    <el-descriptions :column="1" border size="small"><el-descriptions-item v-for="(row, i) in block.rows" :key="i"><template #label>{{ row[0] }}</template>{{ row[1] }}</el-descriptions-item></el-descriptions>
                   </div>
                 </div>
-              </div>
+              </el-card>
 
-              <div v-else-if="block.type === 'alert'" class="msg-block card" style="padding:14px 16px;border-left:3px solid #dc2626">
+              <el-card v-else-if="block.type === 'alert'" class="msg-block" style="border-left:3px solid #dc2626">
                 <div class="row small"><ShieldAlert :size="15" color="#dc2626" /><b>{{ block.title }}</b><el-tag size="small" type="danger">{{ block.level }}</el-tag></div>
                 <div class="muted small mt-8">{{ block.detail }}</div>
-              </div>
+              </el-card>
 
               <div v-else-if="block.type === 'compare'" class="msg-block">
                 <div class="bubble">
@@ -371,7 +372,7 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory })
             size="small"
             round
             plain
-            class="quick-prompt-el"
+            color="#c9a84c"
             @click="send(s)"
           >{{ s }}</el-button>
         </div>
@@ -388,16 +389,17 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory })
           />
           <el-button
             type="primary"
-            class="send-btn-el"
+            size="large"
             :disabled="!input.trim() || typing || streaming || restoring"
             @click="send()"
           ><Send :size="14" style="margin-right:4px" />发送</el-button>
         </div>
       </div>
-    </section>
+    </el-card>
+    </el-col>
 
-    <aside class="grid" style="gap:16px">
+    <el-col :xs="24" :lg="7"><el-space direction="vertical" fill style="width:100%" :size="16">
       <slot name="context" />
-    </aside>
-  </div>
+    </el-space></el-col>
+  </el-row>
 </template>

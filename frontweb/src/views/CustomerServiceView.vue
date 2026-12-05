@@ -151,14 +151,14 @@ const suggestions = [
       placeholder="输入产品、政策或流程问题…"
     >
       <template #context>
-        <section class="card">
-          <div class="card-head"><h3 class="card-title"><BrainCircuit :size="15" /> 意图路由结果</h3><el-tag size="small" type="info" effect="plain">后端返回</el-tag></div>
-          <div style="padding:14px 16px">
+        <el-card>
+          <template #header><div class="row between wrap"><h3 class="row small strong"><BrainCircuit :size="15" /> 意图路由结果</h3><el-tag size="small" type="info" effect="plain">后端返回</el-tag></div></template>
+          <div>
             <template v-if="lastRoute">
-              <div class="kv"><span>识别意图</span><span class="strong">{{ lastRoute.label }}</span></div>
-              <div class="kv"><span>置信度</span><span>{{ lastRoute.confidence.toFixed(2) }}</span></div>
-              <div class="kv"><span>验收阈值</span><span>{{ lastRoute.threshold }}</span></div>
-              <div class="kv"><span>路由结论</span><span>{{ lastRoute.conclusion }}</span></div>
+              <el-descriptions :column="1" border size="small"><el-descriptions-item><template #label>识别意图</template>{{ lastRoute.label }}</el-descriptions-item>
+<el-descriptions-item><template #label>置信度</template>{{ lastRoute.confidence.toFixed(2) }}</el-descriptions-item>
+<el-descriptions-item><template #label>验收阈值</template>{{ lastRoute.threshold }}</el-descriptions-item>
+<el-descriptions-item><template #label>路由结论</template>{{ lastRoute.conclusion }}</el-descriptions-item></el-descriptions>
               <div class="tiny muted mt-12 mono">trace_id: {{ lastRoute.trace_id }}</div>
             </template>
             <div v-else class="tiny muted">运行下方验收按钮后，在此展示后端返回的意图路由与置信度。</div>
@@ -166,11 +166,11 @@ const suggestions = [
               <Radio :size="13" style="margin-right:3px" />运行意图路由验收
             </el-button>
           </div>
-        </section>
+        </el-card>
 
-        <section v-if="USE_MOCK" class="card">
-          <div class="card-head"><h3 class="card-title"><Database :size="15" /> 知识库状态</h3><el-tag size="small" type="success">正常</el-tag></div>
-          <div style="padding:12px 16px 16px">
+        <el-card v-if="USE_MOCK">
+          <template #header><div class="row between wrap"><h3 class="row small strong"><Database :size="15" /> 知识库状态</h3><el-tag size="small" type="success">正常</el-tag></div></template>
+          <div>
             <div v-for="k in knowledgeCollections" :key="k.code" style="padding:9px 0;border-bottom:1px dashed var(--border)">
               <div class="row between"><span class="strong small">{{ k.name }}</span><el-tag size="small" type="info" effect="plain">{{ k.count }} 条</el-tag></div>
               <div class="row between tiny muted mt-8"><span>{{ k.code }}</span><span>{{ k.index }} · ≥{{ k.threshold }}</span></div>
@@ -180,26 +180,26 @@ const suggestions = [
               <BookOpen :size="13" style="margin-right:3px" />运行知识检索验收
             </el-button>
           </div>
-        </section>
+        </el-card>
 
-        <section v-if="store.role === 'customer'" class="card">
-          <div class="card-head"><h3 class="card-title"><Wallet :size="15" /> 本人业务（只读）</h3><el-tag size="small" type="success">Token 身份</el-tag></div>
-          <div style="padding:14px 16px">
-            <div class="kv"><span>可见范围</span><span>仅本人持仓与进度</span></div>
-            <div class="kv"><span>办理权限</span><span>无（办理走员工）</span></div>
+        <el-card v-if="store.role === 'customer'">
+          <template #header><div class="row between wrap"><h3 class="row small strong"><Wallet :size="15" /> 本人业务（只读）</h3><el-tag size="small" type="success">Token 身份</el-tag></div></template>
+          <div>
+            <el-descriptions :column="1" border size="small"><el-descriptions-item><template #label>可见范围</template>仅本人持仓与进度</el-descriptions-item>
+<el-descriptions-item><template #label>办理权限</template>无（办理走员工）</el-descriptions-item></el-descriptions>
             <el-alert class="mt-12" type="info" :closable="false" show-icon title="身份取自登录 Token，请求体中的 customer_id 不决定归属。" />
           </div>
-        </section>
+        </el-card>
 
-        <section v-if="USE_MOCK" class="card">
-          <div class="card-head"><h3 class="card-title"><Radio :size="15" /> 跨 Agent 关注线索</h3><el-tag size="small" type="info" effect="plain">FR-803</el-tag></div>
-          <div style="padding:12px 16px 16px" class="small">
+        <el-card v-if="USE_MOCK">
+          <template #header><div class="row between wrap"><h3 class="row small strong"><Radio :size="15" /> 跨 Agent 关注线索</h3><el-tag size="small" type="info" effect="plain">FR-803</el-tag></div></template>
+          <div class="small">
             <div v-for="i in ['product_inquiry 产品咨询', 'policy_explain 政策解读', 'faq 常见问题', 'chitchat 闲聊', 'transfer_human 转人工']" :key="i" class="row" style="padding:5px 0;color:var(--text-secondary)">
               <span class="dot" style="width:5px;height:5px;flex:0 0 5px;background:#c9a84c"></span>{{ i }}
             </div>
             <el-alert class="mt-12" type="info" :closable="false" title="同一会话第 3 次询问转账限额 / 拆分转账 / 规避大额报告，才发布 suspicious_intent；第 2 次不生成。" />
           </div>
-        </section>
+        </el-card>
 
         <el-button v-if="USE_MOCK" style="width:100%" @click="store.notify('已生成人工转接单（模拟）')">
           <PhoneCall :size="14" style="margin-right:4px" />生成人工转接单
