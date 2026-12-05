@@ -1,0 +1,22 @@
+# 业务操作配置（架构 4.4，表设计 3.4，FR-504、FR-505）
+# 金额、份额一律写成字符串，代码里用 Decimal 读，不经浮点。
+# 比较口径：严格大于阈值才需要二次确认，等于阈值不需要（10000 不确认，10000.01 确认）。
+version: v1
+
+confirm_thresholds:
+  purchase_amount: "10000"   # 申购 > 1 万元
+  transfer_amount: "50000"   # 转账 > 5 万元
+  redeem_shares: "10000"     # 赎回 > 1 万份
+
+# 金额 > 5 万元的申购或转账，受理成功（事务提交）后发布 large_transaction
+large_transaction_amount: "50000"
+
+# 待二次确认记录 confirm:{token} 的有效期（OQ-29：5 分钟）
+confirm_ttl_seconds: 300
+
+# 份额确认的演示处理（表设计 3.4）：每分钟把受理已满 demo_confirm_delay_seconds 的"待确认"流水确认掉
+share_confirm:
+  enabled: true
+  interval_seconds: 60
+  demo_confirm_delay_seconds: 60
+  batch_size: 200
