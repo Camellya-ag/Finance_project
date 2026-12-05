@@ -108,7 +108,7 @@ async def test_stream_session_owner_and_not_online_are_plain_http_errors(client,
     sid = new_sid()
     assert (await client.post("/api/chat/stream", json=body(sid), headers=tokens["cust1"])).status_code == 200
     assert (await client.post("/api/chat/stream", json=body(sid), headers=tokens["cust2"])).status_code == 403
-    r = await client.post("/api/chat/stream", json=body(new_sid(), agent_type="advisor"), headers=tokens["cust1"])
+    r = await client.post("/api/chat/stream", json=body(new_sid(), agent_type="risk"), headers=tokens["cust1"])
     assert r.status_code == 400 and r.json()["message"] == "该 Agent 尚未上线"
     assert (await client.post("/api/chat/stream", json=body(new_sid()))).status_code == 401
 
@@ -180,7 +180,7 @@ async def test_stream_id_step_one_applies_same_checks(client, tokens):
     await client.post("/api/chat/customer", json=body(sid), headers=tokens["cust1"])
     resp = await client.post("/api/chat", json=body(sid, agent_type="customer", stream=True), headers=tokens["cust2"])
     assert resp.status_code == 403
-    resp = await client.post("/api/chat", json=body(new_sid(), agent_type="advisor", stream=True), headers=tokens["cust1"])
+    resp = await client.post("/api/chat", json=body(new_sid(), agent_type="risk", stream=True), headers=tokens["cust1"])
     assert resp.status_code == 400
 
 
