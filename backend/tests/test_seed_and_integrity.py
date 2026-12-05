@@ -6,14 +6,15 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import bindparam, select, text
 
 from app.core.security.security import verify_password
 from app.model.entities import FinCustomerProfile, SysUser
 from scripts.init_db import run_integrity_check
-from scripts.seed_data import CUSTOMERS, EMPLOYEES, ORDINARY_CUSTOMERS, SEED_PASSWORD, seed_all
+from scripts.seed_data import CUSTOMERS, EMPLOYEES, ORDINARY_CUSTOMERS, SEED_PASSWORD, all_customers, seed_all
 
 pytestmark = pytest.mark.db
 
@@ -113,36 +114,51 @@ async def test_seeded_holdings_and_transactions_follow_dr02(db_session):
     assert 110 <= n_holdings <= 150
     assert 500 <= n_txn <= 700
 
-    # 每位有画像的客户 2–6 条持仓，同一客户同一产品一条（唯一索引也保证）
+    # 每位有画像的种子客户 2–6 条持仓，同一客户同一产品一条（唯一索引也保证）。
+    # 只统计种子客户：联调、验收用的专用测试客户（如 D6 的 zz_d6test，保留到 D9）不受种子规划约束
+    seed_usernames = [c["user"]["username"] for c in all_customers(date.today()) if c["profile"] is not None]
     per_customer = (
-        await db_session.execute(text("select count(*) from fin_holdings group by customer_id"))
+        await db_session.execute(
+            text(
+                "select count(*) from fin_holdings h join sys_user u on u.id = h.customer_id "
+                "where u.username in :names group by h.customer_id"
+            ).bindparams(bindparam("names", expanding=True)),
+            {"names": seed_usernames},
+        )
     ).scalars().all()
-    n_profiles = await _scalar(db_session, "select count(*) from fin_customer_profile")
-    assert len(per_customer) == n_profiles
+    assert len(per_customer) == len(seed_usernames)
     assert min(per_customer) >= 2 and max(per_customer) <= 6
 
+    # 以下规则只约束种子数据：业务操作、监测提交产生的流水（如 D6 测试客户当天的申赎、转账）不在此列
     checks = {
         "单笔超过总资产 120%": "select count(*) from fin_transaction t "
-        "join fin_customer_profile p on p.customer_id = t.customer_id where t.amount > p.total_assets * 1.2",
+        "join fin_customer_profile p on p.customer_id = t.customer_id "
+        "where t.source = '种子数据' and t.amount > p.total_assets * 1.2",
         "交易不晚于开户日": "select count(*) from fin_transaction t join sys_user u on u.id = t.customer_id "
-        "where date(t.trade_time) <= u.open_date",
+        "where t.source = '种子数据' and date(t.trade_time) <= u.open_date",
         "申购不晚于最早风评": "select count(*) from fin_transaction t join (select customer_id, min(assessment_date) d "
         "from fin_risk_assessment group by customer_id) a on a.customer_id = t.customer_id "
-        "where t.transaction_type = '申购' and date(t.trade_time) <= a.d",
-        "流水不是已确认": "select count(*) from fin_transaction where status <> '已确认'",
-        "monitored_at 不等于 trade_time": "select count(*) from fin_transaction where monitored_at <> trade_time",
-        "不在近 90 天内": "select count(*) from fin_transaction "
-        "where trade_time < date_sub(curdate(), interval 90 day) or trade_time >= curdate()",
-        "确认日不晚于交易日": "select count(*) from fin_transaction "
-        "where transaction_type <> '转账' and confirm_date <= date(trade_time)",
-        "持仓份额与流水对不上": "select count(*) from fin_holdings h where abs(h.shares - ("
+        "where t.source = '种子数据' and t.transaction_type = '申购' and date(t.trade_time) <= a.d",
+        "流水不是已确认": "select count(*) from fin_transaction t where t.source = '种子数据' and t.status <> '已确认'",
+        "monitored_at 不等于 trade_time": "select count(*) from fin_transaction t "
+        "where t.source = '种子数据' and t.monitored_at <> t.trade_time",
+        "不在近 90 天内": "select count(*) from fin_transaction t where t.source = '种子数据' and "
+        "(t.trade_time < date_sub(curdate(), interval 90 day) or t.trade_time >= curdate())",
+        "确认日不晚于交易日": "select count(*) from fin_transaction t where t.source = '种子数据' and "
+        "t.transaction_type <> '转账' and t.confirm_date <= date(t.trade_time)",
+        "持仓份额与流水对不上": "select count(*) from fin_holdings h join sys_user u on u.id = h.customer_id "
+        "where u.username in :names and abs(h.shares - ("
         "select coalesce(sum(case transaction_type when '申购' then shares when '赎回' then -shares end), 0) "
         "from fin_transaction t where t.customer_id = h.customer_id and t.product_id = h.product_id)) > 0.0001",
         "持仓产品不是在售": "select count(*) from fin_holdings h join fin_product p on p.id = h.product_id "
         "where p.status <> '在售'",
     }
     for name, sql in checks.items():
-        assert await _scalar(db_session, sql) == 0, name
+        stmt = text(sql)
+        params = {}
+        if ":names" in sql:
+            stmt, params = stmt.bindparams(bindparam("names", expanding=True)), {"names": seed_usernames}
+        assert (await db_session.execute(stmt, params)).scalar_one() == 0, name
 
     # 15:00 前后都有申购（DR-02 分日），确认日按截点算
     before, after = (
