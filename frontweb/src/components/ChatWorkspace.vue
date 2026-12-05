@@ -723,9 +723,10 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory })
           <el-button
             type="primary"
             size="large"
+            :loading="streaming"
             :disabled="!input.trim() || typing || streaming || restoring"
             @click="send()"
-          ><Send :size="14" style="margin-right:4px" />发送</el-button>
+          ><Send v-if="!streaming" :size="14" style="margin-right:4px" />{{ streaming ? '回复中' : '发送' }}</el-button>
         </div>
       </div>
     </el-card>
