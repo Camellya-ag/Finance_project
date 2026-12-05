@@ -2,6 +2,7 @@
 
 - POST /api/chat            统一入口，按 agent_type 路由；stream=true 时只返回 stream_id（两步流的第一步）
 - POST /api/chat/customer   客服别名（等于 agent_type=customer）
+- POST /api/chat/analyst    数据分析别名（等于 agent_type=analyst，顾问、经理、风控、管理员）
 - POST /api/chat/stream     直接返回 SSE（前端用 fetch 读 ReadableStream）
 - GET  /api/chat/stream     两步流的第二步：凭 stream_id 拉流，60 秒内有效、只能用一次、绑定发起人
 - GET  /api/chat/session/{session_id}/history  会话历史，仅所有者
@@ -189,6 +190,13 @@ async def chat_customer(
     body: ChatRequest, principal: Principal = Depends(get_principal), db: AsyncSession = Depends(get_db)
 ):
     return await _chat_json(body, "customer", principal, db)
+
+
+@router.post("/analyst", summary="数据分析对话（agent_type=analyst 的别名）")
+async def chat_analyst(
+    body: ChatRequest, principal: Principal = Depends(get_principal), db: AsyncSession = Depends(get_db)
+):
+    return await _chat_json(body, "analyst", principal, db)
 
 
 @router.post("/stream", summary="流式对话（直接返回 SSE）")
