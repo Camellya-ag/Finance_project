@@ -1,10 +1,18 @@
-"""百炼 text-embedding-v3，走 OpenAI 兼容的 /embeddings 接口（架构 4.9，D-02）。"""
+"""百炼 text-embedding-v3，用 LangChain 的 OpenAIEmbeddings 接 OpenAI 兼容接口（OQ-39，架构 4.9，D-02）。
+
+Embedding 组件按 OQ-39 迁移为 langchain-openai；本类只做适配：
+- 缺 Key 时报 EmbeddingError 而不是让 OpenAIEmbeddings 抛别的异常；
+- 入库与检索各自传 timeout（LangChain 的 timeout 只能按调用传，不能按实例）；
+- 复核返回条数与维度，不符转 EmbeddingError；
+- max_retries=0：检索路径的 1 秒预算里不能再重试，失败直接降级。
+"""
 
 from __future__ import annotations
 
 import logging
+from typing import Any
 
-from openai import AsyncOpenAI
+from langchain_openai import OpenAIEmbeddings
 
 from app.ai.rag.embeddings.base import EmbeddingError
 from app.core.config import Settings, get_settings
@@ -16,47 +24,53 @@ DOCUMENT_TIMEOUT_SECONDS = 30.0
 
 
 class DashScopeEmbedder:
-    def __init__(self, settings: Settings | None = None, client: AsyncOpenAI | None = None) -> None:
+    def __init__(self, settings: Settings | None = None, client: Any | None = None) -> None:
+        """client 是测试注入的 openai.AsyncOpenAI 或其 .embeddings，用于 httpx MockTransport。"""
         self._s = settings or get_settings()
         self.model = self._s.EMBEDDING_MODEL
         self.dim = self._s.EMBEDDING_DIM
-        self._client = client
+        self._injected_client = client
+        self._embeddings: OpenAIEmbeddings | None = None
 
-    def _get_client(self) -> AsyncOpenAI:
-        if self._client is None:
+    def _get_embeddings(self) -> OpenAIEmbeddings:
+        if self._embeddings is None:
             key = self._s.DASHSCOPE_API_KEY.get_secret_value()
-            if not key:
+            if not key and self._injected_client is None:
                 raise EmbeddingError("DASHSCOPE_API_KEY 未配置，无法调用 Embedding")
-            # max_retries=0：检索路径的 1 秒预算里不能再重试，失败直接降级
-            self._client = AsyncOpenAI(api_key=key, base_url=self._s.DASHSCOPE_BASE_URL, max_retries=0)
-        return self._client
+            kwargs: dict = {
+                "model": self.model,
+                "dimensions": self.dim,
+                "openai_api_key": key or "sk-unused",  # 注入客户端时用不到，填占位跳过校验
+                "openai_api_base": self._s.DASHSCOPE_BASE_URL,
+                "max_retries": 0,
+                "chunk_size": max(1, self._s.EMBEDDING_BATCH_SIZE),
+                # 不做 tiktoken 长度预估：中文估算不准，超长由服务端报错转降级
+                "check_embedding_ctx_length": False,
+            }
+            if self._injected_client is not None:
+                # OpenAIEmbeddings 的 async_client 是 .embeddings 资源对象，不是整个 AsyncOpenAI
+                injected = getattr(self._injected_client, "embeddings", self._injected_client)
+                kwargs["async_client"] = injected
+            self._embeddings = OpenAIEmbeddings(**kwargs)
+        return self._embeddings
 
     async def _embed(self, texts: list[str], timeout_s: float) -> list[list[float]]:
-        client = self._get_client()
+        embeddings = self._get_embeddings()
         try:
-            resp = await client.embeddings.create(
-                model=self.model,
-                input=texts,
-                dimensions=self.dim,
-                encoding_format="float",
-                timeout=timeout_s,
-            )
+            vectors = await embeddings.aembed_documents(texts, timeout=timeout_s)
         except Exception as exc:
             # 异常信息可能带请求内容，只记类型
             logger.warning("Embedding 调用失败: %s", type(exc).__name__)
             raise EmbeddingError(f"Embedding 调用失败: {type(exc).__name__}") from None
-        items = sorted(resp.data, key=lambda d: d.index)
-        vectors = [list(d.embedding) for d in items]
+        vectors = [list(v) for v in vectors]
         if len(vectors) != len(texts) or any(len(v) != self.dim for v in vectors):
             raise EmbeddingError("Embedding 返回的条数或维度与预期不符")
         return vectors
 
     async def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        batch = max(1, self._s.EMBEDDING_BATCH_SIZE)
-        out: list[list[float]] = []
-        for i in range(0, len(texts), batch):
-            out.extend(await self._embed(texts[i : i + batch], DOCUMENT_TIMEOUT_SECONDS))
-        return out
+        """入库用：分批调用（批大小在 OpenAIEmbeddings 的 chunk_size）。"""
+        return await self._embed(texts, DOCUMENT_TIMEOUT_SECONDS)
 
     async def embed_query(self, text: str) -> list[float]:
+        """检索用：单条，超时按 EMBEDDING_TIMEOUT_SECONDS。调用方负责先脱敏。"""
         return (await self._embed([text], self._s.EMBEDDING_TIMEOUT_SECONDS))[0]
