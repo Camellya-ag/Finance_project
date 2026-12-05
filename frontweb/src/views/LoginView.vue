@@ -53,8 +53,8 @@ async function submit() {
 </script>
 
 <template>
-  <div class="login-shell">
-    <section class="login-brand">
+  <el-row class="login-shell" :gutter="0">
+    <el-col :xs="0" :sm="0" :md="12" class="login-brand">
       <div class="brand-top">
         <div class="brand-mark"><Bot :size="24" /></div>
         <div>
@@ -67,24 +67,24 @@ async function submit() {
         <div class="eyebrow">XX科技 · 智能财富管理平台</div>
         <h1>让每一次财富决策<br />都有据可依</h1>
         <p>统一入口串联五大智能体，以合规为边界，以数据为底座，构建可解释、可追溯的财富服务体验。</p>
-        <div class="feature-list">
-          <div v-for="f in features" :key="f.title" class="feature">
+        <el-row :gutter="20" style="row-gap:14px">
+          <el-col v-for="f in features" :key="f.title" :span="12"><div class="feature">
             <div class="feature-icon"><component :is="f.icon" :size="17" /></div>
             <div>
               <div class="feature-title">{{ f.title }}</div>
               <div class="feature-desc">{{ f.desc }}</div>
             </div>
-          </div>
-        </div>
+          </div></el-col>
+        </el-row>
       </div>
 
       <div class="brand-bottom">
         <span><span class="dot"></span> {{ USE_MOCK ? 'Mock 环境 · 所有数据均为演示样例' : '已连接后端 · 请使用已分配的账号登录' }}</span>
         <span>v1.0 · 2026</span>
       </div>
-    </section>
+    </el-col>
 
-    <section class="login-panel">
+    <el-col :xs="24" :md="12" class="login-panel">
       <div class="login-box">
         <div class="login-heading">
           <div class="login-icon"><KeyRound :size="22" /></div>
@@ -135,15 +135,15 @@ async function submit() {
 
         <div class="divider"><span>{{ USE_MOCK ? "演示账号快速登录" : "测试账号快速登录" }}</span></div>
 
-        <div class="account-grid">
-          <button v-for="a in accounts" :key="a.username" type="button" class="account-chip" :class="{ active: username === a.username }" :disabled="loading" :title="a.title" @click="quickLogin(a)">
+        <el-row :gutter="8" style="row-gap:8px">
+          <el-col v-for="a in accounts" :key="a.username" :span="12"><el-button class="account-chip" :type="username === a.username ? 'primary' : undefined" plain :class="{ active: username === a.username }" :disabled="loading" :title="a.title" @click="quickLogin(a)">
             <span class="chip-avatar">{{ a.initials }}</span>
             <span class="chip-text">
               <b>{{ a.name }}</b>
               <small>{{ a.username }}</small>
             </span>
-          </button>
-        </div>
+          </el-button></el-col>
+        </el-row>
 
         <el-alert class="login-tip" type="info" :closable="false" show-icon>
           <template #title>
@@ -154,12 +154,12 @@ async function submit() {
       </div>
 
       <div class="login-footer">XX科技 · 教学演示系统 · {{ USE_MOCK ? '不涉及真实资金与真实认证' : '不涉及真实资金' }}</div>
-    </section>
-  </div>
+    </el-col>
+  </el-row>
 </template>
 
 <style scoped>
-.login-shell { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); min-height: 100vh; background: #fff; }
+.login-shell { min-height: 100vh; background: #fff; row-gap: 0; }
 .login-brand {
   position: relative; overflow: hidden; padding: 38px 52px; display: flex; flex-direction: column;
   background: radial-gradient(circle at 78% 18%, rgba(201,168,76,.18), transparent 42%),
@@ -178,7 +178,6 @@ async function submit() {
 .eyebrow { font-size: 11px; letter-spacing: 2px; color: var(--gold-400); margin-bottom: 18px; }
 .brand-middle h1 { font-size: clamp(30px, 3.3vw, 46px); line-height: 1.28; margin: 0 0 18px; font-weight: 700; letter-spacing: -.5px; }
 .brand-middle > p { font-size: 13.5px; line-height: 1.9; color: rgba(255,255,255,.62); max-width: 460px; margin: 0 0 34px; }
-.feature-list { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 22px; }
 .feature { display: flex; gap: 11px; align-items: flex-start; }
 .feature-icon { width: 32px; height: 32px; flex: 0 0 32px; border-radius: 9px; display: grid; place-items: center; background: rgba(201,168,76,.13); color: var(--gold-400); }
 .feature-title { font-size: 12.5px; font-weight: 600; }
@@ -186,20 +185,20 @@ async function submit() {
 .brand-bottom { position: relative; z-index: 1; display: flex; justify-content: space-between; font-size: 11px; color: rgba(255,255,255,.4); }
 .brand-bottom .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #34d399; margin-right: 7px; }
 
-.login-panel { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 32px 22px; background: var(--bg); }
+.login-panel { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 32px 22px; background: var(--bg); }
 .login-box { width: min(430px, 100%); }
 .login-heading { margin-bottom: 26px; }
 .login-icon { width: 46px; height: 46px; border-radius: 13px; background: var(--navy-800); color: var(--gold-400); display: grid; place-items: center; margin-bottom: 17px; }
 .login-heading h2 { font-size: 24px; margin: 0 0 7px; color: var(--navy-900); }
 .login-heading p { font-size: 12px; color: var(--muted); margin: 0; line-height: 1.7; }
-.login-form { display: grid; gap: 2px; }
+.login-form { display: flex; flex-direction: column; gap: 2px; }
 .login-form :deep(.el-form-item) { margin-bottom: 16px; }
 .login-submit { width: 100%; height: 44px; font-weight: 700; font-size: 13.5px; letter-spacing: .5px; margin-top: 2px; display: flex; gap: 8px; }
 .login-submit :deep(span) { display: inline-flex; align-items: center; gap: 8px; }
 .divider { display: flex; align-items: center; gap: 12px; margin: 26px 0 16px; color: var(--muted); font-size: 11px; }
 .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
-.account-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.account-chip { display: flex; align-items: center; gap: 9px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 9px; background: #fff; text-align: left; transition: all .16s; }
+.account-chip.el-button { width: 100%; height: auto; margin: 0; padding: 9px 10px; }
+.account-chip :deep(> span) { width: 100%; display: flex; gap: 9px; align-items: center; text-align: left; }
 .account-chip:hover, .account-chip.active { border-color: var(--gold-500); background: #fffcf3; }
 .chip-avatar { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 8px; display: grid; place-items: center; background: var(--navy-800); color: var(--gold-400); font-size: 12px; font-weight: 700; }
 .chip-text { min-width: 0; display: grid; }
@@ -209,8 +208,7 @@ async function submit() {
 .login-tip :deep(.el-alert__title) { font-size: 11.5px; line-height: 1.7; }
 .login-footer { margin-top: 26px; font-size: 10.5px; color: var(--muted); }
 
-@media (max-width: 980px) {
-  .login-shell { grid-template-columns: 1fr; }
+@media (max-width: 991px) {
   .login-brand { display: none; }
   .login-panel { min-height: 100vh; }
 }

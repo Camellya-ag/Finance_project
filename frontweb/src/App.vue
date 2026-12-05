@@ -1,5 +1,5 @@
 <script setup>
-import { computed, watch } from 'vue'
+import { computed, watch, ref, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import zhCn from 'element-plus/dist/locale/zh-cn.mjs'
@@ -14,6 +14,19 @@ import { USE_MOCK } from './api/index.js'
 
 const route = useRoute()
 const router = useRouter()
+const compactViewport = ref(window.matchMedia('(max-width: 900px)').matches)
+const compactCollapsed = ref(true)
+const menuCollapsed = computed({
+  get: () => compactViewport.value ? compactCollapsed.value : store.navCollapsed,
+  set: (value) => {
+    if (compactViewport.value) compactCollapsed.value = value
+    else store.navCollapsed = value
+  },
+})
+const viewportQuery = window.matchMedia('(max-width: 900px)')
+function updateViewport() { compactViewport.value = viewportQuery.matches }
+onMounted(() => { updateViewport(); viewportQuery.addEventListener('change', updateViewport) })
+onUnmounted(() => viewportQuery.removeEventListener('change', updateViewport))
 
 // 统一提示：store.notify 仍只改状态，这里用 ElMessage 呈现（错误 4.5s，成功 3s）
 watch(() => store.toast, (toast) => {
@@ -75,54 +88,54 @@ function logout() {
   <el-config-provider :locale="zhCn">
   <div v-if="!store.isLoggedIn" class="auth-view"><router-view /></div>
 
-  <div v-else class="app-shell">
-    <aside class="sidebar" :class="{ collapsed: store.navCollapsed }">
+  <el-container v-else class="wealth-shell">
+    <el-aside class="wealth-sidebar" :width="menuCollapsed ? '72px' : '248px'">
       <div class="brand">
         <div class="brand-mark"><Bot :size="20" /></div>
-        <div v-if="!store.navCollapsed">
+        <div v-if="!menuCollapsed">
           <div class="brand-name">智能财富管家</div>
           <div class="brand-sub">WEALTH STEWARD · DEMO</div>
         </div>
       </div>
 
-      <nav class="sidebar-nav">
-        <template v-for="group in visibleGroups" :key="group.label">
-          <div v-if="!store.navCollapsed" class="nav-group">{{ group.label }}</div>
-          <div v-else style="height: 10px"></div>
-          <a
-            v-for="item in group.items"
-            :key="item.path"
-            href="javascript:;"
-            class="nav-item"
-            :class="{ active: route.path === item.path }"
-            :title="item.label"
-            @click="router.push(item.path)"
-          >
-            <span class="nav-icon"><component :is="item.icon" :size="17" /></span>
-            <span v-if="!store.navCollapsed" class="nav-label">{{ item.label }}</span>
-            <span v-if="item.badge && !store.navCollapsed" class="nav-count">{{ item.badge }}</span>
-          </a>
-        </template>
-      </nav>
+      <el-menu
+        router
+        :default-active="route.path"
+        :collapse="menuCollapsed"
+        :collapse-transition="false"
+        background-color="transparent"
+        text-color="#b9c3d3"
+        active-text-color="#dcc071"
+      >
+        <el-menu-item-group v-for="group in visibleGroups" :key="group.label" :title="menuCollapsed ? '' : group.label">
+          <el-menu-item v-for="item in group.items" :key="item.path" :index="item.path" :title="item.label">
+            <el-icon><component :is="item.icon" :size="17" /></el-icon>
+            <template #title>
+              <span style="flex:1">{{ item.label }}</span>
+              <el-badge v-if="item.badge" :value="item.badge" />
+            </template>
+          </el-menu-item>
+        </el-menu-item-group>
+      </el-menu>
 
       <div class="sidebar-footer">
         <div class="env-badge">
           <span class="dot"></span>
-          <span v-if="!store.navCollapsed">{{ USE_MOCK ? 'Mock 环境 · v1.0 原型' : '已连接后端' }}</span>
+          <span v-if="!menuCollapsed">{{ USE_MOCK ? 'Mock 环境 · v1.0 原型' : '已连接后端' }}</span>
         </div>
       </div>
-    </aside>
+    </el-aside>
 
-    <div class="main-area">
-      <header class="topbar">
+    <el-container direction="vertical" class="wealth-content">
+      <el-header height="64px" class="wealth-header">
         <div class="breadcrumb">
           <span>{{ currentGroup }}</span>
           <ChevronRight :size="13" />
           <strong>{{ currentTitle }}</strong>
         </div>
         <div class="topbar-right">
-          <el-button circle title="收起/展开导航" aria-label="收起或展开导航" @click="store.navCollapsed = !store.navCollapsed">
-            <ChevronsLeft v-if="!store.navCollapsed" :size="15" />
+          <el-button circle title="收起/展开导航" aria-label="收起或展开导航" @click="menuCollapsed = !menuCollapsed">
+            <ChevronsLeft v-if="!menuCollapsed" :size="15" />
             <ChevronsRight v-else :size="15" />
           </el-button>
           <div v-if="store.demoSwitch" class="role-switch" title="仅演示：默认关闭，配置 VITE_DEMO_SWITCH=true 才显示">
@@ -149,13 +162,13 @@ function logout() {
           </div>
           <el-button circle title="退出登录" aria-label="退出登录" @click="logout"><LogOut :size="15" /></el-button>
         </div>
-      </header>
+      </el-header>
 
-      <main class="page-content">
+      <el-main class="page-content">
         <router-view />
-      </main>
-    </div>
-  </div>
+      </el-main>
+    </el-container>
+  </el-container>
   </el-config-provider>
 </template>
 
