@@ -49,6 +49,16 @@ archive_assistant / publish_reply 补做：有完整回复写完整的，否则�
 （HandlerResult，text 或 stream 二选一）；子图里不要自己发事件（meta、delta 由 respond 节点统一发出）。
 子图同样不带 checkpointer，跨轮状态（等待补参、待确认令牌等）由子类自己存 Redis。
 子图里的业务授权仍然只调用 policy.authorize，适当性、二次确认与幂等仍然只在对应的 Service 里。
+
+LLM 调工具（子图里用 ctx.llm.chat_model().bind_tools(...) 做 Function Calling）的规则：
+- 骨架本身没有通用的"LLM 调工具"节点；工具调用只出现在子类的处理函数或子图里。
+- LLM 给出的 tool_calls 只是"想调什么"，不能把参数原样交给工具执行。工具一律经
+  app/ai/tools/langchain_adapter.py 适配后再执行，不要在子图里另写一份适配：
+  - bound_params：服务端固定的参数，覆盖 LLM 给的同名参数。rag_search 的 access_scopes 必须在这里
+    按角色注入（客户只给 {"公开"}，员工给 {"公开", "内部"}），不能由 LLM 提供。
+  - before_call：工具执行前的检查。LLM 选出的客户或对象标识（如 customer_id）要么在这里过
+    policy.authorize（对象级），要么用 bound_params 固定成已授权的值（如 ctx.request.customer_id）。
+- 子图建工具时从 runtime.context.ctx 取 principal、request，构造上面两个钩子传给适配模块。
 """
 
 from __future__ import annotations
