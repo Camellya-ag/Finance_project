@@ -158,6 +158,30 @@ async def test_staff_object_level_scope_over_http(client, tokens, world):
     assert no.status_code == 403
 
 
+async def test_bad_customer_id_rejected_before_archive(client, tokens, world, db_session):
+    """不存在的客户 404、非名下客户 403，都在进入 Agent 之前，不留归档行（2026-12-05 出过 2 行孤儿归档）。"""
+    from sqlalchemy import func, select
+
+    from app.model.entities import ConversationArchive
+
+    missing_sid, theirs_sid = new_sid(), new_sid()
+    missing = await client.post(
+        "/api/chat/customer", json=body(missing_sid, "我的持仓", customer_id=999_999_999), headers=tokens["advisor1"]
+    )
+    assert missing.status_code == 404
+    theirs = world.users["cust2"].id
+    denied = await client.post(
+        "/api/chat/customer", json=body(theirs_sid, "我的持仓", customer_id=theirs), headers=tokens["advisor1"]
+    )
+    assert denied.status_code == 403
+    n = await db_session.scalar(
+        select(func.count()).select_from(ConversationArchive).where(
+            ConversationArchive.session_id.in_([missing_sid, theirs_sid])
+        )
+    )
+    assert n == 0
+
+
 # -- 1001 -----------------------------------------------------------------------
 async def test_llm_down_returns_1001_with_fallback_reply(client, tokens, llm, db_session):
     llm.main.fail = None

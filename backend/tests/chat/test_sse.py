@@ -27,7 +27,7 @@ def body(sid: str, message: str = "起投金额是多少", **extra):
 
 @pytest.fixture(autouse=True)
 def _scripts(llm, retriever):
-    llm.script({"起投": ("产品咨询", 0.9), "我的持仓": ("持仓查询", 0.95)})
+    llm.script({"起投": ("产品咨询", 0.9), "我的持仓": ("持仓查询", 0.95), "帮客户申购": ("业务办理", 0.97)})
 
 
 def deltas(events):
@@ -96,8 +96,16 @@ async def test_stream_llm_failure_emits_error_event_then_done(client, tokens, ll
 
 
 async def test_stream_authorization_failure_is_error_event(client, tokens, world):
+    # 请求里的 customer_id 越权：进入流之前就拒绝，是普通 HTTP 403（与会话归属一致，不写归档）
     resp = await client.post(
         "/api/chat/stream", json=body(new_sid(), "我的持仓", customer_id=world.users["cust2"].id), headers=tokens["cust1"]
+    )
+    assert resp.status_code == 403
+    # 意图级授权在流里判定：顾问在客服 Agent 里要求申购 → error 事件 403，然后 [DONE]
+    resp = await client.post(
+        "/api/chat/stream",
+        json=body(new_sid(), "帮客户申购1万元", customer_id=world.users["cust1"].id),
+        headers=tokens["advisor1"],
     )
     ev = parse_sse(resp.text)
     assert [e for e, _ in ev] == ["error", None]

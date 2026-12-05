@@ -37,7 +37,7 @@ from app.core.database import get_db, get_redis
 from app.core.exceptions import AppError, BadRequestError, ForbiddenError, NotFoundError, UnauthorizedError
 from app.core.middleware.request_context import get_trace_id
 from app.core.responses.responses import PageData, PageParams, ok
-from app.core.security.policy import authorize
+from app.core.security.policy import CustomerResource, authorize
 from app.core.security.principal import Principal, get_principal, principal_from_user
 from app.model.entities import ConversationArchive, SysUser
 from app.model.enums import USER_STATUS_ACTIVE
@@ -103,6 +103,14 @@ async def _prepare(
     await authorize(principal, agent.entry_permission, db=db)
     if body.user_id is not None and str(body.user_id) != str(principal.user_id):
         raise ForbiddenError("user_id 与登录用户不一致")
+    if body.customer_id is not None:
+        # 进入 Agent（会先归档用户消息）之前核对客户：不存在 404，不在本人范围 403，避免归档里出现孤儿或越权引用
+        exists = await db.scalar(
+            select(SysUser.id).where(SysUser.id == body.customer_id, SysUser.user_type == "CUSTOMER")
+        )
+        if exists is None:
+            raise NotFoundError("客户不存在")
+        await authorize(principal, agent.entry_permission, CustomerResource(body.customer_id), db=db)
     await get_short_term_memory().ensure_session(body.session_id, principal.user_id, db)
     return agent, AgentRequest(
         session_id=body.session_id,
