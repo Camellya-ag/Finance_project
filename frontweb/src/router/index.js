@@ -33,7 +33,7 @@ const routes = [
   {
     path: '/analyst',
     name: 'analyst',
-    component: () => USE_MOCK ? import('../views/AnalystView.vue') : import('../views/UnavailableView.vue'),
+    component: () => USE_MOCK ? import('../views/AnalystView.vue') : import('../views/LiveAnalystView.vue'),
     meta: { title: '数据分析 Agent', group: 'Agent 工作台', roles: ROUTE_ROLES.analyst },
   },
   {
@@ -45,19 +45,19 @@ const routes = [
   {
     path: '/profile',
     name: 'profile',
-    component: () => USE_MOCK ? import('../views/ProfileView.vue') : import('../views/UnavailableView.vue'),
+    component: () => USE_MOCK ? import('../views/ProfileView.vue') : import('../views/LiveProfileView.vue'),
     meta: { title: '客户画像', group: '业务对象', roles: ROUTE_ROLES.profile },
   },
   {
     path: '/assessment',
     name: 'assessment',
-    component: () => USE_MOCK ? import('../views/AssessmentView.vue') : import('../views/UnavailableView.vue'),
+    component: () => USE_MOCK ? import('../views/AssessmentView.vue') : import('../views/LiveAssessmentView.vue'),
     meta: { title: '风险测评问卷', group: '业务对象', roles: ROUTE_ROLES.assessment },
   },
   {
     path: '/graph',
     name: 'graph',
-    component: () => USE_MOCK ? import('../views/GraphView.vue') : import('../views/UnavailableView.vue'),
+    component: () => USE_MOCK ? import('../views/GraphView.vue') : import('../views/LiveGraphView.vue'),
     meta: { title: '知识图谱', group: '业务对象', roles: ROUTE_ROLES.graph },
   },
   {

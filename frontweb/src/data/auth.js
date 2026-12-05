@@ -34,13 +34,14 @@ export const ROUTE_ROLES = {
   'customer-service': import.meta.env.VITE_USE_MOCK !== 'false' ? ['customer', 'advisor'] : ['customer', 'advisor', 'manager', 'risk', 'admin'],
   advisor: ['advisor', 'risk', 'admin'],
   risk: ['risk', 'admin'],
-  analyst: import.meta.env.VITE_USE_MOCK !== 'false' ? ['analyst', 'advisor', 'risk', 'admin'] : ['analyst', 'advisor', 'manager', 'risk', 'admin'],
+  analyst: import.meta.env.VITE_USE_MOCK !== 'false' ? ['analyst', 'advisor', 'risk', 'admin'] : ['advisor', 'manager', 'risk', 'admin'],
   operator: ['advisor', 'manager'],
   profile: ['customer', 'advisor', 'manager', 'risk', 'admin'],
   assessment: ['customer', 'advisor'],
   workorders: ['advisor', 'manager', 'risk', 'admin'],
   knowledge: ['admin'],
-  graph: ['advisor', 'analyst', 'risk', 'admin'],
+  // 真实模式：graph.view 面向顾/风/管，graph.stats 另含客户经理，故客户经理也能进图谱页（页内只显示统计）
+  graph: import.meta.env.VITE_USE_MOCK !== 'false' ? ['advisor', 'analyst', 'risk', 'admin'] : ['advisor', 'manager', 'risk', 'admin'],
   products: ['customer', 'advisor', 'manager', 'risk', 'analyst', 'admin'],
 }
 

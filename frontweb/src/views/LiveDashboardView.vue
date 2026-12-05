@@ -15,6 +15,6 @@ import { store } from '../store.js'
       </div>
     </el-card>
     <el-alert class="mt-16" type="warning" :closable="false" show-icon
-      title="画像、风评、投顾、风控、工单、数据分析、图谱及业务操作：该功能后端尚未上线。" />
+      title="投顾、风控、工单及业务操作：该功能后端尚未上线。" />
   </div>
 </template>

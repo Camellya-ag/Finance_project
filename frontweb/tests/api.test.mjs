@@ -118,3 +118,71 @@ test('SSE error propagates business code and fallback reply', async () => {
   assert.equal(seen[0].data.reply, '兜底话术')
   assert.equal(seen.at(-1).event, 'done')
 })
+test('questionnaire uses GET /api/risk/questionnaire without body', async () => {
+  apiModule.setToken('initial-test-token')
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url.pathname, '/api/risk/questionnaire')
+    assert.equal(options.method, 'GET')
+    assert.equal(options.body, undefined)
+    return json(200, { questionnaire_version: 'v1', questions: [] })
+  }
+  const res = await apiModule.api.questionnaire()
+  assert.equal(res.data.questionnaire_version, 'v1')
+})
+test('assessment submit posts request_id and answers to customer path', async () => {
+  apiModule.setToken('initial-test-token')
+  const payload = { request_id: 'rid-1', questionnaire_version: 'v1', answers: [{ q: 1, a: 'A' }] }
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url.pathname, '/api/profile/1195/assessment')
+    assert.equal(options.method, 'POST')
+    assert.deepEqual(JSON.parse(options.body), payload)
+    return json(200, { assessment_id: 9, total_score: 42, valid_until: '2027-12-05' })
+  }
+  const res = await apiModule.api.assessment(1195, payload)
+  assert.equal(res.data.valid_until, '2027-12-05')
+})
+test('assessment history uses GET on customer path', async () => {
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url.pathname, '/api/profile/1195/assessment/history')
+    assert.equal(options.method, 'GET')
+    return json(200, [])
+  }
+  assert.equal((await apiModule.api.assessmentHistory(1195)).code, 200)
+})
+test('profile create and update carry fields as JSON body', async () => {
+  const seen = []
+  globalThis.fetch = async (url, options) => {
+    seen.push([url.pathname, options.method, JSON.parse(options.body)])
+    return json(200, { profile_version: 2 })
+  }
+  await apiModule.api.profileCreate({ customer_id: 3001, fields: { annual_income: '350000.00' } })
+  await apiModule.api.profileUpdate(1195, { fields: { occupation: '教师' } })
+  assert.deepEqual(seen[0], ['/api/profile/create', 'POST', { customer_id: 3001, fields: { annual_income: '350000.00' } }])
+  assert.deepEqual(seen[1], ['/api/profile/1195', 'PUT', { fields: { occupation: '教师' } }])
+  // 金额按字符串原样传输，不转浮点
+  assert.equal(typeof seen[0][2].fields.annual_income, 'string')
+})
+test('graph stats and visualization use GET paths', async () => {
+  const seen = []
+  globalThis.fetch = async (url, options) => {
+    seen.push([url.pathname, options.method])
+    return json(200, {})
+  }
+  await apiModule.api.graphStats()
+  await apiModule.api.graphVisualization(1195)
+  assert.deepEqual(seen, [['/api/graph/stats', 'GET'], ['/api/graph/visualization/1195', 'GET']])
+})
+test('analyst chat payload keeps agent_type analyst for SSE', async () => {
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url.pathname, '/api/chat/stream')
+    const body = JSON.parse(options.body)
+    assert.equal(body.agent_type, 'analyst')
+    return stream('event: final\ndata: {"reply":"共 6 组","sql":"SELECT 1","query_result":{"columns":["c"],"rows":[["x"]],"total_rows":1,"truncated":false},"cached":false}\n\ndata: [DONE]\n\n')
+  }
+  const seen = []
+  await apiModule.chatStream({ agent_type: 'analyst', session_id: 's1', message: 'test' }, (event) => seen.push(event))
+  const final = seen.find((item) => item.event === 'final')
+  assert.equal(final.data.sql, 'SELECT 1')
+  assert.equal(final.data.query_result.total_rows, 1)
+  assert.equal(final.data.cached, false)
+})
