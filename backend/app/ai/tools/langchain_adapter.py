@@ -75,6 +75,9 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
     "graph_query": "图谱多跳查询：两位客户的共同持仓、某基金经理管理的产品、某行业覆盖的产品",
 }
 
+# 这些参数指向某个客户或对象，由 LLM 填写时必须过对象级授权（见 as_structured_tool）
+OBJECT_ID_FIELDS: frozenset[str] = frozenset({"customer_id", "a", "b"})
+
 TOOL_ARGS_SCHEMAS: dict[str, type[BaseModel]] = {
     "rag_search": RagSearchArgs,
     "graph_customer_holdings": CustomerIdArgs,
@@ -123,6 +126,12 @@ def as_structured_tool(
         raise RuntimeError(f"工具 {tool.name} 没有登记的 args_schema，不能用于 Function Calling")
     desc = description or TOOL_DESCRIPTIONS.get(tool.name) or tool.name
     bound = dict(bound_params or {})
+    # 失败即关闭：schema 里有 LLM 可填的对象标识时，必须用 bound_params 固定或用 before_call 授权（OQ-39）
+    exposed_ids = (OBJECT_ID_FIELDS & set(schema.model_fields)) - set(bound)
+    if exposed_ids and before_call is None:
+        raise RuntimeError(
+            f"工具 {tool.name} 的参数 {sorted(exposed_ids)} 由 LLM 提供，必须用 bound_params 固定或传 before_call 授权"
+        )
     if bound:
         schema = _schema_without(schema, set(bound))
 
@@ -165,7 +174,8 @@ def bindable_tools(
     call_records: list[dict[str, Any]] | None = None,
 ) -> list[StructuredTool]:
     """一批 BaseTool 统一转 StructuredTool。不带 bound_params / before_call，
-    只适合不需要对象级授权的工具；涉及客户标识或访问范围的逐个用 as_structured_tool 绑定。"""
+    只适合不需要对象级授权的工具；参数里有客户标识的工具在这里会直接报错（失败即关闭），
+    要逐个用 as_structured_tool 绑定或授权。"""
     return [
         as_structured_tool(t, caller_agent=caller_agent, trace_id=trace_id, call_records=call_records) for t in tools
     ]

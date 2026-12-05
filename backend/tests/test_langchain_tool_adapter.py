@@ -33,6 +33,12 @@ class _EchoArgs(BaseModel):
     customer_id: int | None = None
 
 
+class _QueryArgs(BaseModel):
+    """不含对象标识的参数：不需要绑定或授权即可包装。"""
+
+    query: str | None = None
+
+
 class EchoTool(BaseTool):
     name = "echo_test"
 
@@ -70,7 +76,7 @@ class DegradingTool(EchoTool):
 
 
 async def test_invoke_returns_uniform_structure():
-    tool = as_structured_tool(EchoTool(), args_schema=_EchoArgs)
+    tool = as_structured_tool(EchoTool(), args_schema=_QueryArgs)
     assert isinstance(tool, StructuredTool)
     out = await tool.ainvoke({"query": "赎回多久到账"})
     assert out["status"] == "success"
@@ -79,17 +85,17 @@ async def test_invoke_returns_uniform_structure():
 
 
 async def test_timeout_returns_status_not_raises():
-    out = await as_structured_tool(SlowTool(), args_schema=_EchoArgs).ainvoke({})
+    out = await as_structured_tool(SlowTool(), args_schema=_QueryArgs).ainvoke({})
     assert out["status"] == "timeout" and out["result"] is None
 
 
 async def test_error_returns_status_not_raises():
-    out = await as_structured_tool(FailingTool(), args_schema=_EchoArgs).ainvoke({})
+    out = await as_structured_tool(FailingTool(), args_schema=_QueryArgs).ainvoke({})
     assert out["status"] == "error" and out["result"] is None
 
 
 async def test_degraded_carries_reasons():
-    out = await as_structured_tool(DegradingTool(), args_schema=_EchoArgs).ainvoke({})
+    out = await as_structured_tool(DegradingTool(), args_schema=_QueryArgs).ainvoke({})
     assert out["status"] == "degraded"
     assert out["result"] == {"rows": []}
     assert out["degraded_reasons"] == ["milvus"]
@@ -97,7 +103,7 @@ async def test_degraded_carries_reasons():
 
 async def test_call_records_appended():
     records: list[dict[str, Any]] = []
-    tool = as_structured_tool(DegradingTool(), args_schema=_EchoArgs, call_records=records)
+    tool = as_structured_tool(DegradingTool(), args_schema=_QueryArgs, call_records=records)
     await tool.ainvoke({})
     assert len(records) == 1
     assert records[0]["tool"] == "degrading_test"
@@ -177,7 +183,7 @@ async def test_before_call_pass_lets_tool_run():
 
 
 async def test_args_not_in_schema_are_dropped():
-    out = await as_structured_tool(EchoTool(), args_schema=_EchoArgs).ainvoke({"query": "q", "evil": "x"})
+    out = await as_structured_tool(EchoTool(), args_schema=_QueryArgs).ainvoke({"query": "q", "evil": "x"})
     assert "evil" not in out["result"]["got"]
 
 
@@ -188,13 +194,29 @@ async def test_no_schema_cannot_be_exposed():
 
 async def test_bindable_tools_with_registered_names():
     """登记表里的名字走批量包装；未登记工具在批量包装时报错。"""
-    from app.ai.tools.graph_tools import GraphQueryTool
+    from app.ai.tools.graph_tools import GraphProductIndustryTool, GraphQueryTool
 
     records: list[dict[str, Any]] = []
-    st = bindable_tools([GraphQueryTool()], caller_agent="advisor", call_records=records)
-    assert st[0].name == "graph_query"
+    st = bindable_tools([GraphProductIndustryTool()], caller_agent="advisor", call_records=records)
+    assert st[0].name == "graph_product_industry"
     with pytest.raises(RuntimeError, match="args_schema"):
         bindable_tools([EchoTool()])
+    # 参数里有客户标识的工具不能批量包装：既没绑定也没授权，失败即关闭
+    with pytest.raises(RuntimeError, match="before_call"):
+        bindable_tools([GraphQueryTool()])
+
+
+async def test_object_id_fields_require_binding_or_authorization():
+    from app.ai.tools.graph_tools import GraphCustomerHoldingsTool
+
+    with pytest.raises(RuntimeError, match="customer_id"):
+        as_structured_tool(GraphCustomerHoldingsTool())
+    as_structured_tool(GraphCustomerHoldingsTool(), bound_params={"customer_id": 1195})  # 绑定即可
+
+    async def authorize(params: dict[str, Any]) -> None:
+        return None
+
+    as_structured_tool(GraphCustomerHoldingsTool(), before_call=authorize)  # 或授权
 
 
 async def test_base_tool_run_semantics_unchanged():
