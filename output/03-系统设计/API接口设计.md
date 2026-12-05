@@ -140,6 +140,8 @@ HTTP 状态码只表示协议层的结果；业务结果看 `code`。
 | GET | `/api/chat/stream?stream_id=` | 同上 | 流式对话的拉流端（两步调用的第二步） | FR-805 |
 | GET | `/api/chat/session/{session_id}/history` | 会话所有者 | 会话历史 | FR-702 |
 
+请求带了 `customer_id` 时，入口在进入 Agent 之前先核对：客户不存在返回 404，不在本人或名下范围返回 403，都不写会话归档（流式接口同样是普通 HTTP 错误，不进事件流）。2026-12-05 曾因先归档后授权，带不存在的客户 ID 留下孤儿归档，已改。
+
 `agent_type=risk` 只能走统一入口，角色为风、管。各 Agent 的意图是否允许，在授权里再判一次（例如顾问在客服 Agent 里说"帮客户申购"，会因客服 Agent 只读而被拒，架构 4.2）。
 
 **请求**（需求 §6.2，增加了 `confirm_token`、`stream`）
@@ -169,9 +171,9 @@ HTTP 状态码只表示协议层的结果；业务结果看 `code`。
 
 | Agent | 专有字段 | 需求 |
 | --- | --- | --- |
-| 客服 | `sources`（与 `source_references` 内容相同，兼容 §4 Phase 1 的字段名）、`fallback`（是否兜底话术） | FR-105 |
+| 客服 | `sources`（与 `source_references` 内容相同，兼容 §4 Phase 1 的字段名）、`fallback`（是否兜底话术）；持仓查询加 `holdings` `[{product_id, product_code, product_name, product_type, risk_level, shares, cost_amount, current_value, profit_loss}]`，交易进度加 `transactions` `[{transaction_no, transaction_type, product_name, amount, shares, status, trade_time, confirm_date}]`，这两种意图的 `reply` 只给一句汇总，明细由前端渲染成表格和图表（2026-12-05 定） | FR-105、FR-109 |
 | 投顾 | `recommendations`（同 2.6 推荐接口的列表）、`reasoning`、`risk_alert_notice` | FR-405、FR-803 |
-| 数据分析 | `sql`、`query_result` `{columns, rows, total_rows, truncated}` | FR-304 |
+| 数据分析 | `sql`、`query_result` `{columns, rows, total_rows, truncated}`。`rows` 里整数（计数）是数字，带小数的值（金额、份额、占比）是字符串并保留末尾的 0，如 `"12.50"`（2026-12-05 定，与第十节金额口径一致） | FR-304 |
 | 业务操作 | `action`（匹配的业务接口名）、`params`（已抽取的参数，已脱敏）、`status`、`pending_confirm`、`result` | FR-501 至 FR-504 |
 | 风控 | `alerts`（查询结果）或 `handled`（处置结果） | FR-605 |
 
@@ -417,6 +419,14 @@ data: [DONE]
 
 确认接口不接受任何业务参数，执行时只用令牌里存下的参数，所以"确认后换参数"不可能发生（架构 4.4）。幂等键取 `confirm_token`。
 
+D6 实现时定的细节：
+- `Idempotency-Key` 只允许字母、数字、下划线、连字符，最长 64 位；走二次确认的操作落库的幂等键是 `cf:` 加令牌，两者不会相撞。
+- 同一幂等键用于不同的交易类型、客户或经办人时返回 400"幂等键已用于其他业务"；键相同而金额不同，仍返回第一次的流水。
+- 幂等查重在授权之后、适当性之前：已受理的请求重试时，即使画像已变也能拿回原流水。
+- 确认时先原子删除令牌，再做授权、适当性和份额冻结，之后任何一步不通过都要重新发起。
+- REST 接口不带会话，"同一会话的新操作作废旧令牌"只在对话入口生效。
+- 请求体可带 `user_id`，与登录用户不一致返回 403；金额、份额不接受浮点数。
+
 **交易进度**：返回 `{transaction_no, transaction_type, product, amount, shares, status, trade_time, confirm_date, confirm_time}`。客户在客服对话里问"我的申购到哪一步了"，客服 Agent 调用的就是它（FR-109）。
 
 ### 2.8 风控
@@ -495,7 +505,9 @@ data: [DONE]
 | `send_back` | 待审核 → 处理中 | 管理员 | 初审 |
 | `resubmit` | 已驳回 → 待处理 | 提交人 | 初审 |
 
-其他组合（如待处理直接到已完成）返回 400，状态不变。每次迁移追加 `flow_log` 并发布 `work_order_change`。业务留痕工单已由系统关闭，对它们调用流转接口返回 400。
+其他组合（如待处理直接到已完成）返回 400，状态不变。每次迁移追加 `flow_log` 并发布 `work_order_change`；创建工单也写第一条 `flow_log`（`action=create`）并发布一次（`old_status` 为空）。业务留痕工单已由系统关闭，对它们调用流转接口返回 400。
+
+D6 实现时定的细节：操作人不合法返回 403 优先于迁移不合法的 400；`assign` 必须带 `handler_id`（启用中的员工），`send_back` 保留原处理人，`resubmit` 清空处理人；`approve`、`reject` 写 `reviewer_id`；状态更新带 `WHERE status=原状态`，并发下影响 0 行返回 400。
 
 ### 2.10 图谱
 
@@ -745,4 +757,6 @@ Redis 频道 `event:{event_type}`，信封为需求 §6.5 的五个字段：`eve
 - 响应头有 `X-Renewed-Token` 时替换本地 Token（1.4）。
 - `code` 为 403 时提示无权限，不跳转登录；只有 401 才清 Token 回登录页。
 - 业务码 1001–1005 的 HTTP 状态是 200，判断成败要看 `code`，不能只看 `response.ok`（1.3）。
-- 金额在响应里是字符串，展示时直接用，计算时用整数分或 decimal 库，不转成浮点再算。
+- 金额在响应里是字符串，展示时直接用，计算时用整数分或 decimal 库，不转成浮点再算。画图时才转成数字，只用于决定图形，不改表格里显示的值。
+
+**对话结果的展示**（2026-12-05 开发者定）：Agent 的结构化字段由前端渲染成 Element 表格加 ECharts 图表（按需引入 `echarts/core`，组件 `components/EChart.vue`），后端只给数据、不给图表配置。持仓（客服、投顾共用 `holdings`）显示表格加市值占比环形图；投顾的 `industry_distribution` 画占比图；交易进度显示表格；数据分析结果是"首列分类加 1 列以上数值、2–30 行"时在表格上方加柱状图，可切换饼图，明细类结果只显示表格。
