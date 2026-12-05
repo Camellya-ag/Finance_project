@@ -40,6 +40,11 @@
    每次调用内部都走 LLMClient.chat / stream_chat，所以主备切换、1/2/4 秒重试、占位符脱敏与还原、1001 都一样；
    返回的 AIMessage.response_metadata 带 model_name 和 used_backup。只支持异步调用（ainvoke、astream）。
    绑定了工具或 JSON 模式时，astream 会退化为一次非流式调用、产出一个分块（工具调用不做逐块流式）。
+
+   本模块只负责"让模型选工具、填参数"，不执行工具。ai.tool_calls 里的参数不能原样交给工具：
+   执行一律经 app/ai/tools/langchain_adapter.py，用 bound_params 固定服务端参数（如 rag_search 的
+   access_scopes 按角色注入）、用 before_call 对 LLM 选出的客户或对象标识（如 customer_id）过
+   policy.authorize（规则详见 app/ai/workflows/base_graph.py 的模块说明）。
 """
 
 from __future__ import annotations
