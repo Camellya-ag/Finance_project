@@ -2,8 +2,8 @@
 import { ref, computed, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  ArrowLeftRight, ShieldCheck, ClipboardCheck, CircleAlert, History, UserRoundCheck,
-  ShieldAlert, FlaskConical, X,
+  ArrowLeftRight, ShieldCheck, ClipboardCheck, History, UserRoundCheck,
+  ShieldAlert, FlaskConical,
 } from 'lucide-vue-next'
 import ChatWorkspace from '../components/ChatWorkspace.vue'
 import api from '../api/index.js'
@@ -222,53 +222,57 @@ async function replayIdempotent() {
         <p class="page-desc">NL2API · RBAC · 客户归属 · 适当性 · 二次确认 · 幂等与审计</p>
       </div>
       <div class="page-actions">
-        <button class="btn" @click="runIntentTest"><FlaskConical :size="14" /> 指令测试集</button>
-        <button class="btn" @click="runBoundaryTest">阈值边界</button>
-        <button class="btn" @click="runMappingTest">客户映射</button>
-        <button class="btn" @click="replayIdempotent">幂等复现</button>
-        <span class="tag tag-amber"><ShieldCheck :size="12" /> 当前身份：{{ store.currentRole.label }}</span>
+        <el-button @click="runIntentTest"><FlaskConical :size="14" style="margin-right:3px" /> 指令测试集</el-button>
+        <el-button @click="runBoundaryTest">阈值边界</el-button>
+        <el-button @click="runMappingTest">客户映射</el-button>
+        <el-button @click="replayIdempotent">幂等复现</el-button>
+        <el-tag size="small" type="warning"><ShieldCheck :size="12" style="margin-right:3px" /> 当前身份：{{ store.currentRole.label }}</el-tag>
       </div>
     </div>
-
-    <div v-if="intentResult" class="card mb-16">
-      <div class="card-head">
-        <h3 class="card-title"><FlaskConical :size="15" /> 意图识别验收</h3>
-        <span class="tag" :class="intentResult.every((r) => r.ok) ? 'tag-green' : 'tag-red'">{{ intentResult.filter((r) => r.ok).length }} / {{ intentResult.length }} 正确</span>
-      </div>
-      <div style="padding:10px 18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 20px">
-        <div v-for="(r, i) in intentResult" :key="i" class="row between" style="padding:5px 0;border-bottom:1px dashed var(--border)">
-          <span class="tiny" :style="{ color: r.ok ? '#166534' : '#b91c1c' }">{{ r.ok ? '✓' : '✗' }} {{ r.text }}</span>
-          <span class="tiny muted">{{ r.detected || '未识别' }}</span>
+    <el-card v-if="intentResult" class="mb-16" shadow="never">
+      <template #header>
+        <div class="row between" style="gap:12px;flex-wrap:wrap">
+          <h3 style="display:flex;align-items:center;gap:8px;font-size:14px;margin:0;color:var(--navy-900)"><FlaskConical :size="15" /> 意图识别验收</h3>
+          <el-tag size="small" :type="intentResult.every((r) => r.ok) ? 'success' : 'danger'">{{ intentResult.filter((r) => r.ok).length }} / {{ intentResult.length }} 正确</el-tag>
         </div>
-      </div>
-    </div>
-
-    <div v-if="boundaryResult" class="card mb-16">
-      <div class="card-head">
-        <h3 class="card-title"><FlaskConical :size="15" /> 金额/份额阈值边界（FR-504）</h3>
-        <span class="tag" :class="boundaryResult.every((r) => r.ok) ? 'tag-green' : 'tag-red'">{{ boundaryResult.filter((r) => r.ok).length }} / {{ boundaryResult.length }} 通过</span>
-      </div>
-      <div style="padding:10px 18px">
-        <div v-for="(r, i) in boundaryResult" :key="i" class="row between" style="padding:6px 0;border-bottom:1px dashed var(--border)">
-          <span class="tiny" :style="{ color: r.ok ? '#166534' : '#b91c1c' }">{{ r.ok ? '✓' : '✗' }} {{ r.text }}</span>
-          <span class="tiny muted">解析 {{ r.parsedDisplay }} · 需确认 {{ r.needConfirm ? '是' : '否' }}（期望{{ r.expectConfirm ? '是' : '否' }}）<template v-if="r.intent === 'transfer'"> · 收款 {{ r.counterparty || '未解析' }}</template></span>
+      </template>
+      <el-row :gutter="16" style="row-gap:16px">
+        <el-col v-for="(r, i) in intentResult" :key="i" :xs="24" :md="12">
+          <div class="row between" style="padding:5px 0;border-bottom:1px dashed var(--border)">
+            <span class="tiny" :style="{ color: r.ok ? '#166534' : '#b91c1c' }">{{ r.ok ? '✓' : '✗' }} {{ r.text }}</span>
+            <span class="tiny muted">{{ r.detected || '未识别' }}</span>
+          </div>
+        </el-col>
+      </el-row>
+    </el-card>
+    <el-card v-if="boundaryResult" class="mb-16" shadow="never">
+      <template #header>
+        <div class="row between" style="gap:12px;flex-wrap:wrap">
+          <h3 style="display:flex;align-items:center;gap:8px;font-size:14px;margin:0;color:var(--navy-900)"><FlaskConical :size="15" /> 金额/份额阈值边界（FR-504）</h3>
+          <el-tag size="small" :type="boundaryResult.every((r) => r.ok) ? 'success' : 'danger'">{{ boundaryResult.filter((r) => r.ok).length }} / {{ boundaryResult.length }} 通过</el-tag>
         </div>
+      </template>
+      <div v-for="(r, i) in boundaryResult" :key="i" class="row between" style="padding:6px 0;border-bottom:1px dashed var(--border)">
+        <span class="tiny" :style="{ color: r.ok ? '#166534' : '#b91c1c' }">{{ r.ok ? '✓' : '✗' }} {{ r.text }}</span>
+        <span class="tiny muted">解析 {{ r.parsedDisplay }} · 需确认 {{ r.needConfirm ? '是' : '否' }}（期望{{ r.expectConfirm ? '是' : '否' }}）<template v-if="r.intent === 'transfer'"> · 收款 {{ r.counterparty || '未解析' }}</template></span>
       </div>
-    </div>
-
-    <div v-if="mappingResult" class="card mb-16">
-      <div class="card-head">
-        <h3 class="card-title"><UserRoundCheck :size="15" /> 客户编号映射一致性</h3>
-        <span class="tag" :class="mappingResult.every((r) => r.ok) ? 'tag-green' : 'tag-red'">{{ mappingResult.filter((r) => r.ok).length }} / {{ mappingResult.length }} 通过</span>
-      </div>
-      <div style="padding:10px 18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 20px">
-        <div v-for="(r, i) in mappingResult" :key="i" class="row between" style="padding:5px 0;border-bottom:1px dashed var(--border)">
-          <span class="tiny" :style="{ color: r.ok ? '#166534' : '#b91c1c' }">{{ r.ok ? '✓' : '✗' }} {{ r.token }}</span>
-          <span class="tiny muted">{{ r.actualId }} / 期望 {{ r.expectAmbiguous ? '消歧' : r.expectId }}</span>
+    </el-card>
+    <el-card v-if="mappingResult" class="mb-16" shadow="never">
+      <template #header>
+        <div class="row between" style="gap:12px;flex-wrap:wrap">
+          <h3 style="display:flex;align-items:center;gap:8px;font-size:14px;margin:0;color:var(--navy-900)"><UserRoundCheck :size="15" /> 客户编号映射一致性</h3>
+          <el-tag size="small" :type="mappingResult.every((r) => r.ok) ? 'success' : 'danger'">{{ mappingResult.filter((r) => r.ok).length }} / {{ mappingResult.length }} 通过</el-tag>
         </div>
-      </div>
-    </div>
-
+      </template>
+      <el-row :gutter="16" style="row-gap:16px">
+        <el-col v-for="(r, i) in mappingResult" :key="i" :xs="24" :md="12">
+          <div class="row between" style="padding:5px 0;border-bottom:1px dashed var(--border)">
+            <span class="tiny" :style="{ color: r.ok ? '#166534' : '#b91c1c' }">{{ r.ok ? '✓' : '✗' }} {{ r.token }}</span>
+            <span class="tiny muted">{{ r.actualId }} / 期望 {{ r.expectAmbiguous ? '消歧' : r.expectId }}</span>
+          </div>
+        </el-col>
+      </el-row>
+    </el-card>
     <ChatWorkspace
       ref="chatRef"
       agent-name="业务操作"
@@ -283,58 +287,68 @@ async function replayIdempotent() {
       @decline="onDecline"
     >
       <template #context>
-        <section class="card">
-          <div class="card-head"><h3 class="card-title"><ClipboardCheck :size="15" /> 8 类业务意图</h3></div>
-          <div style="padding:12px 16px 16px">
-            <div v-for="i in [
-              ['申购', '理财顾问'], ['赎回', '理财顾问'], ['转账', '客户经理'], ['风评重做', '理财顾问'],
-              ['信息更新', '客户经理'], ['产品查询', '理财顾问'], ['可疑上报', '风控专员'], ['工单创建', '客户经理'],
+        <el-card shadow="never">
+          <template #header>
+            <div class="row between" style="gap:12px;flex-wrap:wrap">
+              <h3 style="display:flex;align-items:center;gap:8px;font-size:14px;margin:0;color:var(--navy-900)"><ClipboardCheck :size="15" /> 8 类业务意图</h3>
+            </div>
+          </template>
+          <div v-for="i in [
+            ['申购', '理财顾问'], ['赎回', '理财顾问'], ['转账', '客户经理'], ['风评重做', '理财顾问'],
+            ['信息更新', '客户经理'], ['产品查询', '理财顾问'], ['可疑上报', '风控专员'], ['工单创建', '客户经理'],
             ]" :key="i[0]" class="row between" style="padding:6px 0;border-bottom:1px dashed var(--border)">
-              <span class="small strong">{{ i[0] }}</span><span class="tiny muted">{{ i[1] }}</span>
-            </div>
+            <span class="small strong">{{ i[0] }}</span><span class="tiny muted">{{ i[1] }}</span>
           </div>
-        </section>
-
-        <section class="card">
-          <div class="card-head"><h3 class="card-title"><UserRoundCheck :size="15" /> 二次确认阈值</h3></div>
-          <div style="padding:14px 16px 16px">
-            <div class="kv"><span>申购</span><span>&gt; ¥10,000</span></div>
-            <div class="kv"><span>赎回</span><span>&gt; 10,000 份</span></div>
-            <div class="kv"><span>转账</span><span>&gt; ¥50,000</span></div>
-            <div class="notice mt-12" style="font-size:11px;padding:9px 11px">
-              <CircleAlert :size="13" style="flex:0 0 13px;margin-top:2px" /> 待确认记录绑定经办人、客户、参数摘要，5 分钟有效；超时、换人或参数变更均视为未确认。
+        </el-card>
+        <el-card shadow="never">
+          <template #header>
+            <div class="row between" style="gap:12px;flex-wrap:wrap">
+              <h3 style="display:flex;align-items:center;gap:8px;font-size:14px;margin:0;color:var(--navy-900)"><UserRoundCheck :size="15" /> 二次确认阈值</h3>
             </div>
-          </div>
-        </section>
-
-        <section class="card">
-          <div class="card-head"><h3 class="card-title"><History :size="15" /> 最近操作（审计日志）</h3><span class="tag tag-gray">{{ store.auditLogs.length }} 条</span></div>
-          <div style="padding:12px 16px 16px">
-            <div v-if="!store.auditLogs.length" class="tiny muted">暂无审计记录。发起一笔操作后将在此实时留痕。</div>
-            <div v-for="o in store.auditLogs.slice(0, 8)" :key="o.id" style="padding:7px 0;border-bottom:1px dashed var(--border)">
-              <div class="row between"><span class="tiny muted">{{ o.time }} · {{ o.actor }}</span><span class="tag" :class="o.code === '403' || o.code === '400' ? 'tag-red' : 'tag-green'">{{ o.code }}</span></div>
-              <div class="small mt-8">{{ o.action }} · {{ o.result }}</div>
+          </template>
+          <el-descriptions :column="1" size="small" border>
+            <el-descriptions-item><template #label>申购</template>&gt; ¥10,000</el-descriptions-item>
+            <el-descriptions-item><template #label>赎回</template>&gt; 10,000 份</el-descriptions-item>
+            <el-descriptions-item><template #label>转账</template>&gt; ¥50,000</el-descriptions-item>
+          </el-descriptions>
+          <el-alert class="mt-12" type="info" :closable="false" show-icon>
+            <template #title><span style="font-size:11px">待确认记录绑定经办人、客户、参数摘要，5 分钟有效；超时、换人或参数变更均视为未确认。</span></template>
+          </el-alert>
+        </el-card>
+        <el-card shadow="never">
+          <template #header>
+            <div class="row between" style="gap:12px;flex-wrap:wrap">
+              <h3 style="display:flex;align-items:center;gap:8px;font-size:14px;margin:0;color:var(--navy-900)"><History :size="15" /> 最近操作（审计日志）</h3>
+              <el-tag size="small" type="info" effect="plain">{{ store.auditLogs.length }} 条</el-tag>
             </div>
+          </template>
+          <el-empty v-if="!store.auditLogs.length" :image-size="64" description="暂无审计记录。发起一笔操作后将在此实时留痕。" />
+          <div v-for="o in store.auditLogs.slice(0, 8)" :key="o.id" style="padding:7px 0;border-bottom:1px dashed var(--border)">
+            <div class="row between"><span class="tiny muted">{{ o.time }} · {{ o.actor }}</span><el-tag size="small" :type="o.code === '403' || o.code === '400' ? 'danger' : 'success'">{{ o.code }}</el-tag></div>
+            <div class="small mt-8">{{ o.action }} · {{ o.result }}</div>
           </div>
-        </section>
+        </el-card>
       </template>
     </ChatWorkspace>
-
-    <div v-if="showConfirmModal && pendingConfirm" class="overlay" @click.self="finishConfirm(false)">
-      <div class="modal">
-        <div class="modal-head">
-          <div class="modal-icon"><ShieldAlert :size="20" /></div>
-          <div><div class="strong" style="font-size:15px;color:var(--navy-900)">确认执行{{ intentMeta[pendingConfirm.intent].label }}？</div><div class="tiny muted mt-8">剩余时间 {{ remaining() }} · 超时需重新发起</div></div>
+    <el-dialog v-model="showConfirmModal" width="min(520px, 94vw)">
+      <template #header>
+        <div v-if="pendingConfirm" class="row" style="gap:10px;align-items:flex-start">
+          <ShieldAlert :size="20" color="#977523" />
+          <div><div class="strong" style="font-size:15px;color:var(--navy-900)">确认执行{{ intentMeta[pendingConfirm.intent].label }}？</div><div class="tiny muted" style="margin-top:4px">剩余时间 {{ remaining() }} · 超时需重新发起</div></div>
         </div>
-        <div class="modal-body">
-          <div v-for="(row, i) in pendingConfirm.rows" :key="i" class="kv"><span>{{ row[0] }}</span><span>{{ row[1] }}</span></div>
-          <div class="notice red mt-16" style="font-size:11.5px">经办人：{{ pendingConfirm.operator }} · 换人确认或参数被改后确认均无效。确认后才生成流水与工单。</div>
-        </div>
-        <div class="modal-foot">
-          <button class="btn" @click="finishConfirm(false)">取消</button>
-          <button class="btn btn-gold" @click="finishConfirm(true)">确认执行</button>
-        </div>
-      </div>
-    </div>
+      </template>
+      <template v-if="pendingConfirm">
+        <el-descriptions :column="1" size="small" border>
+          <el-descriptions-item v-for="(row, i) in pendingConfirm.rows" :key="i"><template #label>{{ row[0] }}</template>{{ row[1] }}</el-descriptions-item>
+        </el-descriptions>
+        <el-alert class="mt-16" type="error" :closable="false" show-icon>
+          <template #title><span style="font-size:11.5px">经办人：{{ pendingConfirm.operator }} · 换人确认或参数被改后确认均无效。确认后才生成流水与工单。</span></template>
+        </el-alert>
+      </template>
+      <template #footer>
+        <el-button @click="finishConfirm(false)">取消</el-button>
+        <el-button color="#c9a84c" @click="finishConfirm(true)">确认执行</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>

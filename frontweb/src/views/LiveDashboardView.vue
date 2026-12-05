@@ -5,15 +5,16 @@ import { store } from '../store.js'
 <template>
   <div>
     <div class="page-heading"><div><h1 class="page-title">欢迎，{{ store.user?.name }}</h1><p class="page-desc">{{ store.currentRole.label }} · 已连接后端</p></div></div>
-    <section class="card card-pad">
-      <h2 class="card-title">可用功能</h2>
+    <el-card>
+      <template #header><h2 class="row small strong">可用功能</h2></template>
       <p class="muted small">知识问答支持逐段回复与来源引用；产品目录支持筛选、分页、详情及适当性核验。</p>
-      <div class="row" style="flex-wrap:wrap">
-        <router-link v-if="store.can('customer-service')" class="btn btn-primary" to="/customer-service">智能客服</router-link>
-        <router-link class="btn" to="/products">产品目录与适当性检查</router-link>
-        <router-link v-if="store.can('knowledge')" class="btn" to="/knowledge">知识库管理</router-link>
+      <div class="row mt-12" style="flex-wrap:wrap">
+        <el-button v-if="store.can('customer-service')" type="primary" @click="$router.push('/customer-service')">智能客服</el-button>
+        <el-button @click="$router.push('/products')">产品目录与适当性检查</el-button>
+        <el-button v-if="store.can('knowledge')" @click="$router.push('/knowledge')">知识库管理</el-button>
       </div>
-    </section>
-    <div class="notice gold mt-16">画像、风评、投顾、风控、工单、数据分析、图谱及业务操作：该功能后端尚未上线。</div>
+    </el-card>
+    <el-alert class="mt-16" type="warning" :closable="false" show-icon
+      title="画像、风评、投顾、风控、工单、数据分析、图谱及业务操作：该功能后端尚未上线。" />
   </div>
 </template>

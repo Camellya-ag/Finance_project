@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import {
   BookOpen, Search, Upload, Trash2, FileText, Database, Layers3,
-  CircleCheck, CircleAlert, X, ShieldCheck, RefreshCw, Eye, ArrowRightLeft,
+  CircleCheck, CircleAlert, ShieldCheck, RefreshCw, Eye, ArrowRightLeft,
   Archive, Clock3,
 } from 'lucide-vue-next'
 import api from '../api/index.js'
@@ -187,174 +187,208 @@ async function recalculate() {
         <p class="page-desc">7 份 DR-05 主资料 · 上传 / 列表 / 删除 / 检索 / 版本切换 / 访问范围隔离（G16 / G28）</p>
       </div>
       <div class="page-actions">
-        <span class="tag tag-green"><ShieldCheck :size="12" /> 管理员</span>
-        <button class="btn" @click="recalculate"><RefreshCw :size="14" /> 触发置信度重算</button>
-        <button class="btn btn-primary" @click="showUpload = true"><Upload :size="14" /> 上传文档</button>
+        <el-tag size="small" type="success"><ShieldCheck :size="12" style="margin-right:3px" /> 管理员</el-tag>
+        <el-button @click="recalculate"><RefreshCw :size="14" style="margin-right:3px" /> 触发置信度重算</el-button>
+        <el-button type="primary" @click="showUpload = true"><Upload :size="14" style="margin-right:3px" /> 上传文档</el-button>
       </div>
     </div>
 
-    <div v-if="apiError" class="notice red mb-16" style="font-size:11.5px">{{ apiError }}</div>
+    <el-alert v-if="apiError" type="error" :closable="false" show-icon class="mb-16" style="font-size:11.5px" :title="apiError" />
 
-    <div class="grid grid-4 mb-16">
-      <div v-for="s in stats" :key="s.label" class="card stat">
-        <div class="stat-icon" :style="{ background: s.color + '18', color: s.color }"><component :is="s.icon" :size="18" /></div>
-        <div><div class="stat-label">{{ s.label }}</div><div class="stat-value">{{ s.value }}</div></div>
-      </div>
-    </div>
+    <el-row class="mb-16" :gutter="16" style="row-gap:16px">
+      <el-col v-for="s in stats" :key="s.label" :xs="24" :md="6">
+        <el-card><div class="row" style="gap:14px">
+            <div class="stat-icon" :style="{ background: s.color + '18', color: s.color }"><component :is="s.icon" :size="18" /></div>
+            <div><div class="stat-label">{{ s.label }}</div><div class="stat-value">{{ s.value }}</div></div>
+          </div></el-card>
+      </el-col>
+    </el-row>
 
-    <div class="grid mb-16" style="grid-template-columns: minmax(0,1fr) minmax(0,1fr);gap:16px">
-      <section class="card">
-        <div class="card-head"><h3 class="card-title"><Database :size="15" /> 向量集合</h3><span class="tag tag-gray">由当前文档列表计算</span></div>
-        <div style="padding:14px 20px 20px">
-          <div v-for="c in collections" :key="c.code" class="collection">
-            <div class="row between"><b class="small">{{ c.name }}</b><span class="tag tag-green"><CircleCheck :size="11" /> {{ c.status }}</span></div>
-            <div class="tiny muted mt-8">{{ c.code }} · {{ c.index }} · TopK {{ c.name.includes('FAQ') ? 3 : 5 }} · 阈值 {{ c.threshold }}（OQ-10）</div>
-            <div class="progress mt-8"><i :style="{ width: Math.min(c.count / 130 * 100, 100) + '%' }"></i></div>
-            <div class="tiny muted mt-8">{{ c.count }} 条切片</div>
-          </div>
-          <div class="tiny muted mt-12">计数口径：DR-05 7 份主资料（FAQ 39 / 产品 101 / 政策 123）；KD008 内部新人指南与 KD009 演示新增单独展示，不计入块数。删除后过期文档的块数从集合中移除。</div>
-        </div>
-      </section>
-
-      <section class="card">
-        <div class="card-head"><h3 class="card-title"><Search :size="15" /> 检索验证</h3><span class="tag tag-blue">RAG 召回测试</span></div>
-        <div style="padding:16px 20px 20px">
-          <div class="search-row">
-            <input v-model="keyword" placeholder="输入问题，例如：基金申购后多久确认" @keyup.enter="doSearch" />
-            <button class="btn btn-primary" @click="doSearch"><Search :size="14" /> 检索</button>
-          </div>
-          <label class="row mt-12" style="gap:6px;cursor:pointer">
-            <input v-model="customerIdentity" type="checkbox" />
-            <span class="small">以客户身份检索（演示）</span>
-            <span class="tag tag-amber">内部资料隔离</span>
-          </label>
-          <div class="notice gold mt-12" style="font-size:11px;padding:9px 11px">
-            <ShieldCheck :size="13" style="flex:0 0 13px;margin-top:2px" />
-            <span>本页面仅管理员可进；开启后模拟客户检索：audience='内部' 的资料不可见，本轮已隔离 {{ hiddenInternal }} 条。检索只召回已发布且版本仍有效的切片，旧版不再被召回。</span>
-          </div>
-          <div v-if="searched" class="mt-16">
-            <div v-for="(r, i) in visibleResults" :key="i" class="search-result">
-              <div class="row between"><b class="small">{{ r.name }}</b><span class="tag tag-gold">{{ r.score.toFixed(2) }}</span></div>
-              <div class="tiny muted mt-8">{{ r.snippet }}</div>
-              <div class="tiny muted mt-8">来源 {{ r.source }} · {{ r.version }} · {{ r.audience }} · 已发布</div>
+    <el-row class="mb-16" :gutter="16" style="row-gap:16px">
+      <el-col :xs="24" :md="12">
+        <el-card :body-style="{ padding: '0' }">
+          <template #header>
+            <div class="between"><h3 class="row strong" style="font-size:14px;margin:0;color:var(--navy-800)"><Database :size="15" /> 向量集合</h3><el-tag size="small" type="info" effect="plain">由当前文档列表计算</el-tag></div>
+          </template>
+          <div style="padding:14px 20px 20px">
+            <div v-for="c in collections" :key="c.code" class="collection">
+              <div class="row between"><b class="small">{{ c.name }}</b><el-tag size="small" type="success"><CircleCheck :size="11" style="margin-right:3px" /> {{ c.status }}</el-tag></div>
+              <div class="tiny muted mt-8">{{ c.code }} · {{ c.index }} · TopK {{ c.name.includes('FAQ') ? 3 : 5 }} · 阈值 {{ c.threshold }}（OQ-10）</div>
+              <el-progress class="mt-8" :percentage="Math.min(c.count / 130 * 100, 100)" color="var(--blue)" :show-text="false" :stroke-width="5" />
+              <div class="tiny muted mt-8">{{ c.count }} 条切片</div>
             </div>
-            <div v-if="!visibleResults.length" class="empty" style="padding:20px 12px">当前身份/版本下没有符合条件的切片</div>
+            <div class="tiny muted mt-12">计数口径：DR-05 7 份主资料（FAQ 39 / 产品 101 / 政策 123）；KD008 内部新人指南与 KD009 演示新增单独展示，不计入块数。删除后过期文档的块数从集合中移除。</div>
           </div>
-          <div v-else class="empty" style="padding:24px 12px">输入问题验证知识召回效果与引用来源</div>
-        </div>
-      </section>
-    </div>
+        </el-card>
+      </el-col>
+      <el-col :xs="24" :md="12">
+        <el-card :body-style="{ padding: '0' }">
+          <template #header>
+            <div class="between"><h3 class="row strong" style="font-size:14px;margin:0;color:var(--navy-800)"><Search :size="15" /> 检索验证</h3><el-tag size="small" type="primary">RAG 召回测试</el-tag></div>
+          </template>
+          <div style="padding:16px 20px 20px">
+            <div class="search-row">
+              <el-input v-model="keyword" placeholder="输入问题，例如：基金申购后多久确认" clearable style="flex:1" @keyup.enter="doSearch" />
+              <el-button type="primary" @click="doSearch"><Search :size="14" style="margin-right:3px" /> 检索</el-button>
+            </div>
+            <div class="row mt-12" style="gap:6px">
+              <el-checkbox v-model="customerIdentity">以客户身份检索（演示）</el-checkbox>
+              <el-tag size="small" type="warning">内部资料隔离</el-tag>
+            </div>
+            <el-alert type="warning" :closable="false" show-icon class="mt-12" style="font-size:11px;padding:9px 11px">
+              <span>本页面仅管理员可进；开启后模拟客户检索：audience='内部' 的资料不可见，本轮已隔离 {{ hiddenInternal }} 条。检索只召回已发布且版本仍有效的切片，旧版不再被召回。</span>
+            </el-alert>
+            <div v-if="searched" class="mt-16">
+              <el-card v-for="(r, i) in visibleResults" :key="i" class="mb-12" :body-style="{ padding: '10px 12px' }">
+                <template #header><div class="row between"><b class="small">{{ r.name }}</b><el-tag size="small" type="warning" effect="plain">{{ r.score.toFixed(2) }}</el-tag></div></template>
+                <div class="tiny muted mt-8">{{ r.snippet }}</div>
+                <div class="tiny muted mt-8">来源 {{ r.source }} · {{ r.version }} · {{ r.audience }} · 已发布</div>
+              </el-card>
+              <el-empty v-if="!visibleResults.length" style="padding:20px 12px" description="当前身份/版本下没有符合条件的切片" :image-size="60" />
+            </div>
+            <el-empty v-else style="padding:24px 12px" description="输入问题验证知识召回效果与引用来源" :image-size="60" />
+          </div>
+        </el-card>
+      </el-col>
+    </el-row>
 
-    <section class="card mb-16">
-      <div class="card-head">
-        <h3 class="card-title"><BookOpen :size="15" /> 文档列表</h3>
-        <div class="row" style="gap:8px">
-          <select v-model="collectionFilter">
-            <option>全部</option><option v-for="c in collections" :key="c.code">{{ c.name }}</option>
-          </select>
-          <select v-model="statusFilter"><option>全部</option><option>已发布</option><option>待发布</option><option>已下线</option><option>过期</option></select>
+    <el-card class="mb-16" :body-style="{ padding: '0' }">
+      <template #header>
+        <div class="between">
+          <h3 class="row strong" style="font-size:14px;margin:0;color:var(--navy-800)"><BookOpen :size="15" /> 文档列表</h3>
+          <div class="row" style="gap:8px">
+            <el-select v-model="collectionFilter" style="width:130px">
+              <el-option value="全部" label="全部" /><el-option v-for="c in collections" :key="c.code" :value="c.name" :label="c.name" />
+            </el-select>
+            <el-select v-model="statusFilter" style="width:110px">
+              <el-option value="全部" label="全部" /><el-option value="已发布" label="已发布" /><el-option value="待发布" label="待发布" /><el-option value="已下线" label="已下线" /><el-option value="过期" label="过期" />
+            </el-select>
+          </div>
         </div>
-      </div>
-      <table class="table">
-        <thead><tr><th>文档</th><th>集合</th><th>版本</th><th>切片</th><th>受众</th><th>状态</th><th>向量</th><th>更新时间</th><th>操作</th></tr></thead>
-        <tbody>
-          <tr v-for="d in filteredDocs" :key="d.id">
-            <td>
-              <div class="row"><FileText :size="14" color="#64748b" /><div>
-                <div class="strong">{{ d.name }} <span v-if="d.demoAdded" class="tag tag-amber" style="font-size:9px">演示新增</span></div>
-                <div class="tiny muted">{{ d.owner }} · {{ d.size }} · {{ d.id }}</div>
+      </template>
+      <el-table :data="filteredDocs" style="width:100%">
+        <el-table-column label="文档" min-width="200">
+          <template #default="{ row }">
+            <div class="row"><FileText :size="14" color="#64748b" /><div>
+                <div class="strong">{{ row.name }} <el-tag v-if="row.demoAdded" size="small" type="warning" style="font-size:9px">演示新增</el-tag></div>
+                <div class="tiny muted">{{ row.owner }} · {{ row.size }} · {{ row.id }}</div>
               </div></div>
-            </td>
-            <td class="small">{{ d.collection }}</td>
-            <td><span class="tag tag-gray">{{ d.version }}</span></td>
-            <td class="num">{{ d.chunks }}</td>
-            <td>
-              <span class="tag" :class="d.audience === '内部' ? 'tag-amber' : 'tag-green'">{{ d.audience }}</span>
-              <span v-if="customerIdentity && d.audience === '内部'" class="tiny muted"> · 客户不可见</span>
-            </td>
-            <td><span class="tag" :class="d.status === '已发布' ? 'tag-green' : d.status === '待发布' ? 'tag-blue' : d.status === '过期' ? 'tag-red' : 'tag-gray'">{{ d.status }}</span></td>
-            <td class="num">{{ d.status === '过期' ? 0 : (d.vectors ?? d.chunks) }}</td>
-            <td class="small">{{ d.updated }}</td>
-            <td>
-              <div class="row" style="gap:6px">
-                <button class="btn btn-sm" :title="d.status === '已发布' ? '下线' : '发布'" @click="toggleStatus(d)"><Eye :size="12" /></button>
-                <button class="btn btn-sm" title="切换版本（旧版切片不再召回）" @click="switchVersion(d)"><ArrowRightLeft :size="12" /></button>
-                <button class="btn btn-sm btn-danger" title="删除" @click="pendingDelete = d"><Trash2 :size="12" /></button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+          </template>
+        </el-table-column>
+        <el-table-column label="集合" width="110">
+          <template #default="{ row }"><span class="small">{{ row.collection }}</span></template>
+        </el-table-column>
+        <el-table-column label="版本" width="80">
+          <template #default="{ row }"><el-tag size="small" type="info" effect="plain">{{ row.version }}</el-tag></template>
+        </el-table-column>
+        <el-table-column label="切片" prop="chunks" width="70" align="right" />
+        <el-table-column label="受众" width="110">
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.audience === '内部' ? 'warning' : 'success'">{{ row.audience }}</el-tag>
+            <span v-if="customerIdentity && row.audience === '内部'" class="tiny muted"> · 客户不可见</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="90">
+          <template #default="{ row }"><el-tag size="small" :type="row.status === '已发布' ? 'success' : row.status === '待发布' ? 'primary' : row.status === '过期' ? 'danger' : 'info'">{{ row.status }}</el-tag></template>
+        </el-table-column>
+        <el-table-column label="向量" width="70" align="right">
+          <template #default="{ row }"><span class="num">{{ row.status === '过期' ? 0 : (row.vectors ?? row.chunks) }}</span></template>
+        </el-table-column>
+        <el-table-column label="更新时间" width="150">
+          <template #default="{ row }"><span class="small">{{ row.updated }}</span></template>
+        </el-table-column>
+        <el-table-column label="操作" width="150">
+          <template #default="{ row }">
+            <div class="row" style="gap:6px">
+              <el-button size="small" :title="row.status === '已发布' ? '下线' : '发布'" @click="toggleStatus(row)"><Eye :size="12" /></el-button>
+              <el-button size="small" title="切换版本（旧版切片不再召回）" @click="switchVersion(row)"><ArrowRightLeft :size="12" /></el-button>
+              <el-button size="small" type="danger" plain title="删除" @click="pendingDelete = row"><Trash2 :size="12" /></el-button>
+            </div>
+          </template>
+        </el-table-column>
+        <template #empty>暂无数据</template>
+      </el-table>
       <div class="tiny muted" style="padding:12px 20px">公开资料与内部资料按访问范围隔离；上传新版或切换版本后，同一问题只引用新版，旧版切片不再被召回。</div>
-    </section>
+    </el-card>
 
-    <div class="grid mb-16" style="grid-template-columns: minmax(0,1fr) minmax(0,1fr);gap:16px">
-      <section class="card">
-        <div class="card-head"><h3 class="card-title"><Archive :size="15" /> 删除与归档</h3><span class="tag tag-gray">不物理移除</span></div>
-        <div style="padding:12px 20px 18px">
-          <template v-if="archivedDocs.length">
-            <div v-for="d in archivedDocs" :key="d.id" class="search-result" style="border-left-color:#dc2626">
-              <div class="row between"><b class="small">{{ d.name }}</b><span class="tag tag-red">{{ d.status }}</span></div>
-              <div class="tiny muted mt-8">1. 状态：{{ d.status }} · 2. source_id {{ d.id }} 向量数：{{ d.vectors }} · 3. 原文件归档：{{ d.archivedPath }}</div>
-              <div class="tiny muted mt-8">归档日期 {{ d.deletedAt }} · 检索结果不再召回该切片</div>
-            </div>
+    <el-row class="mb-16" :gutter="16" style="row-gap:16px">
+      <el-col :xs="24" :md="12">
+        <el-card :body-style="{ padding: '0' }">
+          <template #header>
+            <div class="between"><h3 class="row strong" style="font-size:14px;margin:0;color:var(--navy-800)"><Archive :size="15" /> 删除与归档</h3><el-tag size="small" type="info" effect="plain">不物理移除</el-tag></div>
           </template>
-          <div v-else class="empty" style="padding:20px 12px">暂无已删除文档；删除后此处展示「状态过期 / 向量数 0 / 归档路径」三点</div>
-        </div>
-      </section>
-
-      <section class="card">
-        <div class="card-head"><h3 class="card-title"><Clock3 :size="15" /> 置信度重算</h3><span class="tag tag-gray">仅管理员</span></div>
-        <div style="padding:12px 20px 18px">
-          <template v-if="recalcResult">
-            <div class="notice" style="font-size:12px;padding:9px 11px">重算 {{ recalcResult.n }} 条、标记过期 {{ recalcResult.m }} 条 · 基准日 {{ recalcResult.at }}</div>
-            <div v-for="(t, i) in recalcResult.expiredTags" :key="i" class="row between" style="padding:7px 0;border-bottom:1px dashed var(--border)">
-              <span class="small">{{ t.customer }} · {{ t.label }} <span class="tiny muted">（{{ t.source }} · {{ t.confidence }}）</span></span>
-              <span class="tag tag-red">已过期 · {{ t.validUntil }}</span>
-            </div>
-            <div v-if="!recalcResult.expiredTags.length" class="tiny muted mt-8">没有 valid_until 早于 {{ recalcResult.at }} 的客户标签</div>
-            <div class="tiny muted mt-8">来源档位按 OQ-12：风评问卷 0.9 / AI对话提取 0.6 / 用户自述 0.4 / 默认 0.2；不做「行为推断」。</div>
+          <div style="padding:12px 20px 18px">
+            <template v-if="archivedDocs.length">
+              <el-card v-for="d in archivedDocs" :key="d.id" class="mb-12" :body-style="{ padding: '10px 12px' }">
+                <template #header><div class="row between"><b class="small">{{ d.name }}</b><el-tag size="small" type="danger">{{ d.status }}</el-tag></div></template>
+                <div class="tiny muted mt-8">1. 状态：{{ d.status }} · 2. source_id {{ d.id }} 向量数：{{ d.vectors }} · 3. 原文件归档：{{ d.archivedPath }}</div>
+                <div class="tiny muted mt-8">归档日期 {{ d.deletedAt }} · 检索结果不再召回该切片</div>
+              </el-card>
+            </template>
+            <el-empty v-else style="padding:20px 12px" description="暂无已删除文档；删除后此处展示「状态过期 / 向量数 0 / 归档路径」三点" :image-size="60" />
+          </div>
+        </el-card>
+      </el-col>
+      <el-col :xs="24" :md="12">
+        <el-card :body-style="{ padding: '0' }">
+          <template #header>
+            <div class="between"><h3 class="row strong" style="font-size:14px;margin:0;color:var(--navy-800)"><Clock3 :size="15" /> 置信度重算</h3><el-tag size="small" type="info" effect="plain">仅管理员</el-tag></div>
           </template>
-          <div v-else class="empty" style="padding:20px 12px">点击右上角「触发置信度重算」查看结果与过期标签</div>
-        </div>
-      </section>
-    </div>
+          <div style="padding:12px 20px 18px">
+            <template v-if="recalcResult">
+              <el-alert type="info" :closable="false" show-icon style="font-size:12px;padding:9px 11px" :title="`重算 ${recalcResult.n} 条、标记过期 ${recalcResult.m} 条 · 基准日 ${recalcResult.at}`" />
+              <div v-for="(t, i) in recalcResult.expiredTags" :key="i" class="row between" style="padding:7px 0;border-bottom:1px dashed var(--border)">
+                <span class="small">{{ t.customer }} · {{ t.label }} <span class="tiny muted">（{{ t.source }} · {{ t.confidence }}）</span></span>
+                <el-tag size="small" type="danger">已过期 · {{ t.validUntil }}</el-tag>
+              </div>
+              <div v-if="!recalcResult.expiredTags.length" class="tiny muted mt-8">没有 valid_until 早于 {{ recalcResult.at }} 的客户标签</div>
+              <div class="tiny muted mt-8">来源档位按 OQ-12：风评问卷 0.9 / AI对话提取 0.6 / 用户自述 0.4 / 默认 0.2；不做「行为推断」。</div>
+            </template>
+            <el-empty v-else style="padding:20px 12px" description="点击右上角「触发置信度重算」查看结果与过期标签" :image-size="60" />
+          </div>
+        </el-card>
+      </el-col>
+    </el-row>
 
-    <div v-if="showUpload" class="overlay" @click.self="showUpload = false">
-      <div class="modal">
-        <div class="modal-head"><div class="modal-icon"><Upload :size="19" /></div><div><b>上传知识文档</b><div class="tiny muted mt-8">入库后自动按 512 token 分块、重叠 64，保留标题层级</div></div><button class="btn btn-sm btn-ghost" @click="showUpload = false"><X :size="14" /></button></div>
-        <div class="modal-body">
-          <label class="field"><span>文档名称</span><input v-model="uploadForm.name" class="text-input" placeholder="例如：产品说明书 2026版.md" /></label>
-          <label class="field mt-16"><span>目标集合</span><select v-model="uploadForm.collection" class="text-input"><option v-for="c in collections" :key="c.code">{{ c.name }}</option></select></label>
-          <label class="field mt-16"><span>访问范围</span><select v-model="uploadForm.audience" class="text-input"><option>公开</option><option>内部</option></select></label>
-          <div class="notice gold mt-16" style="font-size:11px"><ShieldCheck :size="14" style="flex:0 0 14px;margin-top:2px" /> 内容受众与访问范围需核验，受限资料不流入公共检索；上传条目标记为「演示新增」。</div>
-        </div>
-        <div class="modal-foot"><button class="btn" @click="showUpload = false">取消</button><button class="btn btn-primary" @click="submitUpload">确认入库</button></div>
-      </div>
-    </div>
+    <el-dialog v-model="showUpload" title="上传知识文档" width="min(520px, 94vw)">
+      <div class="tiny muted" style="margin-bottom:14px">入库后自动按 512 token 分块、重叠 64，保留标题层级</div>
+      <el-form label-position="top" @submit.prevent>
+        <el-form-item label="文档名称"><el-input v-model="uploadForm.name" placeholder="例如：产品说明书 2026版.md" /></el-form-item>
+        <el-form-item label="目标集合">
+          <el-select v-model="uploadForm.collection" style="width:100%">
+            <el-option v-for="c in collections" :key="c.code" :value="c.name" :label="c.name" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="访问范围">
+          <el-select v-model="uploadForm.audience" style="width:100%">
+            <el-option value="公开" label="公开" /><el-option value="内部" label="内部" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <el-alert type="warning" :closable="false" show-icon class="mt-16" style="font-size:11px" title="内容受众与访问范围需核验，受限资料不流入公共检索；上传条目标记为「演示新增」。" />
+      <template #footer>
+        <el-button @click="showUpload = false">取消</el-button>
+        <el-button type="primary" @click="submitUpload">确认入库</el-button>
+      </template>
+    </el-dialog>
 
-    <div v-if="pendingDelete" class="overlay" @click.self="pendingDelete = null">
-      <div class="modal">
-        <div class="modal-head"><div class="modal-icon" style="background:var(--red-soft);color:var(--red)"><Trash2 :size="19" /></div><div><b>确认删除文档</b><div class="tiny muted mt-8">删除后状态变为「过期」、向量数归零、原文件移至归档路径，不从列表物理移除</div></div></div>
-        <div class="modal-body">{{ pendingDelete.name }} · {{ pendingDelete.collection }} · {{ pendingDelete.version }} · source_id {{ pendingDelete.id }}</div>
-        <div class="modal-foot"><button class="btn" @click="pendingDelete = null">取消</button><button class="btn btn-danger" @click="confirmDelete">确认删除</button></div>
-      </div>
-    </div>
+    <el-dialog :model-value="Boolean(pendingDelete)" title="确认删除文档" width="min(520px, 94vw)" @close="pendingDelete = null">
+      <div class="tiny muted" style="margin-bottom:14px">删除后状态变为「过期」、向量数归零、原文件移至归档路径，不从列表物理移除</div>
+      <template v-if="pendingDelete">{{ pendingDelete.name }} · {{ pendingDelete.collection }} · {{ pendingDelete.version }} · source_id {{ pendingDelete.id }}</template>
+      <template #footer>
+        <el-button @click="pendingDelete = null">取消</el-button>
+        <el-button type="danger" plain @click="confirmDelete">确认删除</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
-
 <style scoped>
-.stat { display: flex; align-items: center; gap: 14px; padding: 18px 20px; }
 .stat-icon { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; }
 .stat-label { font-size: 11.5px; color: var(--muted); }
 .stat-value { font-size: 22px; font-weight: 700; color: var(--navy-900); margin-top: 3px; }
 .collection { padding: 11px 0; border-bottom: 1px dashed var(--border); }
 .collection:last-child { border-bottom: none; }
 .search-row { display: flex; gap: 8px; }
-.search-row input { flex: 1; min-width: 0; border: 1px solid var(--border); border-radius: 9px; padding: 9px 12px; font-size: 12px; outline: none; }
-.search-row input:focus { border-color: var(--blue); }
-.search-result { padding: 10px 12px; border: 1px solid var(--border); border-left: 3px solid var(--gold-500); border-radius: 8px; margin-bottom: 8px; background: #fffdf7; }
-.field { display: grid; gap: 7px; }
-.field > span { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
-.text-input { width: 100%; border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; font-size: 12.5px; outline: none; }
+/* Element Plus 微调：表格操作列小图标按钮去掉默认间距（间距由 .row gap 控制） */
+:deep(.el-table .el-button + .el-button) { margin-left: 0; }
 </style>

@@ -2,7 +2,7 @@
 import { computed, ref, onMounted } from 'vue'
 import {
   ClipboardList, Search, X, ShieldCheck, ArrowRight, Clock3,
-  CircleAlert, CheckCircle2, Send, Filter, Plus, Ban,
+  Send, Filter, Plus, Ban,
 } from 'lucide-vue-next'
 import api from '../api/index.js'
 import { store } from '../store'
@@ -78,8 +78,9 @@ const filtered = computed(() => scopedOrders.value.filter((o) =>
 // 7 条 action 的目录仅用于按钮展示；后端是状态机的唯一权威
 const actions = computed(() => selected.value && !selected.value.systemClosed ? ACTION_CATALOG : [])
 
-const priorityTone = (p) => p === '特急' ? 'tag-red' : p === '紧急' ? 'tag-amber' : 'tag-gray'
-const statusTone = (s) => s === '已完成' ? 'tag-green' : s === '已驳回' ? 'tag-red' : s === '待审核' ? 'tag-purple' : s === '处理中' ? 'tag-blue' : 'tag-amber'
+// 原 .tag-* 色调映射为 el-tag type：red→danger、amber→warning、blue→primary、green→success、purple/gray→info
+const priorityTone = (p) => p === '特急' ? 'danger' : p === '紧急' ? 'warning' : 'info'
+const statusTone = (s) => s === '已完成' ? 'success' : s === '已驳回' ? 'danger' : s === '待审核' ? 'info' : s === '处理中' ? 'primary' : 'warning'
 
 function publish(type, payload) {
   try {
@@ -181,165 +182,173 @@ async function createOrder() {
         <p class="page-desc">7 条合法迁移 · 角色受限 · 操作留痕 · 演示简化不涉及真实监管报送</p>
       </div>
       <div class="page-actions">
-        <span class="tag tag-gray"><Filter :size="12" /> 当前可见 {{ scopedOrders.length }} 张</span>
-        <button class="btn btn-primary" @click="openCreate"><Plus :size="14" /> 手工创建工单</button>
+        <el-tag size="small" type="info" effect="plain"><Filter :size="12" style="margin-right:3px" /> 当前可见 {{ scopedOrders.length }} 张</el-tag>
+        <el-button type="primary" @click="openCreate"><Plus :size="14" style="margin-right:3px" /> 手工创建工单</el-button>
       </div>
     </div>
 
-    <div class="grid status-grid mb-16">
-      <div v-for="s in statusCounts" :key="s.label" class="card status-card" :class="{ active: statusFilter === s.label }" @click="statusFilter = statusFilter === s.label ? '全部' : s.label">
-        <div class="status-label">{{ s.label }}</div>
-        <div class="status-count">{{ s.count }}</div>
-        <div class="progress mt-8"><i :style="{ width: Math.min(s.count / 3 * 100, 100) + '%' }"></i></div>
-      </div>
-    </div>
+    <el-row class="status-overview mb-16" :gutter="16" style="row-gap:16px">
+      <el-col v-for="s in statusCounts" :key="s.label" :xs="24" :md="12" :lg="4">
+        <el-card class="status-card" :class="{ active: statusFilter === s.label }" @click="statusFilter = statusFilter === s.label ? '全部' : s.label">
+          <div class="status-label">{{ s.label }}</div>
+          <div class="status-count">{{ s.count }}</div>
+          <el-progress class="mt-8" :percentage="Math.min(s.count / 3 * 100, 100)" color="var(--blue)" :show-text="false" :stroke-width="5" />
+        </el-card>
+      </el-col>
+    </el-row>
 
-    <section class="card">
-      <div class="card-head">
-        <h3 class="card-title"><ClipboardList :size="15" /> 工单列表</h3>
-        <div class="row" style="gap:8px">
-          <div class="search-row"><Search :size="14" /><input v-model="keyword" placeholder="搜索工单号 / 标题 / 客户" /></div>
-          <select v-model="priorityFilter">
-            <option>全部</option><option>特急</option><option>紧急</option><option>普通</option>
-          </select>
+    <el-card :body-style="{ padding: '0' }">
+      <template #header>
+        <div class="between">
+          <h3 class="row strong" style="font-size:14px;margin:0;color:var(--navy-800)"><ClipboardList :size="15" /> 工单列表</h3>
+          <div class="row" style="gap:8px">
+            <el-input v-model="keyword" placeholder="搜索工单号 / 标题 / 客户" clearable style="width:220px">
+              <template #prefix><Search :size="14" /></template>
+            </el-input>
+            <el-select v-model="priorityFilter" style="width:110px">
+              <el-option value="全部" label="全部" /><el-option value="特急" label="特急" /><el-option value="紧急" label="紧急" /><el-option value="普通" label="普通" />
+            </el-select>
+          </div>
         </div>
-      </div>
-      <table class="table">
-        <thead><tr><th>工单号</th><th>标题</th><th>类型</th><th>客户</th><th>优先级</th><th>状态</th><th>处理人</th><th>创建时间</th><th></th></tr></thead>
-        <tbody>
-          <tr v-for="o in filtered" :key="o.id" @click="selected = o" style="cursor:pointer">
-            <td class="mono">{{ o.id }}</td>
-            <td><div class="strong">{{ o.title }}</div><div class="tiny muted mt-8">来源 {{ o.source }}</div></td>
-            <td class="small">{{ o.type }}</td>
-            <td class="small">{{ o.customer }}</td>
-            <td><span class="tag" :class="priorityTone(o.priority)">{{ o.priority }}</span></td>
-            <td><span class="tag" :class="statusTone(o.status)">{{ o.status }}</span></td>
-            <td class="small">{{ o.handler }}</td>
-            <td class="small">{{ o.created }}</td>
-            <td><ArrowRight :size="14" color="#94a3b8" /></td>
-          </tr>
-        </tbody>
-      </table>
-      <div v-if="!filtered.length" class="empty">没有符合条件的工单</div>
-    </section>
+      </template>
+      <el-table :data="filtered" :height="440" style="width:100%" row-class-name="clickable-row" @row-click="(row) => { selected = row }">
+        <el-table-column label="工单号" width="130">
+          <template #default="{ row }"><span class="mono">{{ row.id }}</span></template>
+        </el-table-column>
+        <el-table-column label="标题" min-width="180">
+          <template #default="{ row }"><div class="strong">{{ row.title }}</div><div class="tiny muted mt-8">来源 {{ row.source }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="类型" width="110">
+          <template #default="{ row }"><span class="small">{{ row.type }}</span></template>
+        </el-table-column>
+        <el-table-column label="客户" width="90">
+          <template #default="{ row }"><span class="small">{{ row.customer }}</span></template>
+        </el-table-column>
+        <el-table-column label="优先级" width="80">
+          <template #default="{ row }"><el-tag size="small" :type="priorityTone(row.priority)">{{ row.priority }}</el-tag></template>
+        </el-table-column>
+        <el-table-column label="状态" width="90">
+          <template #default="{ row }"><el-tag size="small" :type="statusTone(row.status)">{{ row.status }}</el-tag></template>
+        </el-table-column>
+        <el-table-column label="处理人" width="90">
+          <template #default="{ row }"><span class="small">{{ row.handler }}</span></template>
+        </el-table-column>
+        <el-table-column label="创建时间" width="150">
+          <template #default="{ row }"><span class="small">{{ row.created }}</span></template>
+        </el-table-column>
+        <el-table-column label="" width="46">
+          <template #default><ArrowRight :size="14" color="#94a3b8" /></template>
+        </el-table-column>
+        <template #empty>没有符合条件的工单</template>
+      </el-table>
+    </el-card>
 
-    <div v-if="selected" class="drawer-mask" @click.self="selected = null">
-      <aside class="drawer">
+    <el-drawer :model-value="Boolean(selected)" :with-header="false" size="min(520px, 100%)" @update:model-value="(v) => { if (!v) selected = null }">
+      <template v-if="selected">
         <div class="drawer-head">
           <div>
-            <div class="row" style="gap:8px"><b style="font-size:15px;color:var(--navy-900)">{{ selected.id }}</b><span class="tag" :class="statusTone(selected.status)">{{ selected.status }}</span></div>
+            <div class="row" style="gap:8px"><b style="font-size:15px;color:var(--navy-900)">{{ selected.id }}</b><el-tag size="small" :type="statusTone(selected.status)">{{ selected.status }}</el-tag></div>
             <div class="tiny muted mt-8">{{ selected.type }} · 创建于 {{ selected.created }}</div>
           </div>
-          <button class="icon-btn" @click="selected = null"><X :size="15" /></button>
+          <el-button circle size="small" aria-label="关闭工单详情" @click="selected = null"><X :size="14" /></el-button>
         </div>
         <div class="drawer-body">
           <h3 style="font-size:16px;margin:0 0 12px;color:var(--navy-900)">{{ selected.title }}</h3>
-          <div class="kv"><span>客户</span><span>{{ selected.customer }}</span></div>
-          <div class="kv"><span>优先级</span><span>{{ selected.priority }}</span></div>
-          <div class="kv"><span>处理人</span><span>{{ selected.handler }}</span></div>
-          <div class="kv"><span>关联来源</span><span class="mono">{{ selected.source }}</span></div>
-          <div class="notice mt-16" style="font-size:11.5px"><CircleAlert :size="14" style="flex:0 0 14px;margin-top:2px" /> {{ selected.desc }}</div>
+          <el-descriptions :column="1">
+            <el-descriptions-item label="客户">{{ selected.customer }}</el-descriptions-item>
+            <el-descriptions-item label="优先级">{{ selected.priority }}</el-descriptions-item>
+            <el-descriptions-item label="处理人">{{ selected.handler }}</el-descriptions-item>
+            <el-descriptions-item label="关联来源"><span class="mono">{{ selected.source }}</span></el-descriptions-item>
+          </el-descriptions>
+          <el-alert type="info" :closable="false" show-icon class="mt-16" style="font-size:11.5px" :title="selected.desc" />
 
           <div class="section-title mt-24"><Clock3 :size="15" /> 状态流转</div>
-          <div class="steps">
-            <div v-for="(s, i) in ['待处理','处理中','待审核','已完成']" :key="s" class="step" :class="{ done: ['待处理','处理中','待审核','已完成'].indexOf(selected.status) >= i, current: selected.status === s }">
-              <span class="step-dot"><CheckCircle2 v-if="['待处理','处理中','待审核','已完成'].indexOf(selected.status) > i" :size="12" /></span>
-              <span>{{ s }}</span>
-            </div>
-          </div>
-          <div v-if="selected.status === '已驳回'" class="notice red mt-12" style="font-size:11.5px">该工单已被驳回，可由提交人通过「重新提交」回到待处理。</div>
+          <el-steps :active="selected.status === '已完成' ? 4 : ['待处理','处理中','待审核','已完成'].indexOf(selected.status)" finish-status="success" align-center>
+            <el-step v-for="s in ['待处理','处理中','待审核','已完成']" :key="s" :title="s" />
+          </el-steps>
+          <el-alert v-if="selected.status === '已驳回'" type="error" :closable="false" show-icon class="mt-12" style="font-size:11.5px" title="该工单已被驳回，可由提交人通过「重新提交」回到待处理。" />
 
           <div class="section-title mt-24"><ShieldCheck :size="15" /> 处置操作（action）</div>
           <div class="transition-list">
-            <button v-for="t in actions" :key="t.action" class="btn" :class="t.to === '已驳回' ? 'btn-danger' : 'btn-primary'" @click="doAction(t)">{{ t.label }} → {{ t.to }}</button>
+            <el-button v-for="t in actions" :key="t.action" :type="t.to === '已驳回' ? 'danger' : 'primary'" :plain="t.to === '已驳回'" @click="doAction(t)">{{ t.label }} → {{ t.to }}</el-button>
             <span v-if="!actions.length" class="tiny muted">{{ selected.systemClosed ? '业务留痕工单由系统关闭，不支持人工流转' : '当前角色 / 状态下无可用 action' }}</span>
           </div>
-          <button class="btn btn-sm mt-12" @click="testIllegal"><Ban :size="12" /> 验证非法流转（400）</button>
+          <el-button size="small" class="mt-12" @click="testIllegal"><Ban :size="12" style="margin-right:3px" /> 验证非法流转（400）</el-button>
 
           <div v-if="selected.subType === '可疑交易上报'" class="mt-24">
             <div class="section-title"><Send :size="15" /> 可疑交易上报</div>
-            <div class="notice gold" style="font-size:11.5px">待核查线索不等于可疑结论；模拟报送在风控页线索「已确认」后执行，本页不提供报送入口。</div>
+            <el-alert type="warning" :closable="false" show-icon style="font-size:11.5px" title="待核查线索不等于可疑结论；模拟报送在风控页线索「已确认」后执行，本页不提供报送入口。" />
           </div>
 
-          <label class="field mt-24"><span>处置备注（随每次流转写入 flow_log）</span><textarea v-model="note" class="text-input" rows="3" placeholder="记录核查依据与结论…"></textarea></label>
+          <el-form label-position="top" class="mt-24" @submit.prevent>
+            <el-form-item label="处置备注（随每次流转写入 flow_log）">
+              <el-input v-model="note" type="textarea" :rows="3" placeholder="记录核查依据与结论…" />
+            </el-form-item>
+          </el-form>
 
           <div class="section-title mt-24"><Clock3 :size="15" /> 流转日志 flow_log（{{ selected.flow_log?.length || 0 }}）</div>
-          <div v-for="(log, i) in selected.flow_log || []" :key="i" class="card card-pad mb-12" style="padding:12px 14px">
+          <el-card v-for="(log, i) in selected.flow_log || []" :key="i" class="mb-12" :body-style="{ padding: '12px 14px' }">
             <div class="row between"><b class="small">{{ log.action }}</b><span class="tiny muted">{{ log.time }}</span></div>
             <div class="tiny muted mt-8">{{ log.from || '创建' }} → {{ log.to }} · {{ log.user }}（{{ log.role || 'system' }}）</div>
             <div v-if="log.note" class="tiny mt-8">{{ log.note }}</div>
-          </div>
+          </el-card>
           <div v-if="!selected.flow_log?.length" class="tiny muted">暂无流转日志</div>
         </div>
-      </aside>
-    </div>
+      </template>
+    </el-drawer>
 
-    <div v-if="createOpen" class="drawer-mask" @click.self="createOpen = false">
-      <aside class="drawer" @click.stop>
-        <div class="drawer-head">
-          <div>
-            <h2 style="font-size:17px;margin:0;color:var(--navy-900)">手工创建工单</h2>
-            <div class="tiny muted mt-8">仅开放「投诉建议」「风评重做」，其余类型返回 400</div>
-          </div>
-          <button class="icon-btn" @click="createOpen = false"><X :size="16" /></button>
+    <el-drawer v-model="createOpen" :with-header="false" size="min(520px, 100%)">
+      <div class="drawer-head">
+        <div>
+          <h2 style="font-size:17px;margin:0;color:var(--navy-900)">手工创建工单</h2>
+          <div class="tiny muted mt-8">仅开放「投诉建议」「风评重做」，其余类型返回 400</div>
         </div>
-        <div class="drawer-body">
-          <label class="field mb-16">
-            <span>工单类型</span>
-            <select v-model="form.type" class="text-input">
-              <option v-for="t in MANUAL_ORDER_TYPES" :key="t" :value="t">{{ t }}</option>
-            </select>
-          </label>
-          <label class="field mb-16">
-            <span>客户</span>
-            <select v-model="form.customerId" class="text-input">
-              <option value="">请选择名下客户</option>
-              <option v-for="c in store.visibleCustomers" :key="c.id" :value="c.id">{{ c.name }}（{{ c.id }}）</option>
-            </select>
-          </label>
-          <label class="field mb-16">
-            <span>优先级</span>
-            <select v-model="form.priority" class="text-input">
-              <option>普通</option><option>紧急</option><option>特急</option>
-            </select>
-          </label>
-          <label class="field mb-16">
-            <span>业务内容</span>
-            <textarea v-model="form.content" class="text-input" rows="4" placeholder="填写投诉内容或风评重做说明…"></textarea>
-          </label>
-          <div v-if="formError" class="notice red" style="font-size:11.5px">{{ formError }}</div>
-          <div class="row wrap mt-16" style="gap:8px">
-            <button class="btn btn-primary" @click="createOrder">创建工单</button>
-            <button class="btn btn-sm" @click="demoIllegalType">验证非法类型（400）</button>
-          </div>
+        <el-button circle size="small" aria-label="关闭创建工单" @click="createOpen = false"><X :size="14" /></el-button>
+      </div>
+      <div class="drawer-body">
+        <el-form label-position="top" @submit.prevent>
+          <el-form-item label="工单类型">
+            <el-select v-model="form.type" style="width:100%">
+              <el-option v-for="t in MANUAL_ORDER_TYPES" :key="t" :value="t" :label="t" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="客户">
+            <el-select v-model="form.customerId" placeholder="请选择名下客户" clearable style="width:100%">
+              <el-option v-for="c in store.visibleCustomers" :key="c.id" :value="c.id" :label="`${c.name}（${c.id}）`" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="优先级">
+            <el-select v-model="form.priority" style="width:100%">
+              <el-option value="普通" label="普通" /><el-option value="紧急" label="紧急" /><el-option value="特急" label="特急" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="业务内容">
+            <el-input v-model="form.content" type="textarea" :rows="4" placeholder="填写投诉内容或风评重做说明…" />
+          </el-form-item>
+        </el-form>
+        <el-alert v-if="formError" type="error" :closable="false" show-icon style="font-size:11.5px" :title="formError" />
+        <div class="row wrap mt-16" style="gap:8px">
+          <el-button type="primary" @click="createOrder">创建工单</el-button>
+          <el-button size="small" @click="demoIllegalType">验证非法类型（400）</el-button>
         </div>
-      </aside>
-    </div>
+      </div>
+    </el-drawer>
   </div>
 </template>
-
 <style scoped>
-.status-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.status-card { padding: 16px 18px; cursor: pointer; transition: all .16s; }
+.status-card { cursor: pointer; transition: all .16s; }
 .status-card:hover, .status-card.active { border-color: var(--gold-500); background: #fffcf3; }
 .status-label { font-size: 11.5px; color: var(--muted); }
 .status-count { font-size: 23px; font-weight: 700; color: var(--navy-900); margin-top: 4px; }
-.search-row { display: flex; align-items: center; gap: 7px; border: 1px solid var(--border); border-radius: 9px; padding: 0 10px; height: 34px; color: var(--muted); }
-.search-row input { border: none; outline: none; font-size: 12px; width: 190px; }
 .mono { font-family: Consolas, monospace; font-size: 11.5px; }
 .section-title { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--navy-800); margin-bottom: 12px; }
-.steps { display: flex; gap: 0; align-items: center; }
-.step { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 7px; font-size: 10.5px; color: var(--muted); position: relative; }
-.step::before { content: ''; position: absolute; top: 9px; left: -50%; width: 100%; height: 2px; background: var(--border); z-index: 0; }
-.step:first-child::before { display: none; }
-.step.done::before { background: var(--green); }
-.step-dot { width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 2px solid var(--border); display: grid; place-items: center; color: #fff; position: relative; z-index: 1; }
-.step.done .step-dot { background: var(--green); border-color: var(--green); }
-.step.current .step-dot { box-shadow: 0 0 0 4px var(--green-soft); }
-.step.done { color: var(--green); font-weight: 600; }
 .transition-list { display: flex; gap: 8px; flex-wrap: wrap; }
-.field { display: grid; gap: 7px; }
-.field > span { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
-.text-input { width: 100%; border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; font-size: 12.5px; outline: none; resize: vertical; background: #fff; }
-@media (max-width: 1180px) { .status-grid { grid-template-columns: repeat(2, 1fr); } }
+.transition-list .el-button + .el-button { margin-left: 0; }
+/* Element Plus 微调：可点击表格行的指针样式 */
+:deep(.clickable-row) { cursor: pointer; }
+/* 24 栅格无法等分五列，仅补充宽屏下的列宽布局。 */
+@media (min-width: 1200px) {
+  .status-overview > .el-col { flex-basis: 20%; max-width: 20%; }
+}
 </style>
