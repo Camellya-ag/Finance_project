@@ -21,7 +21,7 @@ const routes = [
   {
     path: '/advisor',
     name: 'advisor',
-    component: () => USE_MOCK ? import('../views/AdvisorView.vue') : import('../views/UnavailableView.vue'),
+    component: () => USE_MOCK ? import('../views/AdvisorView.vue') : import('../views/LiveAdvisorView.vue'),
     meta: { title: '投顾助手 Agent', group: 'Agent 工作台', roles: ROUTE_ROLES.advisor },
   },
   {
