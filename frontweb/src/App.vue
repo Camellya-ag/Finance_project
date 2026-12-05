@@ -119,20 +119,19 @@ function logout() {
       </el-menu>
 
       <div class="sidebar-footer">
-        <div class="env-badge">
-          <span class="dot"></span>
+        <el-tag :type="USE_MOCK ? 'warning' : 'success'" effect="dark" size="small" class="env-tag">
+          <el-badge is-dot type="success" class="env-dot"><span class="env-dot-anchor"></span></el-badge>
           <span v-if="!menuCollapsed">{{ USE_MOCK ? 'Mock 环境 · v1.0 原型' : '已连接后端' }}</span>
-        </div>
+        </el-tag>
       </div>
     </el-aside>
 
     <el-container direction="vertical" class="wealth-content">
       <el-header height="64px" class="wealth-header">
-        <div class="breadcrumb">
-          <span>{{ currentGroup }}</span>
-          <ChevronRight :size="13" />
-          <strong>{{ currentTitle }}</strong>
-        </div>
+        <el-breadcrumb :separator-icon="ChevronRight" class="wealth-breadcrumb">
+          <el-breadcrumb-item>{{ currentGroup }}</el-breadcrumb-item>
+          <el-breadcrumb-item><b class="crumb-current">{{ currentTitle }}</b></el-breadcrumb-item>
+        </el-breadcrumb>
         <div class="topbar-right">
           <el-button circle title="收起/展开导航" aria-label="收起或展开导航" @click="menuCollapsed = !menuCollapsed">
             <ChevronsLeft v-if="!menuCollapsed" :size="15" />
@@ -154,7 +153,7 @@ function logout() {
             <el-button circle title="通知" aria-label="通知" @click="store.notify('当前有 3 条待处理预警')"><Bell :size="15" /></el-button>
           </el-badge>
           <div class="user-block">
-            <div class="avatar" :title="store.user?.name">{{ store.currentRole.initials }}</div>
+            <el-avatar :size="34" class="user-avatar" :title="store.user?.name">{{ store.currentRole.initials }}</el-avatar>
             <div class="user-meta">
               <b>{{ store.user?.name }}</b>
               <small>{{ store.currentRole.tag }}</small>
@@ -175,8 +174,14 @@ function logout() {
 <style scoped>
 .auth-view { min-height: 100vh; }
 .user-block { display: flex; align-items: center; gap: 9px; padding-left: 4px; }
+.user-avatar { background: var(--navy-700); color: var(--gold-400); font-weight: 700; font-size: 13px; flex: 0 0 34px; }
 .user-meta { display: grid; line-height: 1.3; }
 .user-meta b { font-size: 12px; color: var(--navy-800); }
 .user-meta small { font-size: 10px; color: var(--muted); }
+.env-tag { border: none; background: rgba(255,255,255,.08); color: rgba(255,255,255,.72); display: inline-flex; align-items: center; gap: 2px; }
+.env-dot :deep(.el-badge__content) { position: static; transform: none; border: none; box-shadow: 0 0 0 3px rgba(52,211,153,.18); }
+.env-dot-anchor { display: inline-block; width: 0; height: 10px; }
+.crumb-current { color: var(--navy-800); font-weight: 600; font-size: 14px; }
+.wealth-breadcrumb { font-size: 12.5px; }
 @media (max-width: 1180px) { .user-meta { display: none; } }
 </style>

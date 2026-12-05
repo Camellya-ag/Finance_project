@@ -115,10 +115,13 @@ onMounted(load)
 
 <template>
   <div>
-    <div class="page-heading">
-      <div><h1 class="page-title">知识库管理</h1><p class="page-desc">文档、版本和检索范围由服务端管理。</p></div>
-      <el-button type="primary" @click="openUpload"><Upload :size="14" style="margin-right:4px" />上传文档</el-button>
-    </div>
+    <el-page-header class="page-header" @back="() => {}">
+      <template #content><span class="page-title-text">知识库管理</span></template>
+      <template #extra>
+        <el-text type="info" size="small" style="margin-right:12px">文档、版本和检索范围由服务端管理。</el-text>
+        <el-button type="primary" size="small" @click="openUpload"><Upload :size="14" style="margin-right:4px" />上传文档</el-button>
+      </template>
+    </el-page-header>
     <el-alert v-if="error" class="mb-16" type="error" :title="error" :closable="false" show-icon />
 
     <el-card class="mb-16">

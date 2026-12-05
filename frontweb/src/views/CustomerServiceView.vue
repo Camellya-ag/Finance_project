@@ -128,16 +128,14 @@ const suggestions = [
       <template #title>【{{ apiError.code }}】{{ apiError.message }}<template v-if="apiError.trace_id"> · trace_id: {{ apiError.trace_id }}</template></template>
     </el-alert>
 
-    <div class="page-heading">
-      <div>
-        <h1 class="page-title">智能客服 Agent</h1>
-        <p class="page-desc">RAG 检索增强 · 5 类意图路由 · 来源引用 · 低分兜底 · 跨 Agent 关注线索</p>
-      </div>
-      <div class="page-actions">
+    <el-page-header class="page-header" @back="() => {}">
+      <template #content><span class="page-title-text">智能客服 Agent</span></template>
+      <template #extra>
         <el-tag type="primary" effect="light"><ShieldCheck :size="12" style="vertical-align:-2px;margin-right:3px" />只读检索</el-tag>
-        <el-tag v-if="USE_MOCK" type="info" effect="plain">FAQ 0.75 / 产品政策 0.70</el-tag>
-      </div>
-    </div>
+        <el-tag v-if="USE_MOCK" type="info" effect="plain" style="margin-left:8px">FAQ 0.75 / 产品政策 0.70</el-tag>
+      </template>
+    </el-page-header>
+    <div class="mb-16"><el-text type="info" size="small">RAG 检索增强 · 5 类意图路由 · 来源引用 · 低分兜底 · 跨 Agent 关注线索</el-text></div>
 
     <ChatWorkspace
       ref="chatRef"
@@ -194,9 +192,14 @@ const suggestions = [
         <el-card v-if="USE_MOCK">
           <template #header><div class="row between wrap"><h3 class="row small strong"><Radio :size="15" /> 跨 Agent 关注线索</h3><el-tag size="small" type="info" effect="plain">FR-803</el-tag></div></template>
           <div class="small">
-            <div v-for="i in ['product_inquiry 产品咨询', 'policy_explain 政策解读', 'faq 常见问题', 'chitchat 闲聊', 'transfer_human 转人工']" :key="i" class="row" style="padding:5px 0;color:var(--text-secondary)">
-              <span class="dot" style="width:5px;height:5px;flex:0 0 5px;background:#c9a84c"></span>{{ i }}
-            </div>
+            <el-timeline style="padding-left:2px;margin-top:4px">
+              <el-timeline-item
+                v-for="i in ['product_inquiry 产品咨询', 'policy_explain 政策解读', 'faq 常见问题', 'chitchat 闲聊', 'transfer_human 转人工']"
+                :key="i"
+                color="#c9a84c"
+                size="small"
+              ><span class="small" style="color:var(--text-secondary)">{{ i }}</span></el-timeline-item>
+            </el-timeline>
             <el-alert class="mt-12" type="info" :closable="false" title="同一会话第 3 次询问转账限额 / 拆分转账 / 规避大额报告，才发布 suspicious_intent；第 2 次不生成。" />
           </div>
         </el-card>

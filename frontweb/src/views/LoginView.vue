@@ -79,7 +79,10 @@ async function submit() {
       </div>
 
       <div class="brand-bottom">
-        <span><span class="dot"></span> {{ USE_MOCK ? 'Mock 环境 · 所有数据均为演示样例' : '已连接后端 · 请使用已分配的账号登录' }}</span>
+        <el-tag :type="USE_MOCK ? 'warning' : 'success'" effect="dark" size="small" class="login-env-tag">
+          <el-badge is-dot type="success" class="status-dot"><span class="status-dot-anchor"></span></el-badge>
+          {{ USE_MOCK ? 'Mock 环境 · 所有数据均为演示样例' : '已连接后端 · 请使用已分配的账号登录' }}
+        </el-tag>
         <span>v1.0 · 2026</span>
       </div>
     </el-col>
@@ -133,11 +136,11 @@ async function submit() {
           </el-button>
         </el-form>
 
-        <div class="divider"><span>{{ USE_MOCK ? "演示账号快速登录" : "测试账号快速登录" }}</span></div>
+        <el-divider class="login-divider">{{ USE_MOCK ? "演示账号快速登录" : "测试账号快速登录" }}</el-divider>
 
         <el-row :gutter="8" style="row-gap:8px">
           <el-col v-for="a in accounts" :key="a.username" :span="12"><el-button class="account-chip" :type="username === a.username ? 'primary' : undefined" plain :class="{ active: username === a.username }" :disabled="loading" :title="a.title" @click="quickLogin(a)">
-            <span class="chip-avatar">{{ a.initials }}</span>
+            <el-avatar :size="28" shape="square" class="chip-avatar">{{ a.initials }}</el-avatar>
             <span class="chip-text">
               <b>{{ a.name }}</b>
               <small>{{ a.username }}</small>
@@ -182,8 +185,7 @@ async function submit() {
 .feature-icon { width: 32px; height: 32px; flex: 0 0 32px; border-radius: 9px; display: grid; place-items: center; background: rgba(201,168,76,.13); color: var(--gold-400); }
 .feature-title { font-size: 12.5px; font-weight: 600; }
 .feature-desc { font-size: 10.5px; color: rgba(255,255,255,.45); margin-top: 4px; line-height: 1.5; }
-.brand-bottom { position: relative; z-index: 1; display: flex; justify-content: space-between; font-size: 11px; color: rgba(255,255,255,.4); }
-.brand-bottom .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #34d399; margin-right: 7px; }
+.brand-bottom { position: relative; z-index: 1; display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: rgba(255,255,255,.4); }
 
 .login-panel { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 32px 22px; background: var(--bg); }
 .login-box { width: min(430px, 100%); }
@@ -195,12 +197,12 @@ async function submit() {
 .login-form :deep(.el-form-item) { margin-bottom: 16px; }
 .login-submit { width: 100%; height: 44px; font-weight: 700; font-size: 13.5px; letter-spacing: .5px; margin-top: 2px; display: flex; gap: 8px; }
 .login-submit :deep(span) { display: inline-flex; align-items: center; gap: 8px; }
-.divider { display: flex; align-items: center; gap: 12px; margin: 26px 0 16px; color: var(--muted); font-size: 11px; }
-.divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+.login-divider { margin: 26px 0 16px; --el-border-color: var(--border); font-size: 11px; }
 .account-chip.el-button { width: 100%; height: auto; margin: 0; padding: 9px 10px; }
 .account-chip :deep(> span) { width: 100%; display: flex; gap: 9px; align-items: center; text-align: left; }
 .account-chip:hover, .account-chip.active { border-color: var(--gold-500); background: #fffcf3; }
-.chip-avatar { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 8px; display: grid; place-items: center; background: var(--navy-800); color: var(--gold-400); font-size: 12px; font-weight: 700; }
+.chip-avatar { flex: 0 0 28px; border-radius: 8px; background: var(--navy-800); color: var(--gold-400); font-size: 12px; font-weight: 700; }
+.login-env-tag { border: none; background: rgba(255,255,255,.1); color: rgba(255,255,255,.75); }
 .chip-text { min-width: 0; display: grid; }
 .chip-text b { font-size: 11.5px; color: var(--navy-800); }
 .chip-text small { font-size: 10px; color: var(--muted); margin-top: 2px; font-family: Consolas, monospace; }
