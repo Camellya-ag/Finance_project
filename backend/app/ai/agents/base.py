@@ -1,15 +1,18 @@
-"""Agent 执行骨架（架构 3.2，FR-802）。
+"""Agent 执行骨架（架构 3.2，FR-802，OQ-39）。
 
-handle() / handle_stream() 是模板方法，子类不覆写，只实现钩子：
+handle() / handle_stream() 是模板方法，子类不覆写，只实现钩子。每次请求跑一遍 LangGraph 图
+（app/ai/workflows/base_graph.py，节点与条件边见那里的说明），编译后的图按 Agent 类缓存：
 
     召回短期记忆 → 归档用户消息 → classify_intent → 置信度低于阈值则追问
     → authorize(via_agent=本 Agent) → get_handler(intent)(ctx) → 回复脱敏 → 归档助手消息 → 事件广播（空实现）
 
 对原功能设计伪代码的 4 处修正（架构 3.2）在这里落地：
-1. 全程 async；2. 用户消息先写归档，回复完成再补写，try/finally 保证中途异常也留着用户行（OQ-21）；
-3. 授权钩子在意图分类之后、handler 之前；4. 不阻塞等待确认（本 Agent 只读，没有确认环节）。
+1. 全程 async；2. 用户消息先写归档，回复完成再补写；图中途停下（异常、客户端断开）时由 _run 的 finally
+   补写助手消息（有多少写多少），用户行一定留着（OQ-21）；
+3. 授权节点在意图分类之后、处理之前；4. 不阻塞等待确认（二次确认由业务操作 Agent 的子图跨轮完成）。
 
-钩子：classify_intent、get_handler、_intent_threshold、_scenario_name、required_permission、build_resource，
+钩子：classify_intent、get_handler、_intent_threshold、_scenario_name、required_permission、build_resource、
+_publish_event，以及可选的 build_handler_graph（子图扩展点，见 base_graph.py）；
 类属性 name、entry_permission、capabilities（能力上限，经 register_agent_capabilities 登记给 authorize）。
 """
 
@@ -18,16 +21,21 @@ from __future__ import annotations
 import logging
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import aclosing
 from dataclasses import dataclass, field
-from typing import Any, ClassVar, Literal
+from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.llm.client import LLMClient, LLMUnavailableError, get_llm_client
-from app.ai.memory.short_term import ShortTermMemory, get_short_term_memory, write_archive_row
+from app.ai.memory.short_term import ShortTermMemory, get_short_term_memory
 from app.core.mask import PlaceholderMasker, mask_text
-from app.core.security.policy import authorize, register_agent_capabilities
+from app.core.security.policy import register_agent_capabilities
 from app.core.security.principal import Principal
+
+if TYPE_CHECKING:
+    from langgraph.graph import StateGraph
+    from langgraph.graph.state import CompiledStateGraph
 
 logger = logging.getLogger("app.agent")
 
@@ -37,6 +45,8 @@ DEFAULT_CLARIFY_TEXT = (
     "我不太确定您想了解什么。请再具体描述一下，例如想咨询哪款产品、哪项政策，或要查询本人的持仓、交易进度。"
 )
 HISTORY_TURN_MESSAGES = 10  # 提示词里最多带最近 10 条消息（5 轮）
+
+_COMPILED_GRAPHS: dict[type, Any] = {}  # Agent 类 → 编译好的骨架图（AgentBase.compiled_graph）
 
 
 @dataclass
@@ -184,6 +194,26 @@ class AgentBase(ABC):
     async def _publish_event(self, ctx: AgentContext, reply: AgentReply) -> None:  # noqa: B027
         """事件广播钩子，本期为空实现（架构 4.6 的事件总线后续接入）。"""
 
+    @classmethod
+    def build_handler_graph(cls) -> StateGraph | None:
+        """子图扩展点：返回未编译的 StateGraph 时，它替换骨架图里的"处理"节点（get_handler 不再被调用）。
+
+        状态继承 base_graph.AgentGraphState，context_schema 用 base_graph.AgentRun，结束时写出 state["result"]。
+        用法与约定见 app/ai/workflows/base_graph.py 的模块说明。默认 None：处理节点调用 get_handler(intent)(ctx)。
+        """
+        return None
+
+    @classmethod
+    def compiled_graph(cls) -> CompiledStateGraph:
+        """本 Agent 类的骨架图（首次使用时编译，按类缓存）。"""
+        graph = _COMPILED_GRAPHS.get(cls)
+        if graph is None:
+            from app.ai.workflows.base_graph import build_agent_graph  # 延迟导入：base_graph 依赖本模块的类型
+
+            graph = build_agent_graph(cls.build_handler_graph(), name=f"{cls.name}_agent")
+            _COMPILED_GRAPHS[cls] = graph
+        return graph
+
     # -- 模板方法（子类不要覆写）------------------------------------------------
     async def handle(self, request: AgentRequest, db: AsyncSession) -> AgentReply:
         final: AgentReply | None = None
@@ -197,123 +227,41 @@ class AgentBase(ABC):
         return self._run(request, db, stream=True)
 
     async def _run(self, request: AgentRequest, db: AsyncSession, *, stream: bool) -> AsyncIterator[AgentEvent]:
+        """跑骨架图，把节点写出的事件原样转出；图中途停下时在 finally 里补做归档和事件广播。"""
+        from app.ai.workflows.base_graph import AgentRun, archive_assistant, publish_reply
+
         register_agent_capabilities(self.name, self.capabilities)  # 幂等；防止登记表被重置后失效
-        sid = request.session_id
-        mem = self.memory
         ctx = AgentContext(request=request, db=db, stream=stream, agent=self)
-        archive_customer_id = request.customer_id or request.principal.customer_id
-
-        # 1. 召回（不含本轮消息），分配轮次号
-        ctx.history = await mem.recall(sid)
-        ctx.turn_no = await mem.next_turn(sid)
-
-        # 2. 用户消息到达就先归档、先进短期记忆（失败也不丢）
-        masked_message = mask_text(request.message) or ""
-        await write_archive_row(
-            db,
-            session_id=sid,
-            turn_no=ctx.turn_no,
-            role="user",
-            user_id=request.principal.user_id,
-            agent_type=self.label,
-            content=request.message,
-            customer_id=archive_customer_id,
-            trace_id=request.trace_id,
-        )
-        await mem.append(sid, "user", masked_message, turn_no=ctx.turn_no)
-
-        final_text: str | None = None
-        partial: list[str] = []
-        intent_name: str | None = None
-        completed = False
-        reply: AgentReply | None = None
+        run = AgentRun(ctx=ctx, lockstep=True)
+        partial: list[str] = []  # 已经送到消费方的 delta
+        events = self.compiled_graph().astream({"message": request.message}, context=run, stream_mode="custom")
         try:
-            # 3. 意图分类
-            intent = await self.classify_intent(ctx)
-            ctx.intent = intent
-            if intent.confidence < self._intent_threshold():
-                intent_name = CLARIFY_INTENT
-                result = HandlerResult(text=intent.clarify_question or DEFAULT_CLARIFY_TEXT)
-            else:
-                intent_name = intent.name
-                # 4. 授权：角色 → Agent 能力上限 → 对象级（任何一步不过抛 ForbiddenError）
-                await authorize(
-                    request.principal,
-                    self.required_permission(intent.name),
-                    self.build_resource(ctx, intent),
-                    via_agent=self.name,
-                    db=db,
-                )
-                # 5. 核心逻辑
-                result = await self.get_handler(intent.name)(ctx)
-
-            yield AgentEvent(
-                "meta",
-                {
-                    "session_id": sid,
-                    "turn_no": ctx.turn_no,
-                    "intent": intent_name,
-                    "confidence": intent.confidence,
-                },
-            )
-            if result.stream is not None:
-                async for piece in result.stream:
-                    partial.append(piece)
-                    yield AgentEvent("delta", piece)
-                raw = "".join(partial)
-            else:
-                raw = result.text or ""
-                partial.append(raw)
-                yield AgentEvent("delta", raw)
-
-            # 6. 回复脱敏
-            final_text = mask_text(raw) or ""
-            reply = AgentReply(
-                session_id=sid,
-                turn_no=ctx.turn_no,
-                agent_type=self.name,
-                reply=final_text,
-                intent=intent_name,
-                confidence=intent.confidence,
-                source_references=result.source_references,
-                tool_calls=ctx.tool_calls,
-                suggestions=result.suggestions,
-                degraded=ctx.degraded,
-                extras=result.extras,
-            )
-            completed = True
-            yield AgentEvent("final", reply)
+            async with aclosing(events):
+                async for event in events:
+                    if event.type == "delta":
+                        partial.append(event.data)
+                    yield event
+                    run.delivered()
         except LLMUnavailableError as exc:
-            final_text = self.fallback_text or None
-            exc.data = {
-                "reply": self.fallback_text,
-                "session_id": sid,
-                "turn_no": ctx.turn_no,
-                "agent_type": self.name,
-                "fallback": True,
-            }
+            if run.user_archived:
+                run.final_text = self.fallback_text or None
+                exc.data = {
+                    "reply": self.fallback_text,
+                    "session_id": request.session_id,
+                    "turn_no": ctx.turn_no,
+                    "agent_type": self.name,
+                    "fallback": True,
+                }
             raise
         finally:
-            # 7. 归档助手消息：有完整回复就写完整的；否则（异常、断开）有多少写多少
-            text = final_text if final_text is not None else (mask_text("".join(partial)) or None)
-            if text:
-                await write_archive_row(
-                    db,
-                    session_id=sid,
-                    turn_no=ctx.turn_no,
-                    role="assistant",
-                    user_id=request.principal.user_id,
-                    agent_type=self.label,
-                    content=text,
-                    customer_id=archive_customer_id,
-                    intent=intent_name,
-                    tool_calls=ctx.tool_calls,
-                    trace_id=request.trace_id,
-                )
-                await mem.append(sid, "assistant", text, turn_no=ctx.turn_no, intent=intent_name)
-            # 8. 事件广播
-            if completed and reply is not None:
-                await self._publish_event(ctx, reply)
+            # 用户消息归档之后图才可能"中途停下"：补写助手消息（有完整回复写完整的，否则有多少写多少），
+            # 已经发出 final 的补做事件广播。图正常走完时这两步已在节点里做过，这里跳过。
+            if run.user_archived:
+                if not run.assistant_archive_started:
+                    text = run.final_text if run.final_text is not None else (mask_text("".join(partial)) or None)
+                    await archive_assistant(run, text)
+                if run.reply is not None and not run.publish_started:
+                    await publish_reply(run)
 
 
 def history_as_messages(history: list[dict[str, Any]], limit: int = HISTORY_TURN_MESSAGES) -> list[dict[str, str]]:
