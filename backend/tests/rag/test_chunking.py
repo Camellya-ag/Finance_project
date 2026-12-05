@@ -71,13 +71,24 @@ def test_long_document_chunks_within_512_tokens():
 
 
 def test_overlap_between_adjacent_chunks_is_at_most_64_tokens():
-    chunks = chunk_document(_doc(sections=1, paras=30), "手册")
-    same_path = [(a, b) for a, b in zip(chunks, chunks[1:], strict=False) if a.title_path == b.title_path]
-    assert same_path
-    for a, b in same_path:
+    # 短句（每个切分单元远小于 overlap 预算）时相邻块必须有重叠
+    text = "# 手册\n## 章节\n" + "\n".join(f"第{i}句是理财产品风险等级说明。" for i in range(120))
+    chunks = chunk_document(text, "手册")
+    assert len(chunks) > 1
+    for a, b in zip(chunks, chunks[1:], strict=False):
         # 找出 a 的结尾与 b 的开头最长的公共片段
         k = max(n for n in range(min(len(a.content), len(b.content)) + 1) if a.content.endswith(b.content[:n]))
         assert k > 0, "相邻块没有重叠"
+        assert count_tokens(b.content[:k]) <= 64
+
+
+def test_overlap_may_be_dropped_for_oversized_units():
+    # LangChain 口径：重叠按完整切分单元携带，单元大于 64 token 预算时整块放弃重叠，
+    # 宁可不重叠也不超 512——所以只断言上限，不断言一定有重叠
+    chunks = chunk_document(_doc(sections=1, paras=30), "手册")
+    assert len(chunks) > 1
+    for a, b in zip(chunks, chunks[1:], strict=False):
+        k = max(n for n in range(min(len(a.content), len(b.content)) + 1) if a.content.endswith(b.content[:n]))
         assert count_tokens(b.content[:k]) <= 64
 
 
@@ -113,6 +124,19 @@ def test_single_overlong_sentence_is_hard_split_within_limit():
     chunks = chunk_document("# T\n" + "无标点超长句" * 400, "T")
     assert len(chunks) > 1
     assert max(count_tokens(c.content) for c in chunks) <= 512
+
+
+def test_chinese_long_paragraph_splits_at_periods():
+    # 一段全是中文句子、总长超过 512 token：每块不在句子中间断开，且句号留在句末
+    sentences = [f"第{i}条说明：理财产品风险等级与客户风险承受能力必须匹配。" for i in range(80)]
+    text = "# 手册\n" + "".join(sentences)
+    chunks = chunk_document(text, "手册")
+    assert len(chunks) > 1
+    assert max(count_tokens(c.content) for c in chunks) <= 512
+    for c in chunks:
+        assert c.content.endswith("。"), f"块在句子中间断开：{c.content[-20:]!r}"
+        # 每块开头是完整句子的起始，不是上句的残尾
+        assert c.content.startswith("第"), f"块以半截句子开头：{c.content[:20]!r}"
 
 
 def test_headings_inside_code_fence_are_not_headings():
