@@ -5,6 +5,117 @@ import {
 } from 'lucide-vue-next'
 import api, { USE_MOCK } from '../api/index.js'
 import { store } from '../store.js'
+import EChart from './EChart.vue'
+
+// ---------- 图表辅助：金额按字符串展示，只有画图时才转数字 ----------
+function num(v) {
+  if (v == null || v === '') return null
+  const n = Number(String(v).replace(/,/g, ''))
+  return Number.isFinite(n) ? n : null
+}
+
+function donutOption(items, nameKey, valueKey) {
+  const data = items
+    .map((it) => ({ name: String(it[nameKey] ?? '未知'), value: num(it[valueKey]) }))
+    .filter((d) => d.value != null && d.value > 0)
+  return {
+    tooltip: { trigger: 'item', valueFormatter: (v) => Number(v).toLocaleString('zh-CN') + ' 元' },
+    legend: { bottom: 0, type: 'scroll', itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11 } },
+    series: [{
+      type: 'pie',
+      radius: ['42%', '68%'],
+      center: ['50%', '44%'],
+      avoidLabelOverlap: true,
+      itemStyle: { borderRadius: 4, borderColor: '#fff', borderWidth: 1 },
+      label: { formatter: '{d}%', fontSize: 11 },
+      data,
+    }],
+  }
+}
+
+function piePercentOption(items, nameKey, valueKey) {
+  const data = items.map((it) => ({ name: String(it[nameKey] ?? '未知'), value: num(it[valueKey]) })).filter((d) => d.value != null && d.value > 0)
+  return {
+    tooltip: { trigger: 'item', valueFormatter: (v) => Number(v).toFixed(2) + '%' },
+    legend: { bottom: 0, type: 'scroll', itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11 } },
+    series: [{
+      type: 'pie',
+      radius: ['42%', '68%'],
+      center: ['50%', '44%'],
+      itemStyle: { borderRadius: 4, borderColor: '#fff', borderWidth: 1 },
+      label: { formatter: '{b} {d}%', fontSize: 11 },
+      data,
+    }],
+  }
+}
+
+// SQL 结果能不能画图："1 列分类 + 1 列以上数值"且行数 2–30 才画。
+// 分类列 = 行内值不全为数值的列。非首列多出的分类列只能是首列的重复/细分（前缀包含，
+// 如 risk_level_code=C1 是 risk_level=保守型 的层级），否则是明细行形状，不画图。
+// 数值判断只用于决定画不画图，不改数据本身。
+function sqlChartable(columns, rows) {
+  if (!Array.isArray(columns) || columns.length < 2 || !Array.isArray(rows)) return null
+  if (rows.length < 2 || rows.length > 30) return null
+  const isNumericCol = (ci) => rows.every((row) => num(row[ci]) != null)
+  const numericCols = []
+  const catCols = []
+  for (let ci = 0; ci < columns.length; ci++) {
+    if (isNumericCol(ci)) numericCols.push(ci)
+    else catCols.push(ci)
+  }
+  // 首列必须是分类列，数值列至少 1 个
+  if (catCols[0] !== 0 || !numericCols.length) return null
+  // 其余分类列（如果有）必须与首列逐行一一对应（双向都成立，如同一维度的编码与名称）；
+  // 单向依赖的明细行形状（如流水号唯一、客户名重复）不画图
+  const redundant = catCols.slice(1).every((ci) => {
+    const fwd = new Map()
+    const rev = new Map()
+    return rows.every((row) => {
+      const k = String(row[0] ?? '')
+      const v = String(row[ci] ?? '')
+      if (!fwd.has(k)) fwd.set(k, v)
+      if (!rev.has(v)) rev.set(v, k)
+      return fwd.get(k) === v && rev.get(v) === k
+    })
+  })
+  if (!redundant) return null
+  const categories = rows.map((row) => String(row[0] ?? '—'))
+  const series = numericCols.map((ci) => ({ name: String(columns[ci]), values: rows.map((row) => num(row[ci])) }))
+  return { categories, series }
+}
+
+function sqlBarOption({ categories, series }) {
+  return {
+    tooltip: { trigger: 'axis' },
+    legend: series.length > 1 ? { bottom: 0, type: 'scroll', itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11 } } : undefined,
+    grid: { left: 8, right: 12, top: 16, bottom: series.length > 1 ? 30 : 6, containLabel: true },
+    xAxis: { type: 'category', data: categories, axisLabel: { fontSize: 10, interval: 0, rotate: categories.some((c) => c.length > 5) ? 30 : 0 } },
+    yAxis: { type: 'value', axisLabel: { fontSize: 10 } },
+    series: series.map((s) => ({
+      type: 'bar',
+      name: s.name,
+      data: s.values,
+      barMaxWidth: 32,
+      itemStyle: { borderRadius: [3, 3, 0, 0] },
+    })),
+  }
+}
+
+function sqlPieOption({ categories, series }) {
+  const s = series[0]
+  return {
+    tooltip: { trigger: 'item' },
+    legend: { bottom: 0, type: 'scroll', itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11 } },
+    series: [{
+      type: 'pie',
+      radius: ['42%', '68%'],
+      center: ['50%', '44%'],
+      itemStyle: { borderRadius: 4, borderColor: '#fff', borderWidth: 1 },
+      label: { formatter: '{b} {d}%', fontSize: 11 },
+      data: categories.map((name, i) => ({ name, value: s.values[i] })),
+    }],
+  }
+}
 
 const props = defineProps({
   agentName: { type: String, required: true },
@@ -119,15 +230,25 @@ async function send(text) {
           if (sources.length) msg.blocks.push({ type: 'sources', items: sources.map((r) => ({ ...r, name: r.title && r.source ? `${r.title} · ${r.source}` : (r.title || r.source || '知识来源') })) })
           // 数据分析 Agent：final 带实际执行的 SQL 与查询结果，解读已在正文里流式输出
           if (d.sql || d.query_result) {
+            const columns = d.query_result?.columns || []
+            const rows = d.query_result?.rows || []
+            const chartable = sqlChartable(columns, rows)
             msg.blocks.push({
               type: 'sql',
               sql: d.sql || '',
-              columns: d.query_result?.columns || [],
-              rows: d.query_result?.rows || [],
-              rowCount: d.query_result?.total_rows ?? (d.query_result?.rows || []).length,
+              columns,
+              rows,
+              rowCount: d.query_result?.total_rows ?? rows.length,
               limited: Boolean(d.query_result?.truncated),
               cacheHit: d.cached,
+              // 分类 + 数值、2–30 行时在表格上方加图表，柱状/饼图可切换，默认柱状
+              chartable: chartable || null,
+              chartType: chartable ? 'bar' : '',
             })
+          }
+          // 客服 Agent：交易进度明细，字段同 API 2.7，金额、份额是字符串
+          if (Array.isArray(d.transactions) && d.transactions.length) {
+            msg.blocks.push({ type: 'transactions', items: d.transactions })
           }
           // 投顾 Agent 专有字段（FR-405/FR-803）：结构化结果全部由服务端算好，页面只展示
           if (Array.isArray(d.recommendations)) {
@@ -332,6 +453,16 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory })
                   <div class="code-head"><span>实际执行的 SQL · 已通过服务端只读校验与行范围改写{{ block.injectedTables ? ` · 注入 ${block.injectedTables} 张表 · ${block.fewShots ?? 3} 个 few-shot` : '' }}</span><el-button size="small" text style="color:#dcc071" @click="copySql(block.sql)"><Copy :size="12" style="margin-right:2px" />复制</el-button></div>
                   {{ block.sql }}
                 </div>
+                <el-card v-if="block.chartable" class="mt-8" :body-style="{ padding: '8px 8px 2px' }" style="overflow:hidden">
+                  <div class="row between wrap" style="padding:2px 4px 6px">
+                    <span class="small strong">结果图表{{ block.chartable.series.length > 1 ? '（饼图取第一列数值）' : '' }}</span>
+                    <el-radio-group v-model="block.chartType" size="small">
+                      <el-radio-button value="bar">柱状图</el-radio-button>
+                      <el-radio-button value="pie">饼图</el-radio-button>
+                    </el-radio-group>
+                  </div>
+                  <EChart :height="260" :option="block.chartType === 'pie' ? sqlPieOption(block.chartable) : sqlBarOption(block.chartable)" />
+                </el-card>
                 <el-card class="mt-8" :body-style="{ padding: '0' }" style="overflow:hidden">
                   <el-table :data="block.rows.map((row) => Object.fromEntries(row.map((cell, ci) => ['c' + ci, cell])))" size="small" style="width:100%">
                     <el-table-column v-for="(c, ci) in block.columns" :key="c" :prop="'c' + ci" :label="c" :align="ci > 0 ? 'right' : 'left'" />
@@ -449,27 +580,76 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory })
                 <template #header>
                   <div class="row small strong">持仓明细（后端返回，金额按字符串原样展示）</div>
                 </template>
-                <el-table v-if="block.items.length" :data="block.items" size="small" style="width:100%">
-                  <el-table-column prop="product_name" label="产品" min-width="160" />
-                  <el-table-column prop="product_type" label="类型" width="100" />
-                  <el-table-column prop="risk_level" label="风险" width="64" align="center" />
-                  <el-table-column prop="current_value" label="市值（元）" width="130" align="right" />
-                  <el-table-column prop="profit_loss" label="盈亏（元）" width="120" align="right" />
-                </el-table>
-                <el-empty v-else description="暂无持仓" :image-size="48" />
-                <template v-if="block.industries.length">
-                  <div class="small strong mt-12" style="margin-bottom:6px">行业分布（市值乘行业权重）</div>
-                  <el-table :data="block.industries" size="small" style="width:100%">
-                    <el-table-column prop="industry" label="行业" min-width="120" />
-                    <el-table-column label="占比" width="110" align="right">
-                      <template #default="{ row }">{{ Number(row.ratio).toFixed(2) }}%</template>
+                <template v-if="block.items.length">
+                  <el-table :data="block.items" size="small" style="width:100%">
+                    <el-table-column prop="product_name" label="产品" min-width="150" show-overflow-tooltip />
+                    <el-table-column label="类型" width="96">
+                      <template #default="{ row }">{{ row.product_type || '—' }}</template>
+                    </el-table-column>
+                    <el-table-column label="风险" width="64" align="center">
+                      <template #default="{ row }">
+                        <el-tag v-if="row.risk_level" size="small" :type="row.risk_level === 'R1' ? 'success' : row.risk_level === 'R2' ? 'primary' : row.risk_level === 'R3' ? 'warning' : 'danger'">{{ row.risk_level }}</el-tag>
+                        <span v-else>—</span>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="份额" width="122" align="right">
+                      <template #default="{ row }">{{ row.shares ?? '—' }}</template>
+                    </el-table-column>
+                    <el-table-column label="成本（元）" width="116" align="right">
+                      <template #default="{ row }">{{ row.cost_amount ?? '—' }}</template>
+                    </el-table-column>
+                    <el-table-column prop="current_value" label="市值（元）" width="116" align="right" />
+                    <el-table-column label="盈亏（元）" width="112" align="right">
+                      <template #default="{ row }">
+                        <span :style="{ color: num(row.profit_loss) > 0 ? '#16a34a' : num(row.profit_loss) < 0 ? '#dc2626' : 'inherit' }">{{ row.profit_loss ?? '—' }}</span>
+                      </template>
                     </el-table-column>
                   </el-table>
+                  <div class="mt-8" style="min-width:0">
+                    <div class="small strong" style="margin-bottom:2px">市值占比</div>
+                    <EChart :height="230" :option="donutOption(block.items, 'product_name', 'current_value')" />
+                  </div>
+                </template>
+                <el-empty v-else description="暂无持仓" :image-size="48" />
+                <template v-if="block.industries.length">
+                  <div class="small strong mt-12" style="margin-bottom:2px">行业分布（市值乘行业权重）</div>
+                  <EChart :height="230" :option="piePercentOption(block.industries, 'industry', 'ratio')" />
                 </template>
                 <div v-if="block.markets.length" class="mt-12 row wrap tiny">
                   <span class="muted">持仓穿透市场：</span>
                   <el-tag v-for="m in block.markets" :key="m" size="small" type="info" effect="plain" style="margin-right:6px">{{ m }}</el-tag>
                 </div>
+              </el-card>
+
+              <el-card v-else-if="block.type === 'transactions'" shadow="never" class="msg-block">
+                <template #header>
+                  <div class="row small strong">交易进度（后端返回，金额按字符串原样展示）</div>
+                </template>
+                <el-table :data="block.items" size="small" style="width:100%">
+                  <el-table-column prop="transaction_no" label="流水号" min-width="140" show-overflow-tooltip>
+                    <template #default="{ row }"><span class="mono tiny">{{ row.transaction_no || '—' }}</span></template>
+                  </el-table-column>
+                  <el-table-column label="类型" width="76" align="center">
+                    <template #default="{ row }">{{ row.transaction_type || '—' }}</template>
+                  </el-table-column>
+                  <el-table-column label="产品" min-width="130" show-overflow-tooltip>
+                    <template #default="{ row }">{{ row.product_name || '—' }}</template>
+                  </el-table-column>
+                  <el-table-column label="金额（元）/ 份额" width="126" align="right">
+                    <template #default="{ row }">{{ row.amount ?? row.shares ?? '—' }}</template>
+                  </el-table-column>
+                  <el-table-column label="状态" width="82" align="center">
+                    <template #default="{ row }">
+                      <el-tag size="small" :type="row.status === '待确认' ? 'warning' : row.status === '已确认' ? 'success' : row.status === '失败' ? 'danger' : 'info'" effect="light">{{ row.status || '—' }}</el-tag>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="交易时间" width="150" align="right">
+                    <template #default="{ row }"><span class="tiny">{{ row.trade_time || '—' }}</span></template>
+                  </el-table-column>
+                  <el-table-column label="确认日" width="96" align="right">
+                    <template #default="{ row }"><span class="tiny">{{ row.confirm_date || '—' }}</span></template>
+                  </el-table-column>
+                </el-table>
               </el-card>
 
               <el-card v-else-if="block.type === 'allocation'" shadow="never" class="msg-block">
