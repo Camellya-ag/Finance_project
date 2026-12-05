@@ -117,4 +117,4 @@ async def test_seed_assessments_idempotent(db_session):
     second = await seed_all(db_session)
     assert not second.changed, second.counts
     count = len((await db_session.scalars(select(FinRiskAssessment))).all())
-    assert count == 15  # 7 位样例 + 8 位有画像的边界客户，各 1 条
+    assert count == 31  # 7 位样例 + 8 位有画像的边界客户 + 16 位普通客户，各 1 条
