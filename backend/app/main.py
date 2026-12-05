@@ -25,6 +25,7 @@ from app.core.logging.logging_config import close_logging_handlers, setup_loggin
 from app.core.middleware.request_limits import LoginRateLimit
 from app.core.middleware.trace import TraceIdMiddleware
 from app.router_registry import register_routers
+from app.service.share_confirm import start_share_confirm_scheduler, stop_share_confirm_scheduler
 
 logger = logging.getLogger("app")
 
@@ -55,7 +56,9 @@ async def lifespan(app: FastAPI):
     # RAG：注册检索实现（惰性，没配 Embedding Key、Milvus 没起来都不影响启动，检索会转关键词降级）
     register_default_retriever()
     ensure_task = asyncio.create_task(_ensure_milvus_collections())
+    share_confirm_scheduler = start_share_confirm_scheduler()  # 份额确认演示任务（表设计 3.4）
     yield
+    stop_share_confirm_scheduler(share_confirm_scheduler)
     ensure_task.cancel()
     await dispose_engines()
     await close_redis()
