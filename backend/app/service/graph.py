@@ -121,3 +121,144 @@ async def industry_concentration(client: Neo4jClient, customer_id: int) -> list[
         }
         for r, ratio in zip(rows, ratios, strict=True)
     ]
+
+
+# ---------------------------------------------------------------------------
+# D5：图谱工具与 GraphRAG 用的只读查询（不改上面的函数）。
+# 图库不可用时同样抛 GraphUnavailableError；这里不做适当性判断，SUITABLE_FOR 只用于展示。
+# ---------------------------------------------------------------------------
+_CUSTOMER_HOLDINGS = """
+MATCH (c:Customer {customer_id: $cid})-[h:INVESTS_IN]->(p:Product)
+OPTIONAL MATCH (p)-[b:BELONGS_TO]->(i:Industry)
+OPTIONAL MATCH (i)-[:LOCATED_IN]->(m:Market)
+RETURN p.product_id AS product_id, p.product_name AS product_name, p.risk_level AS risk_level,
+       h.current_value AS current_value,
+       i.industry_code AS industry_code, i.industry_name AS industry, b.weight AS weight,
+       m.market_code AS market_code, m.market_name AS market
+ORDER BY p.product_id, i.industry_code
+"""
+
+_PRODUCT_INDUSTRIES = """
+MATCH (p:Product) WHERE p.product_id IN $pids
+OPTIONAL MATCH (p)-[b:BELONGS_TO]->(i:Industry)
+OPTIONAL MATCH (i)-[:LOCATED_IN]->(m:Market)
+OPTIONAL MATCH (p)-[:MANAGED_BY]->(f:FundManager)
+RETURN p.product_id AS product_id, p.product_name AS product_name, p.risk_level AS risk_level,
+       i.industry_code AS industry_code, i.industry_name AS industry, b.weight AS weight,
+       m.market_code AS market_code, m.market_name AS market,
+       f.manager_id AS manager_id, f.name AS manager
+ORDER BY p.product_id, b.weight DESC, i.industry_code
+"""
+
+_SUITABLE_FOR_CUSTOMER = """
+MATCH (c:Customer {customer_id: $cid})-[:HAS_RISK_LEVEL]->(r:RiskLevel)<-[:SUITABLE_FOR]-(p:Product)
+RETURN r.level_code AS level_code, p.product_id AS product_id, p.product_name AS product_name,
+       p.risk_level AS risk_level
+ORDER BY p.product_id
+"""
+
+_COMMON_HOLDINGS = """
+MATCH (a:Customer {customer_id: $a})-[ha:INVESTS_IN]->(p:Product)<-[hb:INVESTS_IN]-(b:Customer {customer_id: $b})
+RETURN p.product_id AS product_id, p.product_name AS product_name, p.risk_level AS risk_level,
+       ha.current_value AS a_value, hb.current_value AS b_value
+ORDER BY p.product_id
+"""
+
+_MANAGER_PRODUCTS = """
+MATCH (f:FundManager) WHERE f.manager_id = $key OR f.name = $key
+MATCH (p:Product)-[:MANAGED_BY]->(f)
+RETURN f.manager_id AS manager_id, f.name AS manager, p.product_id AS product_id,
+       p.product_name AS product_name, p.risk_level AS risk_level
+ORDER BY p.product_id
+"""
+
+_INDUSTRY_PRODUCTS = """
+MATCH (i:Industry) WHERE i.industry_code = $key OR i.industry_name = $key
+MATCH (p:Product)-[b:BELONGS_TO]->(i)
+OPTIONAL MATCH (i)-[:LOCATED_IN]->(m:Market)
+RETURN i.industry_code AS industry_code, i.industry_name AS industry, m.market_name AS market,
+       p.product_id AS product_id, p.product_name AS product_name, p.risk_level AS risk_level, b.weight AS weight
+ORDER BY b.weight DESC, p.product_id
+"""
+
+_ENTITY_DICTIONARY = """
+MATCH (i:Industry) RETURN 'industry' AS kind, i.industry_code AS code, i.industry_name AS name
+UNION ALL
+MATCH (f:FundManager) RETURN 'manager' AS kind, f.manager_id AS code, f.name AS name
+"""
+
+
+def _industry_item(r: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "industry_code": r["industry_code"],
+        "industry": r["industry"],
+        "weight": r["weight"],
+        "market_code": r["market_code"],
+        "market": r["market"],
+    }
+
+
+async def customer_holdings(client: Neo4jClient, customer_id: int) -> list[dict[str, Any]]:
+    """客户持仓穿透：持有的产品 → 所属行业（带权重）→ 行业所在市场。每个产品一项，industries 为列表。"""
+    out: dict[int, dict[str, Any]] = {}
+    for r in await client.read(_CUSTOMER_HOLDINGS, cid=customer_id):
+        item = out.setdefault(
+            r["product_id"],
+            {
+                "product_id": r["product_id"],
+                "product_name": r["product_name"],
+                "risk_level": r["risk_level"],
+                "current_value": r["current_value"],
+                "industries": [],
+            },
+        )
+        if r["industry_code"] is not None:
+            item["industries"].append(_industry_item(r))
+    return list(out.values())
+
+
+async def product_industries(client: Neo4jClient, product_ids: list[int]) -> dict[int, dict[str, Any]]:
+    """产品 → 行业（带权重）→ 市场，以及基金经理。没有查到的产品不在返回里。"""
+    out: dict[int, dict[str, Any]] = {}
+    for r in await client.read(_PRODUCT_INDUSTRIES, pids=list(product_ids)):
+        item = out.setdefault(
+            r["product_id"],
+            {
+                "product_id": r["product_id"],
+                "product_name": r["product_name"],
+                "risk_level": r["risk_level"],
+                "manager_id": r["manager_id"],
+                "manager": r["manager"],
+                "industries": [],
+            },
+        )
+        if r["industry_code"] is not None:
+            item["industries"].append(_industry_item(r))
+    return out
+
+
+async def suitable_products_for_customer(client: Neo4jClient, customer_id: int) -> list[dict[str, Any]]:
+    """图谱里 客户 → 风险等级 ← SUITABLE_FOR ← 产品。只用于展示，推荐和下单的适当性判断不看它（架构 4.1）。"""
+    return await client.read(_SUITABLE_FOR_CUSTOMER, cid=customer_id)
+
+
+async def common_holdings(client: Neo4jClient, customer_a: int, customer_b: int) -> list[dict[str, Any]]:
+    return await client.read(_COMMON_HOLDINGS, a=customer_a, b=customer_b)
+
+
+async def manager_products(client: Neo4jClient, manager: str) -> list[dict[str, Any]]:
+    """某位基金经理（编号或姓名）管理的全部产品。"""
+    return await client.read(_MANAGER_PRODUCTS, key=manager)
+
+
+async def industry_products(client: Neo4jClient, industry: str) -> list[dict[str, Any]]:
+    """某个行业（编码或名称）覆盖的产品，按行业权重从高到低。"""
+    return await client.read(_INDUSTRY_PRODUCTS, key=industry)
+
+
+async def entity_dictionary(client: Neo4jClient) -> dict[str, list[dict[str, str]]]:
+    """GraphRAG 实体识别用的词典：行业和基金经理（客户、产品的名称从 MySQL 取）。"""
+    out: dict[str, list[dict[str, str]]] = {"industry": [], "manager": []}
+    for r in await client.read(_ENTITY_DICTIONARY):
+        out[r["kind"]].append({"code": r["code"], "name": r["name"]})
+    return out
