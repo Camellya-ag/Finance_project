@@ -124,7 +124,11 @@ def to_jsonable(value: Any) -> Any:
     if value is None or isinstance(value, bool | int | float | str):
         return value
     if isinstance(value, Decimal):
-        return int(value) if value == value.to_integral_value() and value.as_tuple().exponent >= 0 else float(value)
+        # 整数（COUNT、整数列的 SUM）给 int；带小数的（金额、份额、占比）按字符串原样给，保留末尾的 0，
+        # 不经浮点（金额按字符串显示的口径，前端画图时再转数字）
+        if value.as_tuple().exponent >= 0:
+            return int(value)
+        return str(value)
     if isinstance(value, datetime):
         return value.strftime("%Y-%m-%d %H:%M:%S")
     if isinstance(value, date):

@@ -62,7 +62,9 @@ def test_to_jsonable_normalises_db_types():
     from decimal import Decimal
 
     assert to_jsonable(Decimal("12")) == 12
-    assert to_jsonable(Decimal("12.50")) == 12.5
+    assert to_jsonable(Decimal("12.50")) == "12.50"  # 金额按字符串原样，保留末尾 0
+    assert to_jsonable(Decimal("0.3333")) == "0.3333"
+    assert to_jsonable(Decimal("1E+2")) == 100
     assert to_jsonable(date(2026, 12, 5)) == "2026-12-05"
     assert to_jsonable(datetime(2026, 12, 5, 9, 30)) == "2026-12-05 09:30:00"
     assert to_jsonable(None) is None
