@@ -28,6 +28,21 @@ function updateViewport() { compactViewport.value = viewportQuery.matches }
 onMounted(() => { updateViewport(); viewportQuery.addEventListener('change', updateViewport) })
 onUnmounted(() => viewportQuery.removeEventListener('change', updateViewport))
 
+// 「减弱透明」开关：给 html 加 class 切换全站玻璃为实底，状态持久化到 localStorage；
+// 只改 CSS 变量与 class，不重建组件树，切换不丢失对话记录和滚动位置。
+const REDUCE_KEY = 'jr_reduce_transparency'
+const reduceTransparency = ref(localStorage.getItem(REDUCE_KEY) === '1')
+watch(reduceTransparency, (on) => {
+  document.documentElement.classList.toggle('reduce-transparency', on)
+  localStorage.setItem(REDUCE_KEY, on ? '1' : '0')
+}, { immediate: true })
+
+// 顶栏玻璃滚动加深：只切换 class（背景与投影变化），内容位置不动。
+const headerScrolled = ref(false)
+function onShellScroll() { headerScrolled.value = window.scrollY > 8 }
+onMounted(() => { onShellScroll(); window.addEventListener('scroll', onShellScroll, { passive: true }) })
+onUnmounted(() => window.removeEventListener('scroll', onShellScroll))
+
 // 统一提示：store.notify 仍只改状态，这里用 ElMessage 呈现（错误 4.5s，成功 3s）
 watch(() => store.toast, (toast) => {
   if (!toast) return
@@ -127,7 +142,7 @@ function logout() {
     </el-aside>
 
     <el-container direction="vertical" class="wealth-content">
-      <el-header height="64px" class="wealth-header">
+      <el-header height="64px" class="wealth-header" :class="{ 'is-scrolled': headerScrolled }">
         <el-breadcrumb :separator-icon="ChevronRight" class="wealth-breadcrumb">
           <el-breadcrumb-item>{{ currentGroup }}</el-breadcrumb-item>
           <el-breadcrumb-item><b class="crumb-current">{{ currentTitle }}</b></el-breadcrumb-item>
@@ -152,6 +167,15 @@ function logout() {
           <el-badge v-if="USE_MOCK" is-dot>
             <el-button circle title="通知" aria-label="通知" @click="store.notify('当前有 3 条待处理预警')"><Bell :size="15" /></el-button>
           </el-badge>
+          <div class="reduce-switch" title="开启后全站玻璃效果改为实底，刷新后保持">
+            <label for="reduce-transparency-switch">减弱透明</label>
+            <el-switch
+              id="reduce-transparency-switch"
+              v-model="reduceTransparency"
+              size="small"
+              aria-label="减弱透明"
+            />
+          </div>
           <div class="user-block">
             <el-avatar :size="34" class="user-avatar" :title="store.user?.name">{{ store.currentRole.initials }}</el-avatar>
             <div class="user-meta">

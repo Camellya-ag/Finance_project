@@ -27,6 +27,19 @@
   --purple-soft: #f2ecff;
   --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 22px rgba(15, 23, 42, 0.04);
   --radius: 14px;
+
+  /* ---------- 毛玻璃设计令牌 ----------
+     默认（无 backdrop-filter 时）必须可读：浅色层不透明度不低于约 0.8，
+     再由 @supports 增强时降低不透明度、靠模糊补回层次。 */
+  --glass-bg: rgba(255, 255, 255, 0.86);          /* 浅色雾面玻璃（卡片、面板、标题条） */
+  --glass-bg-strong: rgba(255, 255, 255, 0.96);   /* 浮层玻璃（弹窗、下拉、抽屉） */
+  --glass-border: rgba(255, 255, 255, 0.55);      /* 半透明白边 */
+  --glass-blur: 14px;
+  --glass-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 10px 32px rgba(15, 23, 42, 0.08);
+  --glass-sidebar-bg: rgba(11, 23, 48, 0.9);      /* 侧栏深藏青玻璃 */
+  --glass-header-bg: rgba(255, 255, 255, 0.88);   /* 顶栏浅色玻璃 */
+  --glass-header-bg-scrolled: rgba(255, 255, 255, 0.95);
+  --solid-inset-bg: rgba(255, 255, 255, 0.94);    /* 实底内层（表格、代码、长文外层容器） */
 }
 
 /* ---------- Element Plus 主题覆盖（品牌色：藏青 + 金色） ----------
@@ -66,6 +79,22 @@ body {
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
 }
+/* ---------- 底图：低饱和藏青 + 金色光斑 ----------
+   固定在视口（fixed 伪元素），不随内容滚动抖动；本身不放文字，
+   作用是给玻璃面板提供可透出的明暗变化。 */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(58vw 42vh at 88% -6%, rgba(201, 168, 76, 0.16), transparent 62%),
+    radial-gradient(46vw 40vh at -8% 12%, rgba(41, 71, 119, 0.13), transparent 66%),
+    radial-gradient(40vw 34vh at 60% 108%, rgba(28, 53, 93, 0.1), transparent 64%),
+    radial-gradient(26vw 24vh at 38% 46%, rgba(220, 192, 113, 0.07), transparent 70%),
+    linear-gradient(168deg, #f4f6fa 0%, #eef1f8 52%, #f2f0e9 100%);
+}
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
 a { color: inherit; text-decoration: none; }
@@ -73,35 +102,154 @@ a { color: inherit; text-decoration: none; }
 ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
 
+/* ---------- 玻璃工具类 ----------
+   .glass        浅色雾面：卡片、面板、页面分区外框
+   .glass-strong 浮层玻璃：弹窗、抽屉、下拉，比卡片更不透
+   .solid-inset  实底内层：表格、代码、长文、输入框等需要最高对比度的内容 */
+.glass {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+.glass-strong {
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+.solid-inset {
+  background: var(--solid-inset-bg);
+  border: 1px solid var(--border);
+}
+
+/* 支持 backdrop-filter 的浏览器：降低不透明度并加模糊，玻璃感生效 */
+@supports (backdrop-filter: blur(1px)) {
+  :root {
+    --glass-bg: rgba(255, 255, 255, 0.66);
+    --glass-bg-strong: rgba(255, 255, 255, 0.82);
+    --glass-sidebar-bg: rgba(11, 23, 48, 0.78);
+    --glass-header-bg: rgba(255, 255, 255, 0.72);
+    --glass-header-bg-scrolled: rgba(255, 255, 255, 0.9);
+  }
+  .glass-backdrop { backdrop-filter: blur(var(--glass-blur)) saturate(1.35); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.35); }
+}
+
+/* ---------- 减弱透明：顶栏开关给 html 加 .reduce-transparency ----------
+   全站玻璃改实底；同时尊重系统的 prefers-reduced-transparency。 */
+html.reduce-transparency {
+  --glass-bg: rgba(255, 255, 255, 0.98);
+  --glass-bg-strong: rgba(255, 255, 255, 0.99);
+  --glass-sidebar-bg: rgba(11, 23, 48, 0.99);
+  --glass-header-bg: rgba(255, 255, 255, 0.98);
+  --glass-header-bg-scrolled: rgba(255, 255, 255, 0.99);
+  --solid-inset-bg: #ffffff;
+  --glass-border: var(--border);
+}
+html.reduce-transparency .glass-backdrop,
+html.reduce-transparency .wealth-sidebar,
+html.reduce-transparency .wealth-header,
+html.reduce-transparency .el-overlay-dialog .el-dialog,
+html.reduce-transparency .el-drawer {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-bg: rgba(255, 255, 255, 0.98);
+    --glass-bg-strong: rgba(255, 255, 255, 0.99);
+    --glass-sidebar-bg: rgba(11, 23, 48, 0.99);
+    --glass-header-bg: rgba(255, 255, 255, 0.98);
+    --glass-header-bg-scrolled: rgba(255, 255, 255, 0.99);
+    --glass-border: var(--border);
+  }
+  .glass-backdrop { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+}
+
+/* 窄屏：减小模糊半径，控制同屏模糊成本 */
+@media (max-width: 768px) {
+  :root { --glass-blur: 8px; }
+}
+
+/* ---------- 焦点环：深色侧栏与浅色卡片上都可见（藏青描边 + 金色光晕） ---------- */
+:focus-visible {
+  outline: 2px solid var(--navy-600);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 4px rgba(201, 168, 76, 0.45);
+}
+.wealth-sidebar :focus-visible, .login-brand :focus-visible {
+  outline-color: var(--gold-400);
+  box-shadow: 0 0 0 4px rgba(11, 23, 48, 0.55);
+}
+/* Element 输入类控件的焦点态交给组件自身边框/阴影，去掉双环 */
+.el-input :focus-visible, .el-textarea :focus-visible,
+.el-select :focus-visible, .el-radio :focus-visible, .el-checkbox :focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+/* ---------- 动效口径：120–200ms 缓出，只过渡 surface 属性 ---------- */
+.el-button, .el-tag, .el-switch, .el-radio-button__inner, .el-menu-item, .el-pagination button, .el-pager li {
+  transition-property: opacity, transform, background-color, box-shadow, color, border-color;
+  transition-duration: 160ms;
+  transition-timing-function: ease-out;
+}
+.el-button:not(.is-disabled):active { transform: translateY(1px); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+  .el-button:not(.is-disabled):active { transform: none; }
+}
+
 /* ---------- Element Plus 外壳与品牌 ---------- */
 .wealth-shell { min-height: 100vh; }
 .wealth-sidebar {
-  background: linear-gradient(180deg, var(--navy-900), var(--navy-800));
+  background: linear-gradient(180deg, rgba(11,23,48,.6), rgba(18,36,68,.55)), var(--glass-sidebar-bg);
+  background-color: var(--glass-sidebar-bg);
   color: #e2e8f0; display: flex; flex-direction: column;
   position: sticky; top: 0; height: 100vh; flex-shrink: 0;
-  border-right: 1px solid rgba(201,168,76,.14);
+  border-right: 1px solid rgba(201,168,76,.18);
+}
+@supports (backdrop-filter: blur(1px)) {
+  .wealth-sidebar { backdrop-filter: blur(var(--glass-blur)) saturate(1.3); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.3); }
 }
 .brand { display: flex; align-items: center; gap: 11px; padding: 22px 18px 20px; border-bottom: 1px solid rgba(255,255,255,.07); }
 .brand-mark { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 10px; background: linear-gradient(135deg, var(--gold-400), var(--gold-500)); color: var(--navy-900); display: grid; place-items: center; }
 .brand-name { font-size: 15px; font-weight: 700; color: #fff; white-space: nowrap; }
 .brand-sub { font-size: 10px; color: rgba(255,255,255,.42); margin-top: 2px; white-space: nowrap; }
-.wealth-sidebar .el-menu { flex: 1; overflow-y: auto; border-right: none; --el-menu-item-height: 42px; --el-menu-hover-bg-color: rgba(255,255,255,.06); }
+.wealth-sidebar .el-menu { flex: 1; overflow-y: auto; border-right: none; --el-menu-item-height: 42px; --el-menu-hover-bg-color: rgba(255,255,255,.07); }
 .wealth-sidebar .el-menu:not(.el-menu--collapse) { width: 247px; }
 .wealth-sidebar .el-menu--collapse { width: 71px; }
 .wealth-sidebar .el-menu-item { font-size: 13px; }
-.wealth-sidebar .el-menu-item.is-active { background: rgba(201,168,76,.12); box-shadow: inset 3px 0 var(--gold-500); }
+.wealth-sidebar .el-menu-item.is-active { background: rgba(18,36,68,.82); box-shadow: inset 3px 0 var(--gold-500); }
 .wealth-sidebar .el-menu-item-group__title { color: rgba(255,255,255,.4); font-size: 11px; }
 .wealth-sidebar .el-menu--collapse .el-menu-item-group__title { padding: 0; }
 .sidebar-footer { padding: 14px 16px 20px; border-top: 1px solid rgba(255,255,255,.07); }
 .wealth-content { min-width: 0; }
 .wealth-header {
-  background: rgba(255,255,255,.92); backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between;
+  background: var(--glass-header-bg);
+  border-bottom: 1px solid rgba(255,255,255,.5);
+  box-shadow: 0 1px 2px rgba(15,23,42,.04);
+  display: flex; align-items: center; justify-content: space-between;
   padding: 0 28px; position: sticky; top: 0; z-index: 20;
+  transition: background-color 200ms ease-out, box-shadow 200ms ease-out;
 }
+@supports (backdrop-filter: blur(1px)) {
+  .wealth-header { backdrop-filter: blur(var(--glass-blur)) saturate(1.4); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.4); }
+}
+/* 滚动后不透明度略升，提升可读性；内容位置不动（只改背景与投影） */
+.wealth-header.is-scrolled { background: var(--glass-header-bg-scrolled); box-shadow: 0 2px 14px rgba(15,23,42,.09); }
+html.reduce-transparency .wealth-header, html.reduce-transparency .wealth-sidebar {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html.reduce-transparency .wealth-sidebar { background: var(--glass-sidebar-bg); }
 .topbar-right { display: flex; align-items: center; gap: 14px; }
 .role-switch { display: flex; align-items: center; gap: 8px; }
 .role-switch label { font-size: 11px; color: var(--muted); }
+.reduce-switch { display: flex; align-items: center; gap: 7px; }
+.reduce-switch label { font-size: 11px; color: var(--text-secondary); white-space: nowrap; }
 .avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--navy-700); color: var(--gold-400); font-weight: 700; font-size: 13px; }
 .page-content.el-main { padding: 26px 28px 40px; max-width: 1560px; width: 100%; margin: 0 auto; overflow: visible; }
 
@@ -111,9 +259,18 @@ a { color: inherit; text-decoration: none; }
 .page-title { font-size: 22px; font-weight: 700; color: var(--navy-900); margin: 0 0 6px; letter-spacing: -.2px; }
 .page-desc { color: var(--muted); font-size: 12.5px; margin: 0; }
 .page-actions { display: flex; gap: 10px; align-items: center; }
-.page-header.el-page-header { margin-bottom: 18px; }
+/* 统一页面标题条：浅色雾面（半透明实底模拟，不占模糊层） */
+.page-header.el-page-header {
+  margin-bottom: 18px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  border-radius: var(--radius);
+  padding: 13px 18px;
+}
 .page-header .el-page-header__back { display: none; }
 .page-header .el-page-header__icon { display: none; }
+.page-header .el-page-header__header { padding: 0; }
 .page-title-text { font-size: 20px; font-weight: 700; color: var(--navy-900); letter-spacing: -.2px; }
 .page-header .el-page-header__extra { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .row { display: flex; align-items: center; gap: 10px; }
@@ -126,17 +283,59 @@ a { color: inherit; text-decoration: none; }
 .mt-8 { margin-top: 8px; }.mt-12 { margin-top: 12px; }.mt-16 { margin-top: 16px; }.mt-24 { margin-top: 24px; }
 .mb-12 { margin-bottom: 12px; }.mb-16 { margin-bottom: 16px; }
 
+/* ---------- 卡片：半透明实底 + 半透明白边 + 细投影 ----------
+   按性能口径卡片不开模糊，用不透明度 ≥ 0.66 的实色透出底图光感。 */
+.el-card.el-card {
+  --el-card-border-radius: 14px;
+  --el-card-padding: 20px;
+  --el-card-border-color: var(--glass-border);
+  min-width: 0;
+  background: var(--glass-bg);
+  box-shadow: var(--glass-shadow);
+}
+html.reduce-transparency .el-card.el-card { background: rgba(255,255,255,.98); }
+/* 消息里的结构化块（推荐、持仓、SQL 结果等）：实底内层，保住对比度 */
+.msg-block.el-card.el-card, .msg-block .el-card.el-card { background: var(--solid-inset-bg); border-color: var(--border); }
+.el-card__header h2, .el-card__header h3 { margin: 0; }
+.el-card__header .row { flex-wrap: wrap; }
+
+/* ---------- 浮层：弹窗、抽屉、下拉、提示比卡片更不透，遮罩轻度模糊 ---------- */
+.el-overlay { backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); background-color: rgba(15, 23, 42, 0.32); }
+.el-overlay-dialog .el-dialog, .el-drawer, .el-message-box {
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+@supports (backdrop-filter: blur(1px)) {
+  .el-overlay-dialog .el-dialog, .el-drawer, .el-message-box {
+    backdrop-filter: blur(var(--glass-blur)) saturate(1.3);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.3);
+  }
+}
+.el-popper.is-light, .el-select-dropdown, .el-dropdown-menu {
+  background: var(--glass-bg-strong) !important;
+  border-color: var(--glass-border) !important;
+}
+/* 浮层内的表单输入框、表格保持实底 */
+.el-dialog .el-input__wrapper, .el-drawer .el-input__wrapper,
+.el-dialog .el-textarea__inner, .el-drawer .el-textarea__inner,
+.el-message-box .el-input__wrapper {
+  background: #fff;
+}
+
 /* ---------- Chat ---------- */
-.chat-layout { align-items: flex-start; }
+.chat-layout { align-items: stretch; }
 .chat-card.el-card { display: flex; flex-direction: column; height: calc(100vh - 190px); min-height: 580px; overflow: hidden; }
 .chat-card > .el-card__body { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 0; }
 .chat-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .chat-agent { display: flex; align-items: center; gap: 11px; }
 .chat-agent-icon { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; color: #fff; }
 .chat-agent-name { font-weight: 700; font-size: 14px; color: var(--navy-900); }
-.chat-agent-status { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); margin-top: 2px; }
-.chat-body { flex: 1; overflow-y: auto; padding: 20px 22px; background: #fbfcfe; }
-.chat-date { text-align: center; font-size: 10.5px; color: var(--muted); margin: 0 0 18px; }
+.chat-agent-status { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
+/* 消息列表区透出底图光感的轻玻璃 */
+.chat-body { flex: 1; overflow-y: auto; padding: 20px 22px; background: rgba(248, 250, 253, 0.42); }
+html.reduce-transparency .chat-body { background: var(--surface-soft); }
+.chat-date { text-align: center; font-size: 10.5px; color: var(--text-secondary); margin: 0 0 18px; }
 .msg { display: flex; gap: 10px; margin-bottom: 20px; align-items: flex-start; }
 .msg.user { flex-direction: row-reverse; }
 .msg-avatar.el-avatar { flex: 0 0 30px; border-radius: 9px; font-size: 11px; font-weight: 700; color: #fff; }
@@ -144,16 +343,21 @@ a { color: inherit; text-decoration: none; }
 .status-dot-anchor { display: inline-block; width: 0; height: 8px; }
 .msg-content { max-width: min(680px, 82%); min-width: 0; }
 .msg.user .msg-content { display: flex; flex-direction: column; align-items: flex-end; }
+/* 用户气泡藏青实底白字，助手气泡白色实底 */
 .bubble { padding: 11px 15px; border-radius: 12px; font-size: 13px; line-height: 1.8; background: #fff; border: 1px solid var(--border); color: var(--text-secondary); }
 .msg.user .bubble { background: var(--navy-800); border-color: var(--navy-800); color: #fff; border-bottom-right-radius: 3px; }
 .msg.assistant .bubble { border-bottom-left-radius: 3px; }
-.msg-time { font-size: 10px; color: var(--muted); margin-top: 5px; }
+.msg-time { font-size: 10px; color: var(--text-secondary); margin-top: 5px; }
 .msg-block { margin-top: 10px; }
 .typing span { display: inline-block; width: 5px; height: 5px; margin: 0 2px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite; }
 .typing span:nth-child(2) { animation-delay: .18s; }.typing span:nth-child(3) { animation-delay: .36s; }
 @keyframes blink { 0%, 60%, 100% { opacity: .25; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
-.chat-input { border-top: 1px solid var(--border); padding: 13px 16px 14px; background: #fff; }
-.quick-prompts { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 10px; }
+/* 输入区：玻璃条固定在对话区底部，输入框本身实底 */
+.chat-input { border-top: 1px solid var(--glass-border); padding: 13px 16px 14px; background: var(--glass-bg); }
+.chat-input .el-textarea__inner { background: #fff; }
+/* 建议问题：横向滚动一行，不挤版 */
+.quick-prompts { display: flex; gap: 7px; flex-wrap: nowrap; overflow-x: auto; margin-bottom: 10px; padding-bottom: 3px; scrollbar-width: thin; }
+.quick-prompts .el-button { flex: 0 0 auto; }
 .quick-prompts .el-button + .el-button { margin-left: 0; }
 .input-row { display: flex; gap: 10px; align-items: flex-end; }
 .input-row .el-textarea { flex: 1; }
@@ -163,8 +367,16 @@ a { color: inherit; text-decoration: none; }
 
 .source-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 11.5px; padding: 3px 0; color: var(--text-secondary); }
 
+/* SQL 代码块：深色实底，不开透明 */
 .code-block { background: #0f1b33; color: #d8e3f5; border-radius: 9px; padding: 13px 15px; font-family: 'SFMono-Regular', Consolas, monospace; font-size: 11.5px; line-height: 1.75; overflow-x: auto; white-space: pre; }
 .code-head { display: flex; align-items: center; justify-content: space-between; background: rgba(255,255,255,.07); margin: -13px -15px 12px; padding: 7px 15px; font-size: 10.5px; color: var(--gold-400); letter-spacing: .6px; }
+
+/* ---------- 表格保持实底（Element 变量统一收口） ---------- */
+.el-table { --el-table-bg-color: #fff; --el-table-tr-bg-color: #fff; --el-table-header-bg-color: #f7f9fc; background: #fff; }
+
+/* ---------- 空状态统一 ---------- */
+.el-empty { padding: 32px 0; }
+.el-empty__description p { color: var(--text-secondary); font-size: 12.5px; }
 
 /* ---------- Modal / Drawer ---------- */
 
@@ -180,6 +392,10 @@ a { color: inherit; text-decoration: none; }
   .page-heading { align-items: flex-start; flex-wrap: wrap; }
   .page-actions { flex-wrap: wrap; }
   .topbar-right { gap: 8px; }
+  .reduce-switch label { display: none; }
+}
+@media (max-width: 768px) {
+  .page-header.el-page-header { padding: 11px 14px; }
 }
 
 /* ---------- Element Plus 微调（页面手写控件迁移） ----------
@@ -188,13 +404,12 @@ a { color: inherit; text-decoration: none; }
 .el-drawer__body { padding: 0; }
 .el-table .num { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--navy-800); }
 
-/* 组件主题与弹性布局；不复刻卡片、进度或描述列表结构。 */
-.el-card.el-card { --el-card-border-radius: 14px; --el-card-padding: 20px; min-width: 0; }
-.el-card__header h2, .el-card__header h3 { margin: 0; }
-.el-card__header .row { flex-wrap: wrap; }
 .el-row { row-gap: 16px; }
 .el-col { min-width: 0; }
 .row > .el-button + .el-button, .quick-prompts .el-button + .el-button { margin-left: 0; }
 .quick-prompts .el-button { margin-left: 0; }
 .el-form.row { flex-wrap: wrap; }
 .el-descriptions__content { overflow-wrap: anywhere; }
+/* 输入框实底（页面级与浮层级一致） */
+.el-input__wrapper { background-color: #fff; }
+.el-textarea__inner { background-color: #fff; }
