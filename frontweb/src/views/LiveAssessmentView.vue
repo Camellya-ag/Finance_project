@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { ClipboardCheck, Search } from 'lucide-vue-next'
+import { Search } from 'lucide-vue-next'
 import api from '../api/index.js'
 import { store } from '../store.js'
 
@@ -103,10 +103,10 @@ onMounted(async () => {
 
 <template>
   <div>
-    <div class="page-heading">
-      <div><h1 class="page-title">风险测评问卷</h1><p class="page-desc">分数与等级由服务端评定，本页只展示服务端结果。</p></div>
-      <ClipboardCheck :size="24" />
-    </div>
+    <el-page-header class="page-header" @back="() => {}">
+      <template #content><span class="page-title-text">风险测评问卷</span></template>
+      <template #extra><el-text type="info" size="small">分数与等级由服务端评定，本页只展示服务端结果。</el-text></template>
+    </el-page-header>
 
     <el-card shadow="never" class="mb-16" v-if="!isCustomer">
       <el-form class="row" inline @submit.prevent="applyCustomer">

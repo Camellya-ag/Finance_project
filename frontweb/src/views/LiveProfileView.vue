@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { UsersRound, Search, Pencil, Plus, ShieldAlert } from 'lucide-vue-next'
+import { Search, Pencil, Plus, ShieldAlert } from 'lucide-vue-next'
 import api from '../api/index.js'
 import { store } from '../store.js'
 
@@ -167,10 +167,10 @@ onMounted(() => { if (isCustomer.value && store.customerId) load() })
 
 <template>
   <div>
-    <div class="page-heading">
-      <div><h1 class="page-title">客户画像</h1><p class="page-desc">画像字段、正式风险等级与有效期均由服务端返回。</p></div>
-      <UsersRound :size="24" />
-    </div>
+    <el-page-header class="page-header" @back="() => {}">
+      <template #content><span class="page-title-text">客户画像</span></template>
+      <template #extra><el-text type="info" size="small">画像字段、正式风险等级与有效期均由服务端返回。</el-text></template>
+    </el-page-header>
 
     <el-card shadow="never" class="mb-16" v-if="!isCustomer">
       <el-form class="row" inline @submit.prevent="load">

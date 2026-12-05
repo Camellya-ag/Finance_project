@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
-import { PackageOpen, Search, ShieldCheck } from 'lucide-vue-next'
+import { Search, ShieldCheck } from 'lucide-vue-next'
 import api, { USE_MOCK } from '../api/index.js'
 import { store } from '../store.js'
 
@@ -119,10 +119,10 @@ onMounted(load)
 
 <template>
   <div>
-    <div class="page-heading">
-      <div><h1 class="page-title">产品目录与适当性检查</h1><p class="page-desc">查看产品资料，适当性结论由服务端返回。</p></div>
-      <PackageOpen :size="24" />
-    </div>
+    <el-page-header class="page-header" @back="() => {}">
+      <template #content><span class="page-title-text">产品目录与适当性检查</span></template>
+      <template #extra><el-text type="info" size="small">查看产品资料，适当性结论由服务端返回。</el-text></template>
+    </el-page-header>
     <el-alert v-if="listError" class="mb-16" type="error" :title="listError" :closable="false" show-icon />
     <el-card shadow="never" class="mb-16"><el-form class="filter-bar" inline @submit.prevent="search">
       <el-form-item>

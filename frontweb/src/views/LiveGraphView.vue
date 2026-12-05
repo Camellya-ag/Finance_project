@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { Network, Search, Share2 } from 'lucide-vue-next'
+import { Search, Share2 } from 'lucide-vue-next'
 import api from '../api/index.js'
 import { store } from '../store.js'
 
@@ -111,10 +111,10 @@ onMounted(loadStats)
 
 <template>
   <div>
-    <div class="page-heading">
-      <div><h1 class="page-title">知识图谱</h1><p class="page-desc">节点与关系统计、客户四层子图（客户 → 产品 → 行业 → 市场）均由图库返回。</p></div>
-      <Network :size="24" />
-    </div>
+    <el-page-header class="page-header" @back="() => {}">
+      <template #content><span class="page-title-text">知识图谱</span></template>
+      <template #extra><el-text type="info" size="small">节点与关系统计、客户四层子图（客户 → 产品 → 行业 → 市场）均由图库返回。</el-text></template>
+    </el-page-header>
 
     <el-card class="mb-16" v-loading="statsLoading">
       <template #header><div class="between wrap">

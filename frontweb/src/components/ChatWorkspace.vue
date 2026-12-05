@@ -222,7 +222,7 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory })
           </div>
           <div>
             <div class="chat-agent-name">{{ agentName }}</div>
-            <div class="chat-agent-status"><span class="dot"></span> {{ streaming ? 'SSE 流式输出中…' : '在线' }} · {{ agentSubtitle || (USE_MOCK ? 'Mock 推理服务已就绪' : '客服服务已连接') }}</div>
+            <div class="chat-agent-status"><el-badge is-dot type="success" class="status-dot"><span class="status-dot-anchor"></span></el-badge> {{ streaming ? 'SSE 流式输出中…' : '在线' }} · {{ agentSubtitle || (USE_MOCK ? 'Mock 推理服务已就绪' : '客服服务已连接') }}</div>
           </div>
         </div>
         <div class="row" style="gap:8px">
@@ -237,9 +237,9 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory })
         <div v-if="truncated" class="tiny muted mb-12">已超过 20 轮上下文窗口，最早轮次已截掉（FR-808）。</div>
 
         <div v-for="msg in messages" :key="msg.id" class="msg" :class="msg.role">
-          <div class="msg-avatar" :style="{ background: msg.role === 'user' ? '#94a3b8' : color }">
+          <el-avatar :size="30" shape="square" class="msg-avatar" :style="{ background: msg.role === 'user' ? '#94a3b8' : color }">
             {{ msg.role === 'user' ? '我' : 'AI' }}
-          </div>
+          </el-avatar>
           <div class="msg-content">
             <template v-for="(block, index) in msg.blocks" :key="index">
               <div v-if="block.type === 'text'" class="bubble">{{ block.content }}</div>
@@ -372,7 +372,7 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory })
         </div>
 
         <div v-if="typing" class="msg assistant">
-          <div class="msg-avatar" :style="{ background: color }">AI</div>
+          <el-avatar :size="30" shape="square" class="msg-avatar" :style="{ background: color }">AI</el-avatar>
           <div class="bubble typing"><span></span><span></span><span></span></div>
         </div>
       </div>

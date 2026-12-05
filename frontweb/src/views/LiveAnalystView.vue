@@ -21,16 +21,14 @@ const views = [
 
 <template>
   <div>
-    <div class="page-heading">
-      <div>
-        <h1 class="page-title">数据分析 Agent</h1>
-        <p class="page-desc">NL2SQL · 服务端只读白名单校验与行范围改写 · 结果最多 100 行、解读仅取前 10 行</p>
-      </div>
-      <div class="page-actions">
+    <el-page-header class="page-header" @back="() => {}">
+      <template #content><span class="page-title-text">数据分析 Agent</span></template>
+      <template #extra>
         <el-tag size="small" color="#f2ecff" style="color:#7c3aed;border-color:#e3d5ff"><ShieldCheck :size="12" style="margin-right:3px" /> 仅允许 SELECT</el-tag>
-        <el-tag size="small" type="info" effect="plain">最多 100 行 · LLM 前 10 行</el-tag>
-      </div>
-    </div>
+        <el-tag size="small" type="info" effect="plain" style="margin-left:8px">最多 100 行 · LLM 前 10 行</el-tag>
+      </template>
+    </el-page-header>
+    <div class="mb-16"><el-text type="info" size="small">NL2SQL · 服务端只读白名单校验与行范围改写 · 结果最多 100 行、解读仅取前 10 行</el-text></div>
     <ChatWorkspace
       agent-name="数据分析"
       agent-subtitle="SQL 生成 · 只读执行 · 解读"
