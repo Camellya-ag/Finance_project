@@ -121,6 +121,9 @@ class Settings(BaseSettings):
     # ---- 适当性（架构 4.1）----
     SUITABILITY_MATRIX_FILE: str = "suitability.yaml"  # 相对 app/config_data/
 
+    # ---- GraphRAG 融合权重与推荐排序权重（架构 4.8）----
+    WEIGHTS_FILE: str = "weights.yaml"  # 相对 app/config_data/
+
     @field_validator("LOG_DIR", mode="after")
     @classmethod
     def _resolve_log_dir(cls, value: Path) -> Path:
