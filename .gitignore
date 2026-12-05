@@ -28,3 +28,7 @@ frontweb/login.yaml
 frontweb/.verify-*.mjs
 frontweb/dist/
 frontweb/.env.local
+
+# Claude Code 本机设置与会话 worktree
+.claude/settings.local.json
+.claude/worktrees/
