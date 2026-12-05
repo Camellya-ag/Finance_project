@@ -1,0 +1,398 @@
+{
+  "_说明": "图谱 Mock 数据（表设计第六节）：行业、市场、基金经理没有 MySQL 来源，由 scripts/import_graph.py 读取本文件。product_industries 以 product_code 为键，同一产品的 weight 合计为 1；fund_managers.name 与 fin_product.fund_manager 一一对应；since 为基金经理的任职日期，该经理管理的每只产品共用。",
+  "markets": [
+    {
+      "market_code": "CN_A",
+      "market_name": "A股市场"
+    },
+    {
+      "market_code": "HK",
+      "market_name": "港股市场"
+    },
+    {
+      "market_code": "US",
+      "market_name": "美股市场"
+    },
+    {
+      "market_code": "CN_BOND",
+      "market_name": "银行间债券市场"
+    }
+  ],
+  "industries": [
+    {
+      "industry_code": "IND_FIN",
+      "industry_name": "金融",
+      "market_code": "CN_A"
+    },
+    {
+      "industry_code": "IND_CONS",
+      "industry_name": "消费",
+      "market_code": "CN_A"
+    },
+    {
+      "industry_code": "IND_MED",
+      "industry_name": "医药健康",
+      "market_code": "CN_A"
+    },
+    {
+      "industry_code": "IND_NEV",
+      "industry_name": "新能源",
+      "market_code": "CN_A"
+    },
+    {
+      "industry_code": "IND_SEMI",
+      "industry_name": "半导体",
+      "market_code": "CN_A"
+    },
+    {
+      "industry_code": "IND_MFG",
+      "industry_name": "高端制造",
+      "market_code": "CN_A"
+    },
+    {
+      "industry_code": "IND_RE",
+      "industry_name": "房地产",
+      "market_code": "CN_A"
+    },
+    {
+      "industry_code": "IND_UTIL",
+      "industry_name": "公用事业",
+      "market_code": "CN_A"
+    },
+    {
+      "industry_code": "IND_RES",
+      "industry_name": "资源能源",
+      "market_code": "CN_A"
+    },
+    {
+      "industry_code": "IND_HKINT",
+      "industry_name": "互联网平台",
+      "market_code": "HK"
+    },
+    {
+      "industry_code": "IND_USTECH",
+      "industry_name": "美股科技",
+      "market_code": "US"
+    },
+    {
+      "industry_code": "IND_FIXED",
+      "industry_name": "现金与固收",
+      "market_code": "CN_BOND"
+    }
+  ],
+  "fund_managers": [
+    {
+      "manager_id": "FM01",
+      "name": "王志远",
+      "experience_years": 12,
+      "return_rate": 2.1,
+      "since": "2014-03-10"
+    },
+    {
+      "manager_id": "FM02",
+      "name": "李明哲",
+      "experience_years": 15,
+      "return_rate": 4.8,
+      "since": "2011-07-01"
+    },
+    {
+      "manager_id": "FM03",
+      "name": "张海峰",
+      "experience_years": 18,
+      "return_rate": 9.6,
+      "since": "2009-05-18"
+    },
+    {
+      "manager_id": "FM04",
+      "name": "陈思睿",
+      "experience_years": 11,
+      "return_rate": 14.2,
+      "since": "2015-09-14"
+    },
+    {
+      "manager_id": "FM05",
+      "name": "刘振宇",
+      "experience_years": 13,
+      "return_rate": 11.8,
+      "since": "2013-02-25"
+    },
+    {
+      "manager_id": "FM06",
+      "name": "赵承德",
+      "experience_years": 20,
+      "return_rate": 7.4,
+      "since": "2006-11-06"
+    },
+    {
+      "manager_id": "FM07",
+      "name": "孙立新",
+      "experience_years": 9,
+      "return_rate": 1.9,
+      "since": "2017-04-12"
+    },
+    {
+      "manager_id": "FM08",
+      "name": "周雅琴",
+      "experience_years": 10,
+      "return_rate": 3.9,
+      "since": "2016-08-22"
+    },
+    {
+      "manager_id": "FM09",
+      "name": "吴建平",
+      "experience_years": 16,
+      "return_rate": 5.6,
+      "since": "2010-12-13"
+    },
+    {
+      "manager_id": "FM10",
+      "name": "郑晓楠",
+      "experience_years": 8,
+      "return_rate": 8.3,
+      "since": "2018-06-04"
+    },
+    {
+      "manager_id": "FM11",
+      "name": "何静怡",
+      "experience_years": 7,
+      "return_rate": 6.1,
+      "since": "2019-01-21"
+    },
+    {
+      "manager_id": "FM12",
+      "name": "冯国栋",
+      "experience_years": 14,
+      "return_rate": 8.9,
+      "since": "2012-10-09"
+    },
+    {
+      "manager_id": "FM13",
+      "name": "许文涛",
+      "experience_years": 6,
+      "return_rate": 10.7,
+      "since": "2020-03-16"
+    },
+    {
+      "manager_id": "FM14",
+      "name": "高慧敏",
+      "experience_years": 12,
+      "return_rate": 12.4,
+      "since": "2014-12-01"
+    },
+    {
+      "manager_id": "FM15",
+      "name": "林子轩",
+      "experience_years": 9,
+      "return_rate": 13.5,
+      "since": "2017-07-24"
+    }
+  ],
+  "product_industries": {
+    "F000001": {
+      "IND_FIXED": 1
+    },
+    "F000002": {
+      "IND_FIXED": 0.7,
+      "IND_FIN": 0.3
+    },
+    "F000003": {
+      "IND_FIN": 0.3,
+      "IND_CONS": 0.3,
+      "IND_MED": 0.2,
+      "IND_MFG": 0.2
+    },
+    "F000004": {
+      "IND_SEMI": 0.5,
+      "IND_MFG": 0.3,
+      "IND_NEV": 0.2
+    },
+    "F000005": {
+      "IND_USTECH": 0.5,
+      "IND_HKINT": 0.3,
+      "IND_MED": 0.2
+    },
+    "F000006": {
+      "IND_FIN": 0.4,
+      "IND_UTIL": 0.3,
+      "IND_RES": 0.3
+    },
+    "F000007": {
+      "IND_FIXED": 1
+    },
+    "F000008": {
+      "IND_FIXED": 0.8,
+      "IND_RE": 0.2
+    },
+    "F000009": {
+      "IND_FIN": 1
+    },
+    "F000010": {
+      "IND_FIN": 1
+    },
+    "F000011": {
+      "IND_FIN": 1
+    },
+    "F000012": {
+      "IND_FIXED": 1
+    },
+    "F000013": {
+      "IND_FIXED": 1
+    },
+    "F000014": {
+      "IND_FIXED": 0.8,
+      "IND_FIN": 0.2
+    },
+    "F000015": {
+      "IND_FIN": 1
+    },
+    "F000016": {
+      "IND_FIXED": 1
+    },
+    "F000017": {
+      "IND_FIXED": 1
+    },
+    "F000018": {
+      "IND_FIN": 1
+    },
+    "F000019": {
+      "IND_FIN": 1
+    },
+    "F000020": {
+      "IND_FIXED": 0.7,
+      "IND_FIN": 0.3
+    },
+    "F000021": {
+      "IND_FIXED": 0.6,
+      "IND_UTIL": 0.4
+    },
+    "F000022": {
+      "IND_FIXED": 0.5,
+      "IND_FIN": 0.5
+    },
+    "F000023": {
+      "IND_FIXED": 0.6,
+      "IND_RE": 0.4
+    },
+    "F000024": {
+      "IND_FIXED": 1
+    },
+    "F000025": {
+      "IND_FIXED": 0.7,
+      "IND_UTIL": 0.3
+    },
+    "F000026": {
+      "IND_RES": 0.6,
+      "IND_FIN": 0.4
+    },
+    "F000027": {
+      "IND_FIXED": 1
+    },
+    "F000028": {
+      "IND_FIN": 0.4,
+      "IND_CONS": 0.3,
+      "IND_UTIL": 0.3
+    },
+    "F000029": {
+      "IND_FIN": 0.5,
+      "IND_RES": 0.3,
+      "IND_MFG": 0.2
+    },
+    "F000030": {
+      "IND_FIN": 0.3,
+      "IND_CONS": 0.3,
+      "IND_MED": 0.2,
+      "IND_UTIL": 0.2
+    },
+    "F000031": {
+      "IND_FIN": 0.35,
+      "IND_CONS": 0.25,
+      "IND_MED": 0.15,
+      "IND_MFG": 0.15,
+      "IND_NEV": 0.1
+    },
+    "F000032": {
+      "IND_CONS": 0.4,
+      "IND_MED": 0.3,
+      "IND_MFG": 0.3
+    },
+    "F000033": {
+      "IND_RE": 0.6,
+      "IND_FIN": 0.4
+    },
+    "F000034": {
+      "IND_FIXED": 0.5,
+      "IND_FIN": 0.3,
+      "IND_CONS": 0.2
+    },
+    "F000035": {
+      "IND_FIN": 0.5,
+      "IND_CONS": 0.3,
+      "IND_MED": 0.2
+    },
+    "F000036": {
+      "IND_CONS": 0.5,
+      "IND_MFG": 0.5
+    },
+    "F000037": {
+      "IND_CONS": 0.7,
+      "IND_MED": 0.3
+    },
+    "F000038": {
+      "IND_MED": 0.8,
+      "IND_CONS": 0.2
+    },
+    "F000039": {
+      "IND_NEV": 0.7,
+      "IND_MFG": 0.3
+    },
+    "F000040": {
+      "IND_SEMI": 0.4,
+      "IND_NEV": 0.3,
+      "IND_MED": 0.3
+    },
+    "F000041": {
+      "IND_FIN": 0.2,
+      "IND_SEMI": 0.2,
+      "IND_MFG": 0.2,
+      "IND_CONS": 0.2,
+      "IND_NEV": 0.2
+    },
+    "F000042": {
+      "IND_HKINT": 0.6,
+      "IND_FIN": 0.2,
+      "IND_CONS": 0.2
+    },
+    "F000043": {
+      "IND_RE": 0.7,
+      "IND_UTIL": 0.3
+    },
+    "F000044": {
+      "IND_USTECH": 0.8,
+      "IND_HKINT": 0.2
+    },
+    "F000045": {
+      "IND_SEMI": 0.8,
+      "IND_MFG": 0.2
+    },
+    "F000046": {
+      "IND_MED": 1
+    },
+    "F000047": {
+      "IND_RES": 0.7,
+      "IND_MFG": 0.3
+    },
+    "F000048": {
+      "IND_FIN": 0.6,
+      "IND_SEMI": 0.4
+    },
+    "F000049": {
+      "IND_MFG": 0.5,
+      "IND_NEV": 0.3,
+      "IND_MED": 0.2
+    },
+    "F000050": {
+      "IND_FIN": 0.5,
+      "IND_RES": 0.5
+    }
+  }
+}

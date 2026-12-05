@@ -1,4 +1,6 @@
-"""种子数据（表设计第十节，D1 部分）：员工、5 个内置角色、权限码与初始授权、用户角色绑定、7 位样例客户与画像。
+"""种子数据（表设计第十节）：员工、5 个内置角色、权限码与初始授权、用户角色绑定、
+32 位客户（样例 7、边界 9、普通 16）与画像、风评答卷、50 个产品、
+持仓与近 90 天流水（后两项见 seed_trading.py，由 seed_all 一并写入）。
 
 用法（在 backend/ 下）：
     .venv/Scripts/python.exe scripts/seed_data.py
@@ -9,7 +11,7 @@
 - 恢复语义：内置角色的授权、种子用户的角色绑定恢复成本文件与 permissions.yaml 的初始状态
   （演示前改过授权时用它恢复，API 2.13）。多出来的关联行会被删除。
 - 全部是合成数据：证件号校验位正确、手机号格式正确，但都是虚构的。
-- 产品、流水、持仓、风评答卷在用到的那天补齐（开发计划 D1 步骤 6）。
+- 持仓与流水的生成规则见 scripts/seed_trading.py。
 """
 
 from __future__ import annotations
@@ -260,6 +262,83 @@ def boundary_customers(today: date) -> list[dict[str, Any]]:
 
 
 
+# ---------------------------------------------------------------------------
+# 普通客户 16 位（表设计第十节）：撑起 NL2SQL 统计与图谱规模。
+# 等级 C1×3、C2×4、C3×4、C4×3、C5×2；服务等级、资产、归属均匀分布（4 种顾问 × 经理组合各 4 位）。
+# 证件号校验位正确，手机号、银行卡号都是虚构的。出生日期、开户日期固定，不随运行日期变化。
+# ---------------------------------------------------------------------------
+_AD_MG = (
+    ("advisor_li", "manager_sun"),
+    ("advisor_zhou", "manager_sun"),
+    ("advisor_li", "manager_wu"),
+    ("advisor_zhou", "manager_wu"),
+)
+# (用户名, 姓名, 性别, 出生, 服务等级, 等级代码, 问卷分, 资产, 年收入, 收入区间, 投资经验, 职业, 开户日期)
+_ORDINARY_ROWS: tuple[tuple[Any, ...], ...] = (
+    ("cust_liufang", "刘芳", "女", date(1971, 2, 11), "普通", "C1", 12,
+        "380000", "80000", "10万以下", "3-5年", "小学教师", date(2016, 3, 8)),
+    ("cust_zhangjh", "张建华", "男", date(1966, 7, 3), "金卡", "C1", 19,
+        "850000", "120000", "10-20万", "5-10年", "退休干部", date(2012, 9, 20)),
+    ("cust_zhaomin", "赵敏", "女", date(1993, 9, 27), "普通", "C1", 8,
+        "60000", "72000", "10万以下", "0-1年", "护士", date(2024, 4, 15)),
+    ("cust_sunlei", "孙磊", "男", date(1988, 4, 18), "普通", "C2", 28,
+        "260000", "180000", "10-20万", "1-3年", "销售经理", date(2021, 6, 1)),
+    ("cust_zhouting", "周婷", "女", date(1991, 12, 5), "金卡", "C2", 36,
+        "520000", "240000", "20-50万", "3-5年", "会计", date(2019, 11, 12)),
+    ("cust_wuqiang", "吴强", "男", date(1979, 6, 22), "白金", "C2", 33,
+        "1500000", "350000", "20-50万", "5-10年", "个体工商户", date(2014, 5, 6)),
+    ("cust_zhengya", "郑雅", "女", date(1996, 1, 30), "普通", "C2", 25,
+        "95000", "110000", "10-20万", "1-3年", "平面设计师", date(2023, 2, 20)),
+    ("cust_majun", "马俊", "男", date(1983, 10, 9), "金卡", "C3", 45,
+        "980000", "400000", "20-50万", "5-10年", "软件工程师", date(2018, 8, 30)),
+    ("cust_fenglin", "冯琳", "女", date(1976, 3, 14), "白金", "C3", 58,
+        "3200000", "900000", "50-100万", "10年以上", "执业律师", date(2011, 1, 17)),
+    ("cust_xuchen", "许晨", "男", date(1990, 8, 8), "普通", "C3", 50,
+        "720000", "320000", "20-50万", "3-5年", "产品经理", date(2020, 7, 9)),
+    ("cust_caojing", "曹静", "女", date(1982, 11, 25), "金卡", "C3", 42,
+        "1800000", "600000", "50-100万", "5-10年", "高校教师", date(2017, 10, 23)),
+    ("cust_hanyu", "韩宇", "男", date(1987, 5, 2), "白金", "C4", 68,
+        "2600000", "800000", "50-100万", "5-10年", "投资研究员", date(2016, 12, 5)),
+    ("cust_dengwei", "邓薇", "女", date(1974, 9, 16), "私行", "C4", 74,
+        "8500000", "2200000", "200万以上", "10年以上", "企业高管", date(2009, 4, 28)),
+    ("cust_penghao", "彭浩", "男", date(1992, 2, 20), "普通", "C4", 63,
+        "1100000", "500000", "50-100万", "3-5年", "游戏策划", date(2021, 9, 14)),
+    ("cust_jiangtao", "蒋涛", "男", date(1981, 7, 7), "白金", "C5", 85,
+        "5000000", "1200000", "200万以上", "10年以上", "连锁餐饮老板", date(2013, 6, 19)),
+    ("cust_yuanmei", "袁梅", "女", date(1968, 5, 29), "私行", "C5", 91,
+        "12000000", "2600000", "200万以上", "10年以上", "民营企业主", date(2007, 3, 12)),
+)
+_REGIONS = ("110105", "310104", "440305", "330106", "510104")
+_PHONE_PREFIX = ("138", "139", "150", "158", "186", "136", "177", "189")
+
+
+def _ordinary_customers() -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for i, row in enumerate(_ORDINARY_ROWS):
+        username, name, gender, birth, svc, code, score, assets, income, income_range, exp, job, opened = row
+        seq = 17 + i
+        advisor, manager = _AD_MG[i % 4]
+        c = _customer(
+            username, name, gender, birth, svc, seq,
+            f"{_PHONE_PREFIX[i % len(_PHONE_PREFIX)]}{(seq * 7919) % 10**8:08d}",
+            f"622202{(seq * 104729) % 10**13:013d}",
+            opened, advisor, manager, code, score,
+            investment_experience=exp, occupation=job, annual_income_range=income_range,
+            annual_income=Decimal(income), total_assets=Decimal(assets),
+        )
+        c["user"]["id_card"] = fake_id_card(_REGIONS[i % len(_REGIONS)], birth, seq, gender == "男")
+        out.append(c)
+    return out
+
+
+ORDINARY_CUSTOMERS: list[dict[str, Any]] = _ordinary_customers()
+
+
+def all_customers(today: date) -> list[dict[str, Any]]:
+    """样例 7 + 边界 9 + 普通 16，共 32 位客户。"""
+    return CUSTOMERS + boundary_customers(today) + ORDINARY_CUSTOMERS
+
+
 
 # ---------------------------------------------------------------------------
 # 通用：按唯一键比对后写入
@@ -435,7 +514,7 @@ async def seed_users(session: AsyncSession, stats: Stats, today: date | None = N
     default_valid_until = (today - timedelta(days=90)).replace(year=(today - timedelta(days=90)).year + 1)
 
     users: dict[str, SysUser] = dict(employees)
-    for c in CUSTOMERS + boundary_customers(today):
+    for c in all_customers(today):
         user = await _upsert_user(
             session,
             stats,
@@ -477,7 +556,7 @@ async def seed_assessments(
     version = load_questionnaire()["version"]
     default_assessment_date = today - timedelta(days=90)
 
-    for c in CUSTOMERS + boundary_customers(today):
+    for c in all_customers(today):
         if c["profile"] is None:
             continue
         username = c["user"]["username"]
@@ -510,9 +589,15 @@ async def seed_assessments(
 
 async def seed_all(session: AsyncSession) -> Stats:
     today = date.today()
+    from scripts.seed_products import seed_products
+    from scripts.seed_trading import seed_trading
+
     stats = await seed_rbac(session)
     users = await seed_users(session, stats, today)
     await seed_assessments(session, stats, users, today)
+    for kind, n in (await seed_products(session)).items():  # 产品 50 个：持仓和流水都引用它
+        stats.bump("fin_product", kind, n)
+    await seed_trading(session, stats, users, today)
     return stats
 
 
