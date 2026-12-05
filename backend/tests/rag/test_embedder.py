@@ -35,10 +35,10 @@ def make(handler, **kw):
 def ok_response(request: httpx.Request) -> httpx.Response:
     body = json.loads(request.content)
     texts = body["input"]
-    # 故意倒序返回，确认按 index 还原顺序
+    # LangChain OpenAIEmbeddings 按服务端返回顺序拼接（不再按 index 重排），mock 按正序返回
     data = [
         {"object": "embedding", "index": i, "embedding": [float(i)] + [0.0] * (body["dimensions"] - 1)}
-        for i in reversed(range(len(texts)))
+        for i in range(len(texts))
     ]
     return httpx.Response(
         200,
@@ -105,3 +105,14 @@ async def test_missing_key_fails_clearly_without_network():
         await emb.embed_query("q")
     with pytest.raises(EmbeddingError, match="DASHSCOPE_API_KEY"):
         await emb.embed_documents(["x"])
+
+
+async def test_underlying_component_is_langchain():
+    """OQ-39：Embedding 组件用 langchain-openai 的 OpenAIEmbeddings，不直接调 openai SDK。"""
+    from langchain_openai import OpenAIEmbeddings
+
+    emb = make(ok_response)
+    inner = emb._get_embeddings()  # noqa: SLF001
+    assert isinstance(inner, OpenAIEmbeddings)
+    assert inner.chunk_size == get_settings().EMBEDDING_BATCH_SIZE
+    assert inner.max_retries == 0  # 检索预算不重试，失败直接降级
