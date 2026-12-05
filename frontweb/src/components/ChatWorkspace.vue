@@ -18,8 +18,10 @@ const props = defineProps({
   // 兼容旧页面：仍在传 responder 时忽略它，避免模板报警告
   responder: { type: Function, default: null },
   placeholder: { type: String, default: '输入问题，按 Enter 发送…' },
+  // 员工代客户咨询：真实模式下传 customer_id（投顾等场景），不传给本人提问
+  customerId: { type: [Number, String], default: null },
 })
-const emit = defineEmits(['confirm', 'decline', 'session-change'])
+const emit = defineEmits(['confirm', 'decline', 'session-change', 'final-data', 'stream-error'])
 
 const MAX_ROUNDS = 20
 function newSessionId() { return crypto.randomUUID() }
@@ -87,11 +89,13 @@ async function send(text) {
   activeController = new AbortController()
   if (!USE_MOCK) sessionStorage.setItem(storageKey, requestSession)
 
+  const liveCustomerId = props.customerId === '' || props.customerId == null ? null : Number(props.customerId)
   const payload = {
     agent_type: props.agentType,
     session_id: sessionId.value,
     message: query,
     ...(USE_MOCK ? { customer_id: store.customerId, role: store.role, user_name: store.user?.name || '' } : {}),
+    ...(USE_MOCK || !Number.isFinite(liveCustomerId) ? {} : { customer_id: liveCustomerId }),
     context: { page: props.agentType },
   }
 
@@ -105,6 +109,7 @@ async function send(text) {
         typing.value = false
         scrollBottom()
       } else if (evt.event === 'final') {
+        emit('final-data', d)
         if (USE_MOCK && Array.isArray(d.display_blocks) && d.display_blocks.length) {
           msg.blocks = d.display_blocks
         } else {
@@ -124,8 +129,40 @@ async function send(text) {
               cacheHit: d.cached,
             })
           }
+          // 投顾 Agent 专有字段（FR-405/FR-803）：结构化结果全部由服务端算好，页面只展示
+          if (Array.isArray(d.recommendations)) {
+            msg.blocks.push({
+              type: 'recommend',
+              items: d.recommendations,
+              reasoning: d.reasoning || '',
+              riskAlertNotice: d.risk_alert_notice || '',
+              reasonCode: d.reason_code || '',
+              ruleVersion: d.rule_version || '',
+            })
+          }
+          if (Array.isArray(d.holdings)) {
+            msg.blocks.push({
+              type: 'holdings',
+              items: d.holdings,
+              industries: Array.isArray(d.industry_distribution) ? d.industry_distribution : [],
+              markets: Array.isArray(d.markets) ? d.markets : [],
+            })
+          }
+          if (d.allocation && d.allocation.ratios) {
+            msg.blocks.push({ type: 'allocation', riskLevelCode: d.allocation.risk_level_code || '', ratios: d.allocation.ratios })
+          }
+          if (d.entities) {
+            msg.blocks.push({
+              type: 'compareInfo',
+              entities: d.entities,
+              commonHoldings: Array.isArray(d.common_holdings) ? d.common_holdings : [],
+              graphFacts: d.graph_facts ?? 0,
+              vectorHits: d.vector_hits ?? 0,
+            })
+          }
         }
       } else if (evt.event === 'error') {
+        emit('stream-error', { code: d.code ?? 500, message: d.message || '请求失败', trace_id: d.trace_id || '' })
         const fallback = d.reply || d.data?.reply
         msg.blocks = fallback
           ? [{ type: 'text', content: fallback }]
@@ -366,6 +403,109 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory })
                   </div>
                 </div>
               </div>
+
+              <el-card v-else-if="block.type === 'recommend'" shadow="never" class="msg-block" style="border-left:3px solid #16a34a">
+                <template #header>
+                  <div class="row between wrap">
+                    <span class="row small strong" style="color:#166534">产品推荐 · 适当性过滤后 {{ block.items.length }} 款</span>
+                    <el-tag v-if="block.ruleVersion" size="small" type="info" effect="plain">规则 {{ block.ruleVersion }}</el-tag>
+                  </div>
+                </template>
+                <el-alert v-if="block.riskAlertNotice" class="mb-12" type="warning" :title="block.riskAlertNotice" :closable="false" show-icon />
+                <el-alert v-if="block.reasonCode" class="mb-12" type="error" :closable="false" show-icon>
+                  <template #title><span style="font-size:12px">未生成推荐，原因码：{{ block.reasonCode }}</span></template>
+                </el-alert>
+                <el-table v-if="block.items.length" :data="block.items" size="small" style="width:100%">
+                  <el-table-column type="expand">
+                    <template #default="{ row }">
+                      <div style="padding:6px 12px">
+                        <div v-for="(r, ri) in row.reasons || []" :key="ri" class="tiny" style="padding:3px 0;color:var(--text-secondary)">
+                          · {{ r.text }}<span v-if="r.profile_field" class="muted">（画像字段 {{ r.profile_field }}：{{ r.value }}）</span>
+                        </div>
+                      </div>
+                    </template>
+                  </el-table-column>
+                  <el-table-column prop="product_name" label="产品名称" min-width="180" />
+                  <el-table-column prop="product_type" label="类型" width="110" />
+                  <el-table-column label="风险" width="70" align="center">
+                    <template #default="{ row }">
+                      <el-tag size="small" :type="row.risk_level === 'R1' ? 'success' : row.risk_level === 'R2' ? 'primary' : row.risk_level === 'R3' ? 'warning' : 'danger'">{{ row.risk_level }}</el-tag>
+                    </template>
+                  </el-table-column>
+                  <el-table-column prop="expected_return" label="预期年化%" width="100" align="right">
+                    <template #default="{ row }">{{ row.expected_return || '—' }}</template>
+                  </el-table-column>
+                  <el-table-column prop="score" label="评分" width="80" align="right" />
+                </el-table>
+                <el-collapse v-if="block.reasoning" class="mt-12">
+                  <el-collapse-item name="reasoning">
+                    <template #title><span class="small">推荐理由说明（服务端生成）</span></template>
+                    <div class="tiny" style="white-space:pre-wrap;color:var(--text-secondary)">{{ block.reasoning }}</div>
+                  </el-collapse-item>
+                </el-collapse>
+              </el-card>
+
+              <el-card v-else-if="block.type === 'holdings'" shadow="never" class="msg-block">
+                <template #header>
+                  <div class="row small strong">持仓明细（后端返回，金额按字符串原样展示）</div>
+                </template>
+                <el-table v-if="block.items.length" :data="block.items" size="small" style="width:100%">
+                  <el-table-column prop="product_name" label="产品" min-width="160" />
+                  <el-table-column prop="product_type" label="类型" width="100" />
+                  <el-table-column prop="risk_level" label="风险" width="64" align="center" />
+                  <el-table-column prop="current_value" label="市值（元）" width="130" align="right" />
+                  <el-table-column prop="profit_loss" label="盈亏（元）" width="120" align="right" />
+                </el-table>
+                <el-empty v-else description="暂无持仓" :image-size="48" />
+                <template v-if="block.industries.length">
+                  <div class="small strong mt-12" style="margin-bottom:6px">行业分布（市值乘行业权重）</div>
+                  <el-table :data="block.industries" size="small" style="width:100%">
+                    <el-table-column prop="industry" label="行业" min-width="120" />
+                    <el-table-column label="占比" width="110" align="right">
+                      <template #default="{ row }">{{ Number(row.ratio).toFixed(2) }}%</template>
+                    </el-table-column>
+                  </el-table>
+                </template>
+                <div v-if="block.markets.length" class="mt-12 row wrap tiny">
+                  <span class="muted">持仓穿透市场：</span>
+                  <el-tag v-for="m in block.markets" :key="m" size="small" type="info" effect="plain" style="margin-right:6px">{{ m }}</el-tag>
+                </div>
+              </el-card>
+
+              <el-card v-else-if="block.type === 'allocation'" shadow="never" class="msg-block">
+                <template #header>
+                  <div class="row between wrap">
+                    <span class="row small strong">建议资产配置比例</span>
+                    <el-tag size="small" type="primary" effect="plain">风险等级 {{ block.riskLevelCode }}</el-tag>
+                  </div>
+                </template>
+                <el-table :data="Object.entries(block.ratios || {}).map(([cls, pct]) => ({ cls, pct }))" size="small" style="width:100%">
+                  <el-table-column prop="cls" label="资产类别" min-width="120" />
+                  <el-table-column label="建议比例" width="120" align="right">
+                    <template #default="{ row }">{{ row.pct }}%</template>
+                  </el-table-column>
+                </el-table>
+              </el-card>
+
+              <el-card v-else-if="block.type === 'compareInfo'" shadow="never" class="msg-block" style="border-left:3px solid #7c3aed">
+                <template #header>
+                  <div class="row small strong" style="color:#6b21a8">对比分析 · 图谱事实 {{ block.graphFacts }} 条 / 向量命中 {{ block.vectorHits }} 条</div>
+                </template>
+                <el-descriptions :column="1" border size="small">
+                  <el-descriptions-item v-if="block.entities.customers?.length"><template #label>涉及客户</template>{{ block.entities.customers.join('、') }}</el-descriptions-item>
+                  <el-descriptions-item v-if="block.entities.products?.length"><template #label>涉及产品</template>{{ block.entities.products.join('、') }}</el-descriptions-item>
+                  <el-descriptions-item v-if="block.entities.industries?.length"><template #label>涉及行业</template>{{ block.entities.industries.join('、') }}</el-descriptions-item>
+                  <el-descriptions-item v-if="block.entities.managers?.length"><template #label>基金经理</template>{{ block.entities.managers.join('、') }}</el-descriptions-item>
+                </el-descriptions>
+                <template v-if="block.commonHoldings.length">
+                  <div class="small strong mt-12" style="margin-bottom:6px">共同持仓</div>
+                  <el-table :data="block.commonHoldings" size="small" style="width:100%">
+                    <el-table-column v-for="col in Object.keys(block.commonHoldings[0] || {})" :key="col" :prop="col" :label="col" min-width="110">
+                      <template #default="{ row }">{{ typeof row[col] === 'object' && row[col] !== null ? JSON.stringify(row[col]) : (row[col] ?? '—') }}</template>
+                    </el-table-column>
+                  </el-table>
+                </template>
+              </el-card>
             </template>
             <div class="msg-time">{{ msg.time }}<span v-if="msg.streamed"> · SSE 流式输出 {{ msg.streaming ? '…' : (msg.completed ? '· [DONE]' : '· 已中断') }}</span></div>
           </div>
