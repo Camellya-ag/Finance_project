@@ -112,6 +112,18 @@ async function send(text) {
           msg.blocks = fullText ? [{ type: 'text', content: fullText }] : []
           const sources = d.fallback ? [] : (d.source_references || d.sources || [])
           if (sources.length) msg.blocks.push({ type: 'sources', items: sources.map((r) => ({ ...r, name: r.title && r.source ? `${r.title} · ${r.source}` : (r.title || r.source || '知识来源') })) })
+          // 数据分析 Agent：final 带实际执行的 SQL 与查询结果，解读已在正文里流式输出
+          if (d.sql || d.query_result) {
+            msg.blocks.push({
+              type: 'sql',
+              sql: d.sql || '',
+              columns: d.query_result?.columns || [],
+              rows: d.query_result?.rows || [],
+              rowCount: d.query_result?.total_rows ?? (d.query_result?.rows || []).length,
+              limited: Boolean(d.query_result?.truncated),
+              cacheHit: d.cached,
+            })
+          }
         }
       } else if (evt.event === 'error') {
         const fallback = d.reply || d.data?.reply
@@ -280,7 +292,7 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory })
 
               <div v-else-if="block.type === 'sql'" class="msg-block">
                 <div class="code-block">
-                  <div class="code-head"><span>SQL · 只读校验通过 · 注入 {{ block.injectedTables || 3 }} 张表 · {{ block.fewShots || 3 }} 个 few-shot</span><el-button size="small" text style="color:#dcc071" @click="copySql(block.sql)"><Copy :size="12" style="margin-right:2px" />复制</el-button></div>
+                  <div class="code-head"><span>实际执行的 SQL · 已通过服务端只读校验与行范围改写{{ block.injectedTables ? ` · 注入 ${block.injectedTables} 张表 · ${block.fewShots ?? 3} 个 few-shot` : '' }}</span><el-button size="small" text style="color:#dcc071" @click="copySql(block.sql)"><Copy :size="12" style="margin-right:2px" />复制</el-button></div>
                   {{ block.sql }}
                 </div>
                 <el-card class="mt-8" :body-style="{ padding: '0' }" style="overflow:hidden">
@@ -289,11 +301,12 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory })
                   </el-table>
                 </el-card>
                 <el-alert v-if="block.tableNote" class="mt-8" type="warning" :title="block.tableNote" :closable="false" show-icon />
-                <el-alert class="mt-8" type="info" :closable="false" show-icon>
+                <el-alert v-if="block.limited" class="mt-8" type="warning" title="结果超过 100 行，只显示前 100 行" :closable="false" show-icon />
+                <el-alert v-if="block.interpretation" class="mt-8" type="info" :closable="false" show-icon>
                   <template #title><span><b>结果解读：</b>{{ block.interpretation }}</span></template>
                 </el-alert>
                 <div class="muted tiny mt-8">
-                  共 {{ block.rowCount ?? block.rows.length }} 行{{ block.limited ? '（已截断至 100 行）' : '' }} · 传给 LLM {{ block.llmRows ?? Math.min(10, block.rows.length) }} 行 / 共 {{ block.rowCount ?? block.rows.length }} 行 · 执行耗时 {{ block.time || '0.92 s' }} · 命中缓存：{{ block.cacheHit ? '是' : '否' }} · 数据时点 {{ block.dataTime || '2026-12-04 16:00' }}
+                  返回 {{ block.rowCount ?? block.rows.length }} 行{{ block.limited ? '（已截断至前 100 行）' : '' }}{{ block.llmRows != null ? ` · 传给 LLM ${block.llmRows} 行` : '' }}{{ block.time ? ` · 执行耗时 ${block.time}` : '' }}{{ block.cacheHit != null ? ` · 命中缓存：${block.cacheHit ? '是' : '否'}` : '' }}{{ block.dataTime ? ` · 数据时点 ${block.dataTime}` : '' }}
                 </div>
               </div>
 

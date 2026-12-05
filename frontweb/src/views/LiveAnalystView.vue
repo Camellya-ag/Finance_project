@@ -1,0 +1,68 @@
+<script setup>
+import { Database, ShieldCheck, Table2 } from 'lucide-vue-next'
+import ChatWorkspace from '../components/ChatWorkspace.vue'
+
+const suggestions = [
+  '各风险等级分别有多少客户？',
+  '目前处于亏损状态的持仓有几笔？',
+  '各交易类型的笔数和金额',
+  '在售的债券基金有几只？',
+]
+
+const views = [
+  ['v_customer', '客户统计', '客户、风险等级、画像'],
+  ['v_holdings', '持仓', '持仓份额、市值、盈亏'],
+  ['v_transaction', '交易 / 收益', '交易流水、金额、类型'],
+  ['v_product', '产品统计', '产品类型、风险等级、净值'],
+  ['v_work_order', '工单', '工单状态与处理'],
+  ['v_risk_alert', '风控线索（仅风控、管理员）', '风控预警'],
+]
+</script>
+
+<template>
+  <div>
+    <div class="page-heading">
+      <div>
+        <h1 class="page-title">数据分析 Agent</h1>
+        <p class="page-desc">NL2SQL · 服务端只读白名单校验与行范围改写 · 结果最多 100 行、解读仅取前 10 行</p>
+      </div>
+      <div class="page-actions">
+        <el-tag size="small" color="#f2ecff" style="color:#7c3aed;border-color:#e3d5ff"><ShieldCheck :size="12" style="margin-right:3px" /> 仅允许 SELECT</el-tag>
+        <el-tag size="small" type="info" effect="plain">最多 100 行 · LLM 前 10 行</el-tag>
+      </div>
+    </div>
+    <ChatWorkspace
+      agent-name="数据分析"
+      agent-subtitle="SQL 生成 · 只读执行 · 解读"
+      :icon="Database"
+      color="#7c3aed"
+      :suggestions="suggestions"
+      agent-type="analyst"
+      placeholder="用自然语言描述要查询的数据…"
+    >
+      <template #context>
+        <el-card shadow="never">
+          <template #header><h3 class="row small strong" style="margin:0"><Table2 :size="15" /> 可查询的只读视图</h3></template>
+          <div v-for="v in views" :key="v[0]" class="row between" style="padding:6px 0;border-bottom:1px dashed var(--border)">
+            <span class="tiny mono">{{ v[0] }}</span>
+            <span class="tiny muted">{{ v[1] }}</span>
+          </div>
+          <div class="tiny muted mt-12">每次提问由服务端按意图注入 ≤3 张视图说明和 4 条 few-shot；页面不拼装 SQL。</div>
+        </el-card>
+        <el-card shadow="never">
+          <template #header><h3 class="row small strong" style="margin:0"><ShieldCheck :size="15" /> 安全口径</h3></template>
+          <div class="small">
+            <div v-for="r in [
+              '只允许单条 SELECT，写操作一律返回「不允许执行该操作」',
+              '服务端按角色改写行范围：顾问、经理只能查名下客户',
+              '结果超 100 行自动截断并提示，只显示前 100 行',
+              '证件号、手机号、银行卡号在结果中掩码展示',
+            ]" :key="r" class="row" style="padding:4px 0;align-items:flex-start;color:var(--text-secondary)">
+              <ShieldCheck :size="13" color="#16a34a" style="flex:0 0 13px;margin-top:3px" /> {{ r }}
+            </div>
+          </div>
+        </el-card>
+      </template>
+    </ChatWorkspace>
+  </div>
+</template>
