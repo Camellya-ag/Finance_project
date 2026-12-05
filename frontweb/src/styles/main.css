@@ -169,8 +169,11 @@ html.reduce-transparency .el-drawer {
   :root { --glass-blur: 8px; }
 }
 
-/* ---------- 焦点环：深色侧栏与浅色卡片上都可见（藏青描边 + 金色光晕） ---------- */
-:focus-visible {
+/* ---------- 焦点环：深色侧栏与浅色卡片上都可见（藏青描边 + 金色光晕） ----------
+   Element Plus 对按钮等控件写了 outline:none，用更高优先级双写类选择器恢复焦点环。 */
+:focus-visible, .el-button:focus-visible, .el-switch:focus-visible,
+.el-menu-item:focus-visible, .el-radio-button__inner:focus-visible,
+.el-pagination button:focus-visible, .el-pager li:focus-visible {
   outline: 2px solid var(--navy-600);
   outline-offset: 1px;
   box-shadow: 0 0 0 4px rgba(201, 168, 76, 0.45);
