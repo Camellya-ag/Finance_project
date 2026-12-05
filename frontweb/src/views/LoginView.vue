@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Bot, LockKeyhole, UserRound, ArrowRight, ShieldCheck,
@@ -24,6 +24,30 @@ const features = [
   { icon: ShieldCheck, title: '合规红线内置', desc: '适当性校验 · RBAC · 二次确认 · 留痕' },
   { icon: Activity, title: '三层记忆体系', desc: '短期会话 · 中期画像 · 长期知识图谱' },
 ]
+
+// 快捷登录按角色分组：真实账号只有 title，Mock 账号有 role 字段；统一归纳成组名。
+// 匹配顺序固定：客户经理先于客户（客户经理头衔含「客户」二字），未知角色进「其他」。
+const ROLE_GROUP_ORDER = ['客户', '理财顾问', '客户经理', '风控', '管理员']
+function groupOf(a) {
+  const text = `${a.role || ''} ${a.title || ''}`
+  if (/客户经理/.test(text)) return '客户经理'
+  if (/理财顾问/.test(text) || a.role === 'advisor') return '理财顾问'
+  if (/风控/.test(text) || a.role === 'risk') return '风控'
+  if (/管理员/.test(text) || a.role === 'admin') return '管理员'
+  if (/客户/.test(text) || a.role === 'customer') return '客户'
+  return '其他'
+}
+const accountGroups = computed(() => {
+  const groups = new Map()
+  for (const a of accounts) {
+    const g = groupOf(a)
+    if (!groups.has(g)) groups.set(g, [])
+    groups.get(g).push(a)
+  }
+  const ordered = ROLE_GROUP_ORDER.filter((g) => groups.has(g)).map((g) => ({ label: g, items: groups.get(g) }))
+  if (groups.has('其他')) ordered.push({ label: '其他', items: groups.get('其他') })
+  return ordered
+})
 
 function quickLogin(account) {
   if (loading.value) return
@@ -63,7 +87,7 @@ async function submit() {
         </div>
       </div>
 
-      <div class="brand-middle">
+      <div class="brand-middle brand-glass">
         <div class="eyebrow">XX科技 · 智能财富管理平台</div>
         <h1>让每一次财富决策<br />都有据可依</h1>
         <p>统一入口串联五大智能体，以合规为边界，以数据为底座，构建可解释、可追溯的财富服务体验。</p>
@@ -88,7 +112,7 @@ async function submit() {
     </el-col>
 
     <el-col :xs="24" :md="12" class="login-panel">
-      <div class="login-box">
+      <div class="login-box glass-strong">
         <div class="login-heading">
           <div class="login-icon"><KeyRound :size="22" /></div>
           <h2>登录工作台</h2>
@@ -138,15 +162,18 @@ async function submit() {
 
         <el-divider class="login-divider">{{ USE_MOCK ? "演示账号快速登录" : "测试账号快速登录" }}</el-divider>
 
-        <el-row :gutter="8" style="row-gap:8px">
-          <el-col v-for="a in accounts" :key="a.username" :span="12"><el-button class="account-chip" :type="username === a.username ? 'primary' : undefined" plain :class="{ active: username === a.username }" :disabled="loading" :title="a.title" @click="quickLogin(a)">
-            <el-avatar :size="28" shape="square" class="chip-avatar">{{ a.initials }}</el-avatar>
-            <span class="chip-text">
-              <b>{{ a.name }}</b>
-              <small>{{ a.username }}</small>
-            </span>
-          </el-button></el-col>
-        </el-row>
+        <div v-for="g in accountGroups" :key="g.label" class="account-group">
+          <div class="account-group-label">{{ g.label }}</div>
+          <el-row :gutter="8" style="row-gap:8px">
+            <el-col v-for="a in g.items" :key="a.username" :span="g.items.length === 1 ? 24 : 12"><el-button class="account-chip" :type="username === a.username ? 'primary' : undefined" plain :class="{ active: username === a.username }" :disabled="loading" :title="a.title" @click="quickLogin(a)">
+              <el-avatar :size="28" shape="square" class="chip-avatar">{{ a.initials }}</el-avatar>
+              <span class="chip-text">
+                <b>{{ a.name }}<el-tag size="small" effect="plain" class="chip-role-tag">{{ g.label }}</el-tag></b>
+                <small>{{ a.username }}</small>
+              </span>
+            </el-button></el-col>
+          </el-row>
+        </div>
 
         <el-alert class="login-tip" type="info" :closable="false" show-icon>
           <template #title>
@@ -162,7 +189,7 @@ async function submit() {
 </template>
 
 <style scoped>
-.login-shell { min-height: 100vh; background: #fff; row-gap: 0; }
+.login-shell { min-height: 100vh; row-gap: 0; }
 .login-brand {
   position: relative; overflow: hidden; padding: 38px 52px; display: flex; flex-direction: column;
   background: radial-gradient(circle at 78% 18%, rgba(201,168,76,.18), transparent 42%),
@@ -177,38 +204,59 @@ async function submit() {
 .brand-mark { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: linear-gradient(135deg, var(--gold-400), var(--gold-500)); color: var(--navy-900); }
 .brand-name { font-size: 17px; font-weight: 700; letter-spacing: .4px; }
 .brand-sub { font-size: 10px; color: rgba(255,255,255,.42); letter-spacing: 1.4px; margin-top: 3px; }
-.brand-middle { position: relative; z-index: 1; margin: auto 0; max-width: 520px; }
+/* 品牌区玻璃面板：深色半透明叠在品牌底图上，文字区仍保持高对比实色 */
+.brand-glass {
+  background: rgba(11, 23, 48, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 18px;
+  padding: 26px 28px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.24);
+}
+@supports (backdrop-filter: blur(1px)) {
+  .brand-glass { backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2); }
+}
+html.reduce-transparency .brand-glass {
+  background: rgba(11, 23, 48, 0.92);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.brand-middle { position: relative; z-index: 1; margin: auto 0; max-width: 560px; }
 .eyebrow { font-size: 11px; letter-spacing: 2px; color: var(--gold-400); margin-bottom: 18px; }
 .brand-middle h1 { font-size: clamp(30px, 3.3vw, 46px); line-height: 1.28; margin: 0 0 18px; font-weight: 700; letter-spacing: -.5px; }
-.brand-middle > p { font-size: 13.5px; line-height: 1.9; color: rgba(255,255,255,.62); max-width: 460px; margin: 0 0 34px; }
+.brand-middle > p { font-size: 13.5px; line-height: 1.9; color: rgba(255,255,255,.78); max-width: 460px; margin: 0 0 34px; }
 .feature { display: flex; gap: 11px; align-items: flex-start; }
-.feature-icon { width: 32px; height: 32px; flex: 0 0 32px; border-radius: 9px; display: grid; place-items: center; background: rgba(201,168,76,.13); color: var(--gold-400); }
+.feature-icon { width: 32px; height: 32px; flex: 0 0 32px; border-radius: 9px; display: grid; place-items: center; background: rgba(201,168,76,.16); color: var(--gold-400); }
 .feature-title { font-size: 12.5px; font-weight: 600; }
-.feature-desc { font-size: 10.5px; color: rgba(255,255,255,.45); margin-top: 4px; line-height: 1.5; }
-.brand-bottom { position: relative; z-index: 1; display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: rgba(255,255,255,.4); }
+.feature-desc { font-size: 10.5px; color: rgba(255,255,255,.6); margin-top: 4px; line-height: 1.5; }
+.brand-bottom { position: relative; z-index: 1; display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: rgba(255,255,255,.4); margin-top: 24px; }
 
-.login-panel { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 32px 22px; background: var(--bg); }
-.login-box { width: min(430px, 100%); }
-.login-heading { margin-bottom: 26px; }
+.login-panel { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 32px 22px; }
+/* 登录卡片：浮层级玻璃（.glass-strong 工具类），内部输入框实底 */
+.login-box { width: min(430px, 100%); border-radius: 18px; padding: 28px 28px 24px; }
+.login-heading { margin-bottom: 22px; }
 .login-icon { width: 46px; height: 46px; border-radius: 13px; background: var(--navy-800); color: var(--gold-400); display: grid; place-items: center; margin-bottom: 17px; }
 .login-heading h2 { font-size: 24px; margin: 0 0 7px; color: var(--navy-900); }
-.login-heading p { font-size: 12px; color: var(--muted); margin: 0; line-height: 1.7; }
+.login-heading p { font-size: 12px; color: var(--text-secondary); margin: 0; line-height: 1.7; }
 .login-form { display: flex; flex-direction: column; gap: 2px; }
 .login-form :deep(.el-form-item) { margin-bottom: 16px; }
 .login-submit { width: 100%; height: 44px; font-weight: 700; font-size: 13.5px; letter-spacing: .5px; margin-top: 2px; display: flex; gap: 8px; }
 .login-submit :deep(span) { display: inline-flex; align-items: center; gap: 8px; }
-.login-divider { margin: 26px 0 16px; --el-border-color: var(--border); font-size: 11px; }
-.account-chip.el-button { width: 100%; height: auto; margin: 0; padding: 9px 10px; }
+.login-divider { margin: 24px 0 14px; --el-border-color: var(--border); font-size: 11px; }
+/* 按角色分组的快捷登录卡片：组名小标题 + 卡片显示姓名、用户名、角色标签 */
+.account-group { margin-bottom: 12px; }
+.account-group-label { font-size: 11px; font-weight: 600; color: var(--text-secondary); margin: 0 0 7px 2px; letter-spacing: .6px; }
+.account-chip.el-button { width: 100%; height: auto; margin: 0; padding: 9px 10px; background: rgba(255,255,255,.8); }
 .account-chip :deep(> span) { width: 100%; display: flex; gap: 9px; align-items: center; text-align: left; }
 .account-chip:hover, .account-chip.active { border-color: var(--gold-500); background: #fffcf3; }
 .chip-avatar { flex: 0 0 28px; border-radius: 8px; background: var(--navy-800); color: var(--gold-400); font-size: 12px; font-weight: 700; }
 .login-env-tag { border: none; background: rgba(255,255,255,.1); color: rgba(255,255,255,.75); }
 .chip-text { min-width: 0; display: grid; }
-.chip-text b { font-size: 11.5px; color: var(--navy-800); }
+.chip-text b { font-size: 11.5px; color: var(--navy-800); display: flex; align-items: center; gap: 6px; }
+.chip-role-tag { font-size: 10px; height: 17px; padding: 0 5px; --el-tag-bg-color: var(--gold-100); --el-tag-border-color: rgba(201,168,76,.4); --el-tag-text-color: #8a6b1f; }
 .chip-text small { font-size: 10px; color: var(--muted); margin-top: 2px; font-family: Consolas, monospace; }
-.login-tip { margin-top: 18px; --el-alert-bg-color: var(--blue-soft); font-size: 11px; }
+.login-tip { margin-top: 14px; --el-alert-bg-color: var(--blue-soft); font-size: 11px; }
 .login-tip :deep(.el-alert__title) { font-size: 11.5px; line-height: 1.7; }
-.login-footer { margin-top: 26px; font-size: 10.5px; color: var(--muted); }
+.login-footer { margin-top: 20px; font-size: 10.5px; color: var(--text-secondary); }
 
 @media (max-width: 991px) {
   .login-brand { display: none; }

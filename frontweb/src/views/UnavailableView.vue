@@ -11,6 +11,10 @@ const router = useRouter()
       <template #content><span class="page-title-text">{{ route.meta.title }}</span></template>
       <template #extra><el-text type="info" size="small">功能上线后即可使用。当前可使用智能客服、产品目录和适当性检查。</el-text></template>
     </el-page-header>
-    <el-button type="primary" @click="router.push('/products')">查看产品目录</el-button>
+    <el-card>
+      <el-empty description="该功能后端尚未上线，敬请期待">
+        <el-button type="primary" @click="router.push('/products')">查看产品目录</el-button>
+      </el-empty>
+    </el-card>
   </section>
 </template>
