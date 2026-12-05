@@ -194,99 +194,113 @@ function refresh() {
         <el-button @click="refresh"><RotateCcw :size="14" style="margin-right:3px" /> 重新导入图谱</el-button>
       </div>
     </div>
-
     <el-alert v-if="apiError" class="mb-16" type="error" :closable="false" show-icon>
       <template #title><span style="font-size:11.5px">{{ apiError }}</span></template>
     </el-alert>
-
     <el-alert v-if="denied || !authorized" class="mb-16" type="error" :closable="false" show-icon>
       <template #title><span style="font-size:11.5px">{{ denied || `当前身份无权访问客户 ${selectedCustomer.id}（403）` }}；已停止展示该客户图谱。</span></template>
     </el-alert>
-
     <el-alert v-if="graphUnavailable" class="mb-16" type="error" :closable="false" show-icon>
       <template #title><span style="font-size:11.5px">图谱不可用：持仓行业穿透关系缺失，无法判断行业穿透；相关推荐与问答须明确说明这一限制。</span></template>
     </el-alert>
-
-    <div class="grid grid-4 mb-16">
-      <div v-for="s in [
+    <el-row :gutter="16" class="mb-16" style="row-gap:16px">
+      <el-col v-for="s in [
         { label: '节点总数（目录）', value: graphStats.nodes, icon: Network, color: '#2f6bff' },
         { label: '关系总数（目录）', value: graphStats.relations, icon: GitBranch, color: '#7c3aed' },
         { label: '节点类型', value: graphStats.nodeTypes, icon: Layers3, color: '#16a34a' },
         { label: '关系类型', value: graphStats.relationTypes, icon: Activity, color: '#e08a0b' },
-      ]" :key="s.label" class="card stat">
-        <div class="stat-icon" :style="{ background: s.color + '18', color: s.color }"><component :is="s.icon" :size="18" /></div>
-        <div><div class="stat-label">{{ s.label }}</div><div class="stat-value">{{ s.value }}</div></div>
-      </div>
-    </div>
-
-    <div class="grid" style="grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);gap:16px;align-items:start">
-      <section class="card">
-        <div class="card-head">
-          <h3 class="card-title"><Network :size="15" /> {{ selectedCustomer.name }} · 客户持仓关系图</h3>
-          <el-tag size="small" type="info" effect="plain">当前客户子图 {{ nodeCount }} 节点 / {{ edgeCount }} 关系</el-tag>
-        </div>
-        <div class="legend" style="padding:12px 18px 0">
-          <span v-for="t in graphNodeTypes" :key="t.key" class="legend-item"><i :style="{ background: t.color }"></i>{{ t.label }}</span>
-        </div>
-        <div v-if="graph && !graphUnavailable" class="graph-wrap">
-          <svg viewBox="0 0 680 510" style="width:100%;height:auto;display:block">
-            <defs>
-              <radialGradient id="glow"><stop offset="0%" stop-color="#c9a84c" stop-opacity=".28" /><stop offset="100%" stop-color="#c9a84c" stop-opacity="0" /></radialGradient>
-            </defs>
-            <circle :cx="cx" :cy="cy" r="150" fill="url(#glow)" />
-            <g v-for="(e, i) in graph.edges" :key="i">
-              <line v-if="posMap[e[0]] && posMap[e[1]]" :x1="posMap[e[0]].px" :y1="posMap[e[0]].py" :x2="posMap[e[1]].px" :y2="posMap[e[1]].py" stroke="#cbd5e1" stroke-width="1.4" />
-              <text v-if="posMap[e[0]] && posMap[e[1]]" :x="(posMap[e[0]].px + posMap[e[1]].px) / 2" :y="(posMap[e[0]].py + posMap[e[1]].py) / 2 - 4" text-anchor="middle" font-size="8.5" fill="#94a3b8">{{ e[2] }}</text>
-            </g>
-            <g v-for="n in positioned" :key="n.id">
-              <circle :cx="n.px" :cy="n.py" :r="n.r" :fill="colorOf(n.type)" :opacity="n.type === 'customer' ? 1 : .92" stroke="#fff" stroke-width="2.5" />
-              <text :x="n.px" :y="n.py + 3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">{{ n.label.length > 8 ? n.label.slice(0, 8) : n.label }}</text>
-            </g>
-          </svg>
-        </div>
-        <div v-else class="graph-wrap" style="min-height:330px;display:grid;place-items:center;text-align:center">
-          <div class="tiny muted" style="line-height:1.9">
-            {{ graphUnavailable ? '模拟图谱不可用：无法判断行业穿透，子图已隐藏' : '无可用子图：请重新选择本人负责的客户' }}
-            <div class="mt-8">目录仍为 {{ graphStats.nodes }} 节点 / {{ graphStats.relations }} 关系，与当前客户子图分开统计。</div>
+        ]" :key="s.label" :xs="24" :md="6">
+        <el-card shadow="never">
+          <div class="stat">
+            <div class="stat-icon" :style="{ background: s.color + '18', color: s.color }"><component :is="s.icon" :size="18" /></div>
+            <div><div class="stat-label">{{ s.label }}</div><div class="stat-value">{{ s.value }}</div></div>
+          </div>
+        </el-card>
+      </el-col>
+    </el-row>
+    <el-row :gutter="16" style="row-gap:16px">
+      <el-col :xs="24" :md="24" :lg="15">
+        <el-card shadow="never">
+          <template #header>
+            <div class="row between" style="gap:12px;flex-wrap:wrap">
+              <h3 style="display:flex;align-items:center;gap:8px;font-size:14px;margin:0;color:var(--navy-900)"><Network :size="15" /> {{ selectedCustomer.name }} · 客户持仓关系图</h3>
+              <el-tag size="small" type="info" effect="plain">当前客户子图 {{ nodeCount }} 节点 / {{ edgeCount }} 关系</el-tag>
+            </div>
+          </template>
+          <div class="legend mb-12">
+            <span v-for="t in graphNodeTypes" :key="t.key" class="legend-item"><i :style="{ background: t.color }"></i>{{ t.label }}</span>
+          </div>
+          <div v-if="graph && !graphUnavailable" class="graph-wrap">
+            <svg viewBox="0 0 680 510" style="width:100%;height:auto;display:block">
+              <defs>
+                <radialGradient id="glow"><stop offset="0%" stop-color="#c9a84c" stop-opacity=".28" /><stop offset="100%" stop-color="#c9a84c" stop-opacity="0" /></radialGradient>
+              </defs>
+              <circle :cx="cx" :cy="cy" r="150" fill="url(#glow)" />
+              <g v-for="(e, i) in graph.edges" :key="i">
+                <line v-if="posMap[e[0]] && posMap[e[1]]" :x1="posMap[e[0]].px" :y1="posMap[e[0]].py" :x2="posMap[e[1]].px" :y2="posMap[e[1]].py" stroke="#cbd5e1" stroke-width="1.4" />
+                <text v-if="posMap[e[0]] && posMap[e[1]]" :x="(posMap[e[0]].px + posMap[e[1]].px) / 2" :y="(posMap[e[0]].py + posMap[e[1]].py) / 2 - 4" text-anchor="middle" font-size="8.5" fill="#94a3b8">{{ e[2] }}</text>
+              </g>
+              <g v-for="n in positioned" :key="n.id">
+                <circle :cx="n.px" :cy="n.py" :r="n.r" :fill="colorOf(n.type)" :opacity="n.type === 'customer' ? 1 : .92" stroke="#fff" stroke-width="2.5" />
+                <text :x="n.px" :y="n.py + 3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">{{ n.label.length > 8 ? n.label.slice(0, 8) : n.label }}</text>
+              </g>
+            </svg>
+          </div>
+          <el-empty v-else class="graph-wrap" style="min-height:330px" :image-size="96" :description="graphUnavailable ? '模拟图谱不可用：无法判断行业穿透，子图已隐藏' : '无可用子图：请重新选择本人负责的客户'">
+            <div class="tiny muted">目录仍为 {{ graphStats.nodes }} 节点 / {{ graphStats.relations }} 关系，与当前客户子图分开统计。</div>
+          </el-empty>
+          <div class="tiny muted mt-12">最近同步 {{ graphStats.lastSync }} · 图谱不可用时投顾回答须说明“无法判断行业穿透”</div>
+        </el-card>
+      </el-col>
+      <el-col :xs="24" :md="24" :lg="9">
+        <el-row :gutter="16" style="row-gap:16px">
+          <el-col :xs="24" :md="24">
+            <el-card shadow="never">
+              <template #header>
+                <div class="row between" style="gap:12px;flex-wrap:wrap">
+                  <h3 style="display:flex;align-items:center;gap:8px;font-size:14px;margin:0;color:var(--navy-900)"><Zap :size="15" /> 图谱 Tools</h3>
+                  <el-tag size="small" color="#f2ecff" style="color:#7c3aed;border-color:#e3d5ff">4 个多跳工具</el-tag>
+                </div>
+              </template>
+              <el-radio-group v-model="activeTool" size="small">
+                <el-radio-button v-for="t in tools" :key="t" :value="t">{{ t }}</el-radio-button>
+              </el-radio-group>
+              <div class="mt-12">
+                <div class="tiny muted mb-12">{{ toolResults.desc }}</div>
+                <el-descriptions :column="1" size="small" border>
+                  <el-descriptions-item v-for="(r, i) in toolResults.rows" :key="i"><template #label>{{ r[0] }}</template>{{ r[1] }}</el-descriptions-item>
+                </el-descriptions>
+              </div>
+            </el-card>
+          </el-col>
+          <el-col :xs="24" :md="24">
+            <el-card shadow="never">
+              <template #header>
+                <div class="row between" style="gap:12px;flex-wrap:wrap">
+                  <h3 style="display:flex;align-items:center;gap:8px;font-size:14px;margin:0;color:var(--navy-900)"><Info :size="15" /> 口径说明</h3>
+                </div>
+              </template>
+              <div style="line-height:1.8" class="tiny muted">
+                目录统计取自服务端目录（{{ graphStats.nodes }} 节点）与关系总数 {{ graphStats.relations }}；子图来自服务端客户视图，仅含当前客户。FR-402 在单人口径中降为文档项，保留 SVG 展示，不扩展角色与协同编辑。
+              </div>
+            </el-card>
+          </el-col>
+        </el-row>
+      </el-col>
+    </el-row>
+    <el-card class="mt-16" shadow="never">
+      <template #header>
+        <div class="row between" style="gap:12px;flex-wrap:wrap">
+          <div>
+            <h3 style="display:flex;align-items:center;gap:8px;font-size:14px;margin:0;color:var(--navy-900)"><GitCompareArrows :size="15" /> GraphRAG vs 纯 RAG · 5 个关系类问题</h3>
+            <div class="tiny muted" style="margin-top:4px">命中为正确实体数；GraphRAG 每题不少于纯 RAG，其中 4 题更多</div>
+          </div>
+          <div class="row" style="gap:8px">
+            <el-tag size="small" type="info" effect="plain">当前权重 向量 {{ weights.vector }} + 图谱 {{ weights.graph }}</el-tag>
+            <el-button size="small" @click="equalWeight = !equalWeight">{{ equalWeight ? '恢复 0.6 / 0.4' : '切换 0.5 / 0.5' }}</el-button>
           </div>
         </div>
-        <div class="tiny muted" style="padding:10px 18px 16px">最近同步 {{ graphStats.lastSync }} · 图谱不可用时投顾回答须说明“无法判断行业穿透”</div>
-      </section>
-
-      <aside class="grid" style="gap:16px">
-        <section class="card">
-          <div class="card-head"><h3 class="card-title"><Zap :size="15" /> 图谱 Tools</h3><el-tag size="small" color="#f2ecff" style="color:#7c3aed;border-color:#e3d5ff">4 个多跳工具</el-tag></div>
-          <div style="padding:14px 18px 10px">
-            <el-radio-group v-model="activeTool" size="small">
-              <el-radio-button v-for="t in tools" :key="t" :value="t">{{ t }}</el-radio-button>
-            </el-radio-group>
-          </div>
-          <div style="padding:4px 18px 18px">
-            <div class="tiny muted mb-12">{{ toolResults.desc }}</div>
-            <div v-for="(r, i) in toolResults.rows" :key="i" class="kv"><span>{{ r[0] }}</span><span>{{ r[1] }}</span></div>
-          </div>
-        </section>
-
-        <section class="card">
-          <div class="card-head"><h3 class="card-title"><Info :size="15" /> 口径说明</h3></div>
-          <div style="padding:14px 18px 18px;line-height:1.8" class="tiny muted">
-            目录统计取自服务端目录（{{ graphStats.nodes }} 节点）与关系总数 {{ graphStats.relations }}；子图来自服务端客户视图，仅含当前客户。FR-402 在单人口径中降为文档项，保留 SVG 展示，不扩展角色与协同编辑。
-          </div>
-        </section>
-      </aside>
-    </div>
-
-    <section class="card mt-16">
-      <div class="card-head">
-        <div>
-          <h3 class="card-title"><GitCompareArrows :size="15" /> GraphRAG vs 纯 RAG · 5 个关系类问题</h3>
-          <div class="card-sub">命中为正确实体数；GraphRAG 每题不少于纯 RAG，其中 4 题更多</div>
-        </div>
-        <div class="row" style="gap:8px">
-          <el-tag size="small" type="info" effect="plain">当前权重 向量 {{ weights.vector }} + 图谱 {{ weights.graph }}</el-tag>
-          <el-button size="small" @click="equalWeight = !equalWeight">{{ equalWeight ? '恢复 0.6 / 0.4' : '切换 0.5 / 0.5' }}</el-button>
-        </div>
-      </div>
+      </template>
       <el-table :data="compareRows" style="width:100%">
         <el-table-column label="名次" width="70">
           <template #default="{ row }"><span class="num strong">{{ row.rank }}</span></template>
@@ -307,15 +321,15 @@ function refresh() {
           </template>
         </el-table-column>
       </el-table>
-      <div class="tiny muted" style="padding:10px 18px 16px">
+      <div class="tiny muted mt-12">
         排序分 = {{ weights.vector }} × 纯 RAG 命中 + {{ weights.graph }} × GraphRAG 命中；切换权重后按新分数重排，同名次按 GraphRAG 命中数优先。图谱不可用时上述穿透型命中无法获得。
       </div>
-    </section>
+    </el-card>
   </div>
 </template>
 
 <style scoped>
-.stat { display: flex; align-items: center; gap: 14px; padding: 18px 20px; }
+.stat { display: flex; align-items: center; gap: 14px; }
 .stat-icon { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; }
 .stat-label { font-size: 11.5px; color: var(--muted); }
 .stat-value { font-size: 22px; font-weight: 700; color: var(--navy-900); margin-top: 3px; }
@@ -323,5 +337,4 @@ function refresh() {
 .legend-item { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; color: var(--muted); }
 .legend-item i { width: 7px; height: 7px; border-radius: 50%; }
 .graph-wrap { padding: 6px 14px 0; background: radial-gradient(circle at 50% 45%, #fbfcff, #fff 70%); }
-@media (max-width: 1180px) { .grid[style*="1.6fr"] { grid-template-columns: 1fr; } }
 </style>

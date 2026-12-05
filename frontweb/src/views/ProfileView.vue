@@ -186,7 +186,7 @@ function money(value) {
         <el-radio-group v-if="store.isStaff" :model-value="customer.id" size="small" @change="selectCustomer">
           <el-radio-button v-for="c in store.visibleCustomers" :key="c.id" :value="c.id">{{ c.id }} · {{ c.name }}</el-radio-button>
         </el-radio-group>
-        <el-button v-if="store.can('assessment')" class="btn-gold-el" @click="router.push('/assessment')"><ClipboardCheck :size="14" style="margin-right:3px" /> 风评问卷 / 重测</el-button>
+        <el-button v-if="store.can('assessment')" @click="router.push('/assessment')" color="#c9a84c"><ClipboardCheck :size="14" style="margin-right:3px" /> 风评问卷 / 重测</el-button>
         <el-button v-if="store.isStaff" @click="store.maskedView = !store.maskedView">
           <EyeOff v-if="store.maskedView" :size="14" style="margin-right:3px" /><Eye v-else :size="14" style="margin-right:3px" /> {{ store.maskedView ? '脱敏视图' : '完整视图' }}
         </el-button>
@@ -205,8 +205,8 @@ function money(value) {
       <span>画像缓存已失效（profile:{{ customer.id }} 已删除）：已按 {{ createdAt }} 提交的最新问卷结果重建画像，问卷等级 {{ qCode }}、正式等级 {{ formalCode }}。</span>
     </el-alert>
 
-    <section class="card mb-16">
-      <div class="row wrap" style="padding:22px 24px;gap:22px">
+    <el-card class="mb-16">
+      <div class="row wrap" style="gap:22px">
         <div class="avatar" style="width:56px;height:56px;font-size:20px;flex:0 0 56px">{{ view.displayName.slice(0,1) }}</div>
         <div style="flex:1;min-width:200px">
           <div class="row wrap" style="gap:10px">
@@ -230,85 +230,101 @@ function money(value) {
           <div class="tiny mt-8" style="color:var(--green)">● 持仓市值 {{ view.amountVisible ? '¥ ' + money(holdingTotal) : '***' }} · 与 AUM 口径不同</div>
         </div>
       </div>
-    </section>
+    </el-card>
 
-    <div class="grid mb-16" :style="{ gridTemplateColumns: `repeat(${levelItems.length}, minmax(0, 1fr))`, gap: '16px' }">
-      <div v-for="item in levelItems" :key="item.label" class="card card-pad">
-        <div class="small muted">{{ item.label }}</div>
-        <div class="mt-8"><el-tag size="small" :type="tagType(item.tone)" :effect="tagEffect(item.tone)">{{ item.value }}</el-tag></div>
-        <div class="tiny muted mt-8">{{ item.sub }}</div>
-      </div>
-    </div>
+    <el-row class="mb-16" :gutter="16" style="row-gap:16px">
+      <el-col v-for="item in levelItems" :key="item.label" :xs="24" :md="24 / levelItems.length">
+        <el-card>
+          <div class="small muted">{{ item.label }}</div>
+          <div class="mt-8"><el-tag size="small" :type="tagType(item.tone)" :effect="tagEffect(item.tone)">{{ item.value }}</el-tag></div>
+          <div class="tiny muted mt-8">{{ item.sub }}</div>
+        </el-card>
+      </el-col>
+    </el-row>
 
-    <div class="grid mb-16" :style="{ gridTemplateColumns: store.isStaff ? 'minmax(0, 1fr) minmax(0, 1fr)' : '1fr', gap: '16px' }">
-      <section v-if="store.isStaff" class="card">
-        <div class="card-head"><h3 class="card-title"><Activity :size="15" /> 四维研判得分</h3><el-tag size="small" type="info" effect="plain">得分 / 满分 · 直接相加</el-tag></div>
-        <div style="padding:18px 22px 22px">
-          <div v-for="d in dimensions" :key="d.key" class="mb-16">
-            <div class="row between small mb-8"><span>{{ d.key }}</span><b>{{ d.score }}/{{ d.max }}</b></div>
-            <div class="progress"><i :style="{ width: (d.score / d.max * 100) + '%', background: d.score / d.max > .8 ? '#16a34a' : d.score / d.max > .5 ? '#2f6bff' : '#c9a84c' }"></i></div>
+    <el-row class="mb-16" :gutter="16" style="row-gap:16px">
+      <el-col v-if="store.isStaff" :xs="24" :md="12">
+        <el-card :body-style="{ padding: '0' }">
+          <template #header>
+            <div class="between"><h3 class="row strong" style="font-size:14px;margin:0;color:var(--navy-800)"><Activity :size="15" /> 四维研判得分</h3><el-tag size="small" type="info" effect="plain">得分 / 满分 · 直接相加</el-tag></div>
+          </template>
+          <div style="padding:18px 22px 22px">
+            <div v-for="d in dimensions" :key="d.key" class="mb-16">
+              <div class="row between small" style="margin-bottom:8px"><span>{{ d.key }}</span><b>{{ d.score }}/{{ d.max }}</b></div>
+              <el-progress :percentage="d.score / d.max * 100" :color="d.score / d.max > .8 ? '#16a34a' : d.score / d.max > .5 ? '#2f6bff' : '#c9a84c'" :show-text="false" :stroke-width="5" />
+            </div>
+            <div class="row between small mt-8 strong"><span>合计（满分 100）</span><span>{{ pScore }} 分 · {{ pCode }}</span></div>
+            <el-alert type="info" :closable="false" show-icon class="mt-8" style="font-size:11.5px">
+              <span>硬性熔断优先于综合评分：年龄 &lt;18 或 &gt;80 需特批；无收入且资产 &lt;1 万仅允许 R1–R2；风评过期禁止申购、仍允许赎回。</span>
+            </el-alert>
           </div>
-          <div class="row between small mt-8 strong"><span>合计（满分 100）</span><span>{{ pScore }} 分 · {{ pCode }}</span></div>
-          <el-alert type="info" :closable="false" show-icon class="mt-8" style="font-size:11.5px">
-            <span>硬性熔断优先于综合评分：年龄 &lt;18 或 &gt;80 需特批；无收入且资产 &lt;1 万仅允许 R1–R2；风评过期禁止申购、仍允许赎回。</span>
-          </el-alert>
-        </div>
-      </section>
-
-      <section class="card">
-        <div class="card-head"><h3 class="card-title"><UsersRound :size="15" /> 画像标签与置信度</h3><el-tag size="small" type="primary">来源可追溯</el-tag></div>
-        <div style="padding:14px 22px 20px">
-          <div v-for="t in customer.tags" :key="t.label" style="padding:9px 0;border-bottom:1px dashed var(--border)">
-            <div class="row between"><span class="small strong">{{ t.label }}</span><span class="tiny muted">{{ t.source }} · {{ (t.confidence * 100).toFixed(0) }}%</span></div>
-            <div class="progress mt-8"><i :style="{ width: t.confidence * 100 + '%', background: t.confidence > .85 ? '#16a34a' : t.confidence > .65 ? '#2f6bff' : '#c9a84c' }"></i></div>
+        </el-card>
+      </el-col>
+      <el-col :xs="24" :md="store.isStaff ? 12 : 24">
+        <el-card :body-style="{ padding: '0' }">
+          <template #header>
+            <div class="between"><h3 class="row strong" style="font-size:14px;margin:0;color:var(--navy-800)"><UsersRound :size="15" /> 画像标签与置信度</h3><el-tag size="small" type="primary">来源可追溯</el-tag></div>
+          </template>
+          <div style="padding:14px 22px 20px">
+            <div v-for="t in customer.tags" :key="t.label" style="padding:9px 0;border-bottom:1px dashed var(--border)">
+              <div class="row between"><span class="small strong">{{ t.label }}</span><span class="tiny muted">{{ t.source }} · {{ (t.confidence * 100).toFixed(0) }}%</span></div>
+              <el-progress class="mt-8" :percentage="t.confidence * 100" :color="t.confidence > .85 ? '#16a34a' : t.confidence > .65 ? '#2f6bff' : '#c9a84c'" :show-text="false" :stroke-width="5" />
+            </div>
+            <div class="tiny muted mt-12">来源置信度：{{ sourceLegend }}</div>
+            <div v-if="store.isStaff" class="tiny muted mt-8">冲突策略：高置信来源覆盖低置信 · 同源新覆盖旧 · 保留冲突记录</div>
           </div>
-          <div class="tiny muted mt-12">来源置信度：{{ sourceLegend }}</div>
-          <div v-if="store.isStaff" class="tiny muted mt-8">冲突策略：高置信来源覆盖低置信 · 同源新覆盖旧 · 保留冲突记录</div>
-        </div>
-      </section>
-    </div>
+        </el-card>
+      </el-col>
+    </el-row>
 
-    <div class="grid" style="grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);gap:16px">
-      <section class="card">
-        <div class="card-head">
-          <h3 class="card-title"><Wallet :size="15" /> 持仓概览</h3>
-          <el-tag size="small" type="info" effect="plain">{{ customer.holdings.length }} 只 · 合计 {{ view.amountVisible ? '¥ ' + money(holdingTotal) : '***' }}</el-tag>
-        </div>
-        <el-table :data="customer.holdings" style="width:100%">
-          <el-table-column label="产品" min-width="130">
-            <template #default="{ row }"><span class="strong">{{ row.name }}</span></template>
-          </el-table-column>
-          <el-table-column label="类型" width="90">
-            <template #default="{ row }"><span class="small">{{ row.type }}</span></template>
-          </el-table-column>
-          <el-table-column label="市值" align="right" width="110">
-            <template #default="{ row }"><span class="num">{{ view.amountVisible ? money(row.value) : '***' }}</span></template>
-          </el-table-column>
-          <el-table-column label="占比" width="120">
-            <template #default="{ row }">
-              <div class="row" style="gap:8px"><div class="progress" style="width:48px"><i :style="{ width: Math.min(row.ratio, 100) + '%' }"></i></div><span class="tiny">{{ row.ratio }}%</span></div>
-            </template>
-          </el-table-column>
-          <el-table-column label="收益率" align="right" width="90">
-            <template #default="{ row }"><span style="color:var(--green);font-weight:700">{{ row.change }}</span></template>
-          </el-table-column>
-          <template #empty>暂无数据</template>
-        </el-table>
-        <div class="tiny muted" style="padding:10px 18px 16px">占比 = 单只市值 ÷ 持仓合计（合计 100%）；持仓市值为 {{ view.amountVisible ? money(holdingTotal) + ' 元' : '***' }}，不等同于 AUM {{ customer.aumLabel }}。</div>
-      </section>
-
-      <section class="card">
-        <div class="card-head"><h3 class="card-title"><CalendarCheck :size="15" /> 画像变更时间线</h3><el-tag size="small" type="info" effect="plain">与标签/风评联动</el-tag></div>
-        <div style="padding:16px 22px 20px">
-          <div v-for="(t, i) in timeline" :key="i" class="row" style="align-items:flex-start;padding:8px 0">
-            <div style="width:9px;height:9px;border-radius:50%;margin-top:5px;flex:0 0 9px" :style="{ background: t.color }"></div>
-            <div style="flex:1;border-left:1px solid var(--border);padding-left:12px;margin-left:-2px">
-              <div class="row between"><b class="small">{{ t.title }}</b><span class="tiny muted">{{ t.date }}</span></div>
-              <div class="tiny muted mt-8">{{ t.desc }}</div>
+    <el-row :gutter="16" style="row-gap:16px">
+      <el-col :xs="24" :md="14">
+        <el-card :body-style="{ padding: '0' }">
+          <template #header>
+            <div class="between">
+              <h3 class="row strong" style="font-size:14px;margin:0;color:var(--navy-800)"><Wallet :size="15" /> 持仓概览</h3>
+              <el-tag size="small" type="info" effect="plain">{{ customer.holdings.length }} 只 · 合计 {{ view.amountVisible ? '¥ ' + money(holdingTotal) : '***' }}</el-tag>
+            </div>
+          </template>
+          <el-table :data="customer.holdings" style="width:100%">
+            <el-table-column label="产品" min-width="130">
+              <template #default="{ row }"><span class="strong">{{ row.name }}</span></template>
+            </el-table-column>
+            <el-table-column label="类型" width="90">
+              <template #default="{ row }"><span class="small">{{ row.type }}</span></template>
+            </el-table-column>
+            <el-table-column label="市值" align="right" width="110">
+              <template #default="{ row }"><span class="num">{{ view.amountVisible ? money(row.value) : '***' }}</span></template>
+            </el-table-column>
+            <el-table-column label="占比" width="120">
+              <template #default="{ row }">
+                <div class="row" style="gap:8px"><el-progress style="width:48px" :percentage="Math.min(row.ratio, 100)" color="var(--blue)" :show-text="false" :stroke-width="5" /><span class="tiny">{{ row.ratio }}%</span></div>
+              </template>
+            </el-table-column>
+            <el-table-column label="收益率" align="right" width="90">
+              <template #default="{ row }"><span style="color:var(--green);font-weight:700">{{ row.change }}</span></template>
+            </el-table-column>
+            <template #empty>暂无数据</template>
+          </el-table>
+          <div class="tiny muted" style="padding:10px 18px 16px">占比 = 单只市值 ÷ 持仓合计（合计 100%）；持仓市值为 {{ view.amountVisible ? money(holdingTotal) + ' 元' : '***' }}，不等同于 AUM {{ customer.aumLabel }}。</div>
+        </el-card>
+      </el-col>
+      <el-col :xs="24" :md="10">
+        <el-card :body-style="{ padding: '0' }">
+          <template #header>
+            <div class="between"><h3 class="row strong" style="font-size:14px;margin:0;color:var(--navy-800)"><CalendarCheck :size="15" /> 画像变更时间线</h3><el-tag size="small" type="info" effect="plain">与标签/风评联动</el-tag></div>
+          </template>
+          <div style="padding:16px 22px 20px">
+            <div v-for="(t, i) in timeline" :key="i" class="row" style="align-items:flex-start;padding:8px 0">
+              <div style="width:9px;height:9px;border-radius:50%;margin-top:5px;flex:0 0 9px" :style="{ background: t.color }"></div>
+              <div style="flex:1;border-left:1px solid var(--border);padding-left:12px;margin-left:-2px">
+                <div class="row between"><b class="small">{{ t.title }}</b><span class="tiny muted">{{ t.date }}</span></div>
+                <div class="tiny muted mt-8">{{ t.desc }}</div>
+              </div>
             </div>
           </div>
-        </div>
-      </section>
-    </div>
+        </el-card>
+      </el-col>
+    </el-row>
   </div>
 </template>

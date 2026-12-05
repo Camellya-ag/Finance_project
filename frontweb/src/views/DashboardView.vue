@@ -81,8 +81,7 @@ function goStep(step) {
   router.push(step.route)
 }
 
-const expandedId = ref(null)
-function toggleScenario(id) { expandedId.value = expandedId.value === id ? null : id }
+const expandedId = ref('')
 
 const activeAlerts = computed(() => alerts.value.filter((a) => a.status === 'pending' || a.status === 'processing'))
 const levelMix = computed(() => ['红', '黄', '蓝'].map((k) => {
@@ -137,137 +136,155 @@ const greeting = computed(() => {
       </div>
     </div>
 
-    <div class="grid grid-4 mb-16">
-      <div v-for="s in stats" :key="s.label" class="card card-pad">
-        <div class="between">
-          <span class="small muted">{{ s.label }}</span>
-          <span :style="{ background: s.soft, color: s.color, width: 32, height: 32, borderRadius: 9, display: 'grid', placeItems: 'center' }">
-            <component :is="s.icon" :size="17" />
-          </span>
-        </div>
-        <div class="row" style="align-items:baseline;gap:5px;margin-top:12px">
-          <span style="font-size:27px;font-weight:700;color:var(--navy-900);letter-spacing:-.5px">{{ s.value }}</span>
-          <span class="small muted">{{ s.unit }}</span>
-        </div>
-        <div class="row small mt-8" style="color:var(--green);font-weight:600">
-          <ArrowUpRight :size="13" /> {{ s.change }} <span class="muted" style="font-weight:400">{{ s.note }}</span>
-        </div>
-      </div>
-    </div>
+    <el-row class="mb-16" :gutter="16" style="row-gap:16px">
+      <el-col v-for="s in stats" :key="s.label" :xs="24" :md="6">
+        <el-card>
+          <div class="between">
+            <span class="small muted">{{ s.label }}</span>
+            <span :style="{ background: s.soft, color: s.color, width: 32, height: 32, borderRadius: 9, display: 'grid', placeItems: 'center' }">
+              <component :is="s.icon" :size="17" />
+            </span>
+          </div>
+          <div class="row" style="align-items:baseline;gap:5px;margin-top:12px">
+            <span style="font-size:27px;font-weight:700;color:var(--navy-900);letter-spacing:-.5px">{{ s.value }}</span>
+            <span class="small muted">{{ s.unit }}</span>
+          </div>
+          <div class="row small mt-8" style="color:var(--green);font-weight:600">
+            <ArrowUpRight :size="13" /> {{ s.change }} <span class="muted" style="font-weight:400">{{ s.note }}</span>
+          </div>
+        </el-card>
+      </el-col>
+    </el-row>
 
-    <div class="grid mb-16" style="grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);gap:16px">
-      <section class="card">
-        <div class="card-head">
-          <div><h2 class="card-title">{{ visibleAgents.length }} 个 Agent 工作台</h2><div class="card-sub">仅展示当前身份可访问的 Agent</div></div>
-          <el-tag size="small" type="info" effect="plain">统一骨架 + 5 套策略</el-tag>
-        </div>
-        <div style="padding:16px 18px 18px" class="grid grid-3">
-          <a v-for="a in visibleAgents" :key="a.name" href="javascript:;" class="agent-tile" @click="router.push(a.path)">
-            <div class="agent-icon" :style="{ background: a.color + '16', color: a.color }"><component :is="a.icon" :size="20" /></div>
-            <div class="strong" style="font-size:13px;color:var(--navy-800)">{{ a.name }}</div>
-            <div class="tiny muted" style="line-height:1.6;margin-top:5px">{{ a.desc }}</div>
-            <div class="row between" style="margin-top:14px">
-              <el-tag size="small" type="info" effect="plain" style="font-size:10px">{{ a.tech }}</el-tag>
-              <ChevronRight :size="14" color="#94a3b8" />
+    <el-row class="mb-16" :gutter="16" style="row-gap:16px">
+      <el-col :xs="24" :md="14">
+        <el-card :body-style="{ padding: '0' }">
+          <template #header>
+            <div class="between">
+              <div><h2 class="row strong" style="font-size:14px;margin:0;color:var(--navy-800)">{{ visibleAgents.length }} 个 Agent 工作台</h2><div class="tiny muted mt-8">仅展示当前身份可访问的 Agent</div></div>
+              <el-tag size="small" type="info" effect="plain">统一骨架 + 5 套策略</el-tag>
             </div>
-          </a>
-        </div>
-      </section>
+          </template>
+          <el-row :gutter="16" style="row-gap:16px;padding:16px 18px 18px">
+            <el-col v-for="a in visibleAgents" :key="a.name" :xs="24" :md="8"><el-link :href="'#' + a.path" underline="never" class="agent-link"><el-card shadow="hover" :body-style="{ padding: '14px' }" style="width:100%">
+                <div class="agent-icon" :style="{ background: a.color + '16', color: a.color }"><component :is="a.icon" :size="20" /></div>
+                <div class="strong" style="font-size:13px;color:var(--navy-800)">{{ a.name }}</div>
+                <div class="tiny muted" style="line-height:1.6;margin-top:5px">{{ a.desc }}</div>
+                <div class="row between" style="margin-top:14px">
+                  <el-tag size="small" type="info" effect="plain" style="font-size:10px">{{ a.tech }}</el-tag>
+                  <ChevronRight :size="14" color="#94a3b8" />
+                </div>
+              </el-card></el-link></el-col>
+          </el-row>
+        </el-card>
+      </el-col>
+      <el-col :xs="24" :md="10">
+        <el-card :body-style="{ padding: '0' }">
+          <template #header>
+            <div class="between">
+              <div><h2 class="row strong" style="font-size:14px;margin:0;color:var(--navy-800)">演示脚本 · 5 个场景</h2><div class="tiny muted mt-8">点击场景展开步骤，逐步点通全流程</div></div>
+              <Play :size="16" color="#c9a84c" />
+            </div>
+          </template>
+          <div style="padding:8px 14px 14px">
+            <el-collapse v-model="expandedId" accordion>
+              <el-collapse-item v-for="s in demoScenarios" :key="s.id" :name="s.id">
+                <template #title>
+                  <div class="row" style="flex:1;gap:10px;padding-right:8px">
+                    <span class="scenario-num" :class="'c-' + s.color">{{ String(s.id).padStart(2, '0') }}</span>
+                    <span style="flex:1;text-align:left;line-height:1.6">
+                      <span class="strong" style="display:block;font-size:12.5px;color:var(--navy-800)">{{ s.title }}</span>
+                      <span class="tiny muted">{{ s.desc }}</span>
+                    </span>
+                    <el-tag size="small" :type="scenarioAllowed(s) ? 'success' : 'danger'" style="font-size:10px">{{ scenarioAllowed(s) ? '有权限' : '无权限' }}</el-tag>
+                  </div>
+                </template>
+                <div class="steps">
+                  <div v-for="(step, i) in s.steps" :key="step.route + i" class="step">
+                    <el-button style="width:100%;height:auto" :type="stepAllowed(step) ? 'primary' : 'default'" plain @click="goStep(step)">
+                      <span class="row" style="width:100%;gap:8px;white-space:normal">
+                        <span class="step-no">{{ i + 1 }}</span>
+                        <span class="step-label">{{ step.label }}</span>
+                        <el-tag size="small" :type="stepAllowed(step) ? 'success' : 'danger'" style="font-size:9px">{{ stepAllowed(step) ? '可进入' : '无权限 403' }}</el-tag>
+                        <ChevronRight :size="12" color="#94a3b8" />
+                      </span>
+                    </el-button>
+                  </div>
+                  <div class="tiny muted" style="padding:2px 8px 6px">按步骤依次点击即可从头到尾演练；无权限步骤会给出 403 提示且不跳转。</div>
+                </div>
+              </el-collapse-item>
+            </el-collapse>
+          </div>
+        </el-card>
+      </el-col>
+    </el-row>
 
-      <section class="card">
-        <div class="card-head">
-          <div><h2 class="card-title">演示脚本 · 5 个场景</h2><div class="card-sub">点击场景展开步骤，逐步点通全流程</div></div>
-          <Play :size="16" color="#c9a84c" />
-        </div>
-        <div style="padding:8px 14px 14px">
-          <div v-for="s in demoScenarios" :key="s.id" class="scenario-wrap">
-            <button class="scenario" :class="{ open: expandedId === s.id }" @click="toggleScenario(s.id)">
-              <span class="scenario-num" :class="'c-' + s.color">{{ String(s.id).padStart(2, '0') }}</span>
-              <span style="flex:1;text-align:left">
-                <span class="strong" style="display:block;font-size:12.5px;color:var(--navy-800)">{{ s.title }}</span>
-                <span class="tiny muted">{{ s.desc }}</span>
-              </span>
-              <el-tag size="small" :type="scenarioAllowed(s) ? 'success' : 'danger'" style="font-size:10px">{{ scenarioAllowed(s) ? '有权限' : '无权限' }}</el-tag>
-              <ChevronRight :size="15" color="#cbd5e1" :style="{ transform: expandedId === s.id ? 'rotate(90deg)' : 'none' }" />
-            </button>
-            <div v-if="expandedId === s.id" class="steps">
-              <div v-for="(step, i) in s.steps" :key="step.route + i" class="step">
-                <button class="step-btn" :class="{ allowed: stepAllowed(step) }" @click="goStep(step)">
-                  <span class="step-no">{{ i + 1 }}</span>
-                  <span class="step-label">{{ step.label }}</span>
-                  <el-tag size="small" :type="stepAllowed(step) ? 'success' : 'danger'" style="font-size:9px">{{ stepAllowed(step) ? '可进入' : '无权限 403' }}</el-tag>
-                  <ChevronRight :size="12" color="#94a3b8" />
-                </button>
+    <el-row v-if="store.isStaff" :gutter="16" style="row-gap:16px">
+      <el-col :xs="24" :md="14">
+        <el-card :body-style="{ padding: '0' }">
+          <template #header>
+            <div class="between">
+              <div><h2 class="row strong" style="font-size:14px;margin:0;color:var(--navy-800)">最新待核查线索</h2><div class="tiny muted mt-8">规则引擎确定性匹配 · 蓝 / 黄 / 红三级分级</div></div>
+              <el-button v-if="store.can('risk')" size="small" @click="router.push('/risk')">查看全部 <ChevronRight :size="13" style="margin-left:3px" /></el-button>
+            </div>
+          </template>
+          <el-table :data="pending" style="width:100%" row-class-name="clickable-row" @row-click="() => store.can('risk') && router.push('/risk')">
+            <el-table-column label="编号" width="90">
+              <template #default="{ row }"><span class="num tiny">{{ row.id.slice(-6) }}</span></template>
+            </el-table-column>
+            <el-table-column label="客户">
+              <template #default="{ row }"><span class="strong">{{ row.customer }}</span></template>
+            </el-table-column>
+            <el-table-column label="级别" width="110">
+              <template #default="{ row }"><el-tag size="small" :type="levelTag[row.level]">{{ levelText[row.level] }} · {{ row.confidence }}</el-tag></template>
+            </el-table-column>
+            <el-table-column label="待核查线索" min-width="180">
+              <template #default="{ row }"><span class="tiny" style="max-width:240px;display:inline-block">{{ row.title }}</span></template>
+            </el-table-column>
+            <el-table-column label="命中规则" min-width="130">
+              <template #default="{ row }"><span class="tiny">{{ row.rules.length }} 条 · {{ row.rules.map((r) => r.id).join(' / ') }}</span></template>
+            </el-table-column>
+            <el-table-column label="状态" width="90">
+              <template #default="{ row }"><el-tag size="small" type="info" effect="plain">{{ row.statusLabel }}</el-tag></template>
+            </el-table-column>
+            <template #empty>暂无数据</template>
+          </el-table>
+        </el-card>
+      </el-col>
+      <el-col :xs="24" :md="10">
+        <el-card :body-style="{ padding: '0' }">
+          <template #header>
+            <div class="between">
+              <div><h2 class="row strong" style="font-size:14px;margin:0;color:var(--navy-800)">事件总线</h2><div class="tiny muted mt-8">Redis Pub/Sub · 覆盖 {{ eventTypes.length }}/6 类跨 Agent 事件</div></div>
+              <el-tag size="small" type="success"><Radio :size="11" style="margin-right:3px" /> LIVE</el-tag>
+            </div>
+          </template>
+          <div style="padding:12px 18px 16px">
+            <div class="row wrap mb-12" style="gap:5px">
+              <el-tag v-for="t in eventTypes" :key="t" size="small" type="info" effect="plain" style="font-size:9.5px">{{ t }} × {{ eventCount(t) }}</el-tag>
+            </div>
+            <div v-for="(e, i) in notifications" :key="i" style="display:flex;gap:11px;padding:9px 0;border-bottom:1px dashed var(--border)">
+              <div style="width:7px;height:7px;border-radius:50%;margin-top:6px;flex:0 0 7px" :style="{ background: e.color === 'red' ? '#dc2626' : e.color === 'orange' ? '#e08a0b' : e.color === 'yellow' ? '#c9a84c' : e.color === 'purple' ? '#7c3aed' : '#2f6bff' }"></div>
+              <div style="flex:1;min-width:0">
+                <div class="row between"><span class="tiny strong" style="font-family:monospace">{{ e.event }}</span><span class="tiny muted">{{ e.time }}</span></div>
+                <div class="tiny muted mt-8" style="line-height:1.6">{{ e.detail }}</div>
               </div>
-              <div class="tiny muted" style="padding:2px 8px 6px">按步骤依次点击即可从头到尾演练；无权限步骤会给出 403 提示且不跳转。</div>
             </div>
+            <div class="muted tiny mt-12" style="display:flex;align-items:center;gap:6px"><Clock3 :size="12" /> 最近更新 {{ notifications[0]?.time || '—' }} · 数据源：通知接口</div>
           </div>
-        </div>
-      </section>
-    </div>
-
-    <div v-if="store.isStaff" class="grid" style="grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);gap:16px">
-      <section class="card">
-        <div class="card-head">
-          <div><h2 class="card-title">最新待核查线索</h2><div class="card-sub">规则引擎确定性匹配 · 蓝 / 黄 / 红三级分级</div></div>
-          <el-button v-if="store.can('risk')" size="small" @click="router.push('/risk')">查看全部 <ChevronRight :size="13" style="margin-left:3px" /></el-button>
-        </div>
-        <el-table :data="pending" style="width:100%" row-class-name="clickable-row" @row-click="() => store.can('risk') && router.push('/risk')">
-          <el-table-column label="编号" width="90">
-            <template #default="{ row }"><span class="num tiny">{{ row.id.slice(-6) }}</span></template>
-          </el-table-column>
-          <el-table-column label="客户">
-            <template #default="{ row }"><span class="strong">{{ row.customer }}</span></template>
-          </el-table-column>
-          <el-table-column label="级别" width="110">
-            <template #default="{ row }"><el-tag size="small" :type="levelTag[row.level]">{{ levelText[row.level] }} · {{ row.confidence }}</el-tag></template>
-          </el-table-column>
-          <el-table-column label="待核查线索" min-width="180">
-            <template #default="{ row }"><span class="tiny" style="max-width:240px;display:inline-block">{{ row.title }}</span></template>
-          </el-table-column>
-          <el-table-column label="命中规则" min-width="130">
-            <template #default="{ row }"><span class="tiny">{{ row.rules.length }} 条 · {{ row.rules.map((r) => r.id).join(' / ') }}</span></template>
-          </el-table-column>
-          <el-table-column label="状态" width="90">
-            <template #default="{ row }"><el-tag size="small" type="info" effect="plain">{{ row.statusLabel }}</el-tag></template>
-          </el-table-column>
-          <template #empty>暂无数据</template>
-        </el-table>
-      </section>
-
-      <section class="card">
-        <div class="card-head">
-          <div><h2 class="card-title">事件总线</h2><div class="card-sub">Redis Pub/Sub · 覆盖 {{ eventTypes.length }}/6 类跨 Agent 事件</div></div>
-          <el-tag size="small" type="success"><Radio :size="11" style="margin-right:3px" /> LIVE</el-tag>
-        </div>
-        <div style="padding:12px 18px 16px">
-          <div class="row wrap mb-12" style="gap:5px">
-            <el-tag v-for="t in eventTypes" :key="t" size="small" type="info" effect="plain" style="font-size:9.5px">{{ t }} × {{ eventCount(t) }}</el-tag>
-          </div>
-          <div v-for="(e, i) in notifications" :key="i" style="display:flex;gap:11px;padding:9px 0;border-bottom:1px dashed var(--border)">
-            <div style="width:7px;height:7px;border-radius:50%;margin-top:6px;flex:0 0 7px" :style="{ background: e.color === 'red' ? '#dc2626' : e.color === 'orange' ? '#e08a0b' : e.color === 'yellow' ? '#c9a84c' : e.color === 'purple' ? '#7c3aed' : '#2f6bff' }"></div>
-            <div style="flex:1;min-width:0">
-              <div class="row between"><span class="tiny strong" style="font-family:monospace">{{ e.event }}</span><span class="tiny muted">{{ e.time }}</span></div>
-              <div class="tiny muted mt-8" style="line-height:1.6">{{ e.detail }}</div>
-            </div>
-          </div>
-          <div class="muted tiny mt-12" style="display:flex;align-items:center;gap:6px"><Clock3 :size="12" /> 最近更新 {{ notifications[0]?.time || '—' }} · 数据源：通知接口</div>
-        </div>
-      </section>
-    </div>
+        </el-card>
+      </el-col>
+    </el-row>
 
     <el-alert type="warning" :closable="false" show-icon class="mt-16">
       <span>原型说明：本页及所有 Agent 页面均为可点击的高保真交互稿，数据与回答统一经 API 层获取（Mock / 真实后端双模式）。右上角的「演示身份」会联动权限与脱敏展示。</span>
     </el-alert>
   </div>
 </template>
-
 <style scoped>
-.agent-tile { display:block; padding:14px; border:1px solid var(--border); border-radius:12px; background:#fff; transition:all .16s; }
-.agent-tile:hover { border-color:var(--gold-500); box-shadow:0 8px 20px rgba(15,23,42,.06); transform:translateY(-2px); }
+.agent-link { width:100%; }
+.agent-link :deep(.el-link__inner) { width:100%; }
 .agent-icon { width:38px;height:38px;border-radius:10px;display:grid;place-items:center;margin-bottom:10px; }
-.scenario { width:100%;display:flex;align-items:center;gap:10px;border:none;background:transparent;padding:9px 8px;border-radius:9px;text-align:left; }
-.scenario:hover, .scenario.open { background:var(--surface-soft); }
 .scenario-num { font-size:11px;font-weight:800;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;flex:0 0 30px; }
 .c-blue { background:var(--blue-soft);color:var(--blue); }
 .c-red { background:var(--red-soft);color:var(--red); }
@@ -276,12 +293,10 @@ const greeting = computed(() => {
 .c-green { background:var(--green-soft);color:var(--green); }
 .steps { padding:2px 0 8px 16px;border-left:1px dashed var(--border);margin-left:22px; }
 .step { padding:3px 0; }
-.step-btn { width:100%;display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:11.5px;color:var(--text-secondary); }
-.step-btn:hover { border-color:var(--gold-500);background:var(--surface-soft); }
-.step-btn.allowed { color:var(--navy-800);font-weight:600; }
 .step-no { width:17px;height:17px;border-radius:50%;background:#eef2f7;color:#64748b;font-size:10px;display:grid;place-items:center;flex:0 0 17px; }
-.step-btn.allowed .step-no { background:var(--blue-soft);color:var(--blue); }
 .step-label { flex:1;text-align:left; }
+.step :deep(.el-button > span) { width:100%; }
+:deep(.el-collapse-item__header) { height:auto;min-height:48px;padding:8px 0; }
 /* Element Plus 微调：可点击表格行的指针样式 */
 :deep(.clickable-row) { cursor: pointer; }
 </style>

@@ -124,7 +124,6 @@ const suggestions = ['给当前客户推荐 3 款产品', '分析持仓行业集
     <el-alert v-if="apiError" class="mb-16" type="error" :closable="false" show-icon>
       <template #title><span style="font-size:12px">【{{ apiError.code }}】{{ apiError.message }}<template v-if="apiError.trace_id"> · trace_id: {{ apiError.trace_id }}</template></span></template>
     </el-alert>
-
     <div class="page-heading">
       <div>
         <h1 class="page-title">投顾助手 Agent</h1>
@@ -135,7 +134,6 @@ const suggestions = ['给当前客户推荐 3 款产品', '分析持仓行业集
         <el-tag size="small" type="info" effect="plain">图谱 128 节点 / 246 关系</el-tag>
       </div>
     </div>
-
     <ChatWorkspace
       ref="chatRef"
       agent-name="投顾助手"
@@ -148,73 +146,84 @@ const suggestions = ['给当前客户推荐 3 款产品', '分析持仓行业集
       placeholder="输入推荐、持仓分析或对比问题…"
     >
       <template #context>
-        <section class="card">
-          <div class="card-head"><h3 class="card-title"><UsersRound :size="15" /> 名下演示客户</h3><el-tag size="small" type="info" effect="plain">{{ owned.length }} 位</el-tag></div>
-          <div style="padding:12px 14px 16px">
-            <el-radio-group :model-value="store.customerId" size="small" class="mb-12" style="width:100%" @update:model-value="selectCustomer">
-              <el-radio-button v-for="c in owned" :key="c.id" :value="c.id" style="flex:1">{{ c.id }} · {{ c.name }}</el-radio-button>
-            </el-radio-group>
-            <div class="kv"><span>问卷等级</span><span>{{ customer?.questionnaireCode }} · {{ customer?.questionnaireScore }} 分</span></div>
-            <div class="kv"><span>研判等级</span><span>{{ customer?.profileCode }} · {{ customer?.profileScore }} 分</span></div>
-            <div class="kv"><span>正式等级</span><span class="strong">{{ customer?.formalCode }} · {{ customer?.formalName }}</span></div>
-            <div class="kv"><span>人工复核</span><span>{{ customer?.needManualReview ? '需要' : '不需要' }}</span></div>
-            <div class="kv"><span>客户等级</span><span>{{ customer?.customerLevel }}</span></div>
-            <div class="kv"><span>金融资产</span><span>{{ customer?.aumLabel }}</span></div>
-            <div class="kv"><span>风评有效期至</span><span>{{ customer?.validUntil }}</span></div>
-            <div class="kv"><span>归属顾问</span><span>{{ customer?.advisor }}</span></div>
-            <div class="row mt-12" style="gap:8px">
-              <el-button size="small" style="flex:1;margin-left:0" @click="runRecommendAcceptance"><Sparkles :size="13" style="margin-right:3px" /> API 推荐验收</el-button>
-              <el-button size="small" style="flex:1" @click="runSuitabilityAcceptance"><ShieldCheck :size="13" style="margin-right:3px" /> 适当性验收</el-button>
+        <el-card shadow="never">
+          <template #header>
+            <div class="row between" style="gap:12px;flex-wrap:wrap">
+              <h3 style="display:flex;align-items:center;gap:8px;font-size:14px;margin:0;color:var(--navy-900)"><UsersRound :size="15" /> 名下演示客户</h3>
+              <el-tag size="small" type="info" effect="plain">{{ owned.length }} 位</el-tag>
             </div>
+          </template>
+          <el-radio-group :model-value="store.customerId" size="small" class="mb-12" style="width:100%" @update:model-value="selectCustomer">
+            <el-radio-button v-for="c in owned" :key="c.id" :value="c.id" style="flex:1">{{ c.id }} · {{ c.name }}</el-radio-button>
+          </el-radio-group>
+          <el-descriptions :column="1" size="small" border>
+            <el-descriptions-item><template #label>问卷等级</template>{{ customer?.questionnaireCode }} · {{ customer?.questionnaireScore }} 分</el-descriptions-item>
+            <el-descriptions-item><template #label>研判等级</template>{{ customer?.profileCode }} · {{ customer?.profileScore }} 分</el-descriptions-item>
+            <el-descriptions-item><template #label>正式等级</template><span class="strong">{{ customer?.formalCode }} · {{ customer?.formalName }}</span></el-descriptions-item>
+            <el-descriptions-item><template #label>人工复核</template>{{ customer?.needManualReview ? '需要' : '不需要' }}</el-descriptions-item>
+            <el-descriptions-item><template #label>客户等级</template>{{ customer?.customerLevel }}</el-descriptions-item>
+            <el-descriptions-item><template #label>金融资产</template>{{ customer?.aumLabel }}</el-descriptions-item>
+            <el-descriptions-item><template #label>风评有效期至</template>{{ customer?.validUntil }}</el-descriptions-item>
+            <el-descriptions-item><template #label>归属顾问</template>{{ customer?.advisor }}</el-descriptions-item>
+          </el-descriptions>
+          <div class="row mt-12" style="gap:8px">
+            <el-button size="small" style="flex:1;margin-left:0" @click="runRecommendAcceptance"><Sparkles :size="13" style="margin-right:3px" /> API 推荐验收</el-button>
+            <el-button size="small" style="flex:1" @click="runSuitabilityAcceptance"><ShieldCheck :size="13" style="margin-right:3px" /> 适当性验收</el-button>
           </div>
-        </section>
-
-        <section v-if="hasRedAlert" class="card" style="border-left:3px solid #dc2626">
-          <div class="card-head"><h3 class="card-title"><AlertTriangle :size="15" color="#dc2626" /> 风控预警提示</h3><el-tag size="small" type="danger">红色</el-tag></div>
-          <div style="padding:12px 16px" class="tiny">该客户存在红色待核查线索（由风控预警接口返回），推荐结果会标注“存在风控预警”，仅供人工核查参考。</div>
-        </section>
-
-        <section class="card">
-          <div class="card-head"><h3 class="card-title"><Share2 :size="15" /> 图谱切片</h3><span class="tiny muted">3 跳关联</span></div>
-          <div style="padding:14px 12px 8px">
-            <svg viewBox="0 0 280 150" style="width:100%;height:auto">
-              <line x1="60" y1="75" x2="140" y2="38" stroke="#cbd5e1" stroke-width="1.5" />
-              <line x1="60" y1="75" x2="140" y2="112" stroke="#cbd5e1" stroke-width="1.5" />
-              <line x1="140" y1="38" x2="222" y2="30" stroke="#cbd5e1" stroke-width="1.5" />
-              <line x1="140" y1="112" x2="222" y2="120" stroke="#cbd5e1" stroke-width="1.5" />
-              <circle cx="60" cy="75" r="23" fill="#eaf1ff" stroke="#2f6bff" stroke-width="1.5" />
-              <circle cx="140" cy="38" r="21" fill="#e9f8ef" stroke="#16a34a" stroke-width="1.5" />
-              <circle cx="140" cy="112" r="21" fill="#f7f0dc" stroke="#c9a84c" stroke-width="1.5" />
-              <circle cx="222" cy="30" r="19" fill="#f2ecff" stroke="#7c3aed" stroke-width="1.5" />
-              <circle cx="222" cy="120" r="19" fill="#fdecec" stroke="#dc2626" stroke-width="1.5" />
-              <text x="60" y="79" text-anchor="middle" font-size="10" fill="#1e40af">客户</text>
-              <text x="140" y="42" text-anchor="middle" font-size="9" fill="#166534">持仓产品</text>
-              <text x="140" y="116" text-anchor="middle" font-size="9" fill="#8a6b1f">风险等级</text>
-              <text x="222" y="34" text-anchor="middle" font-size="9" fill="#6b21a8">行业</text>
-              <text x="222" y="124" text-anchor="middle" font-size="9" fill="#991b1b">市场</text>
-            </svg>
-            <div class="tiny muted" style="padding:0 6px 8px;line-height:1.6">Customer → INVESTS_IN → Product → BELONGS_TO → Industry</div>
-            <label class="row between tiny" style="padding:0 6px 10px"><span>模拟图谱不可用</span><el-checkbox v-model="graphUnavailable" /></label>
-            <el-button size="small" style="width:100%" @click="runCompareAcceptance">
-              <GitCompareArrows :size="13" style="margin-right:3px" /> 运行 5 题对比验收
-            </el-button>
-          </div>
-        </section>
-
-        <section class="card">
-          <div class="card-head"><h3 class="card-title"><GitCompareArrows :size="15" /> 融合权重</h3></div>
-          <div style="padding:12px 16px 16px">
-            <el-radio-group v-model="fusion" size="small">
-              <el-radio-button value="0.6/0.4">向量 0.6 + 图谱 0.4</el-radio-button>
-              <el-radio-button value="0.5/0.5">0.5 / 0.5</el-radio-button>
-            </el-radio-group>
-            <div v-for="w in [['预期收益率',30],['风险匹配度',25],['期限匹配度',15],['行业分散度',15],['图谱信号',15]]" :key="w[0]" class="mb-12" style="margin-top:10px">
-              <div class="row between tiny" style="margin-bottom:5px"><span>{{ w[0] }}</span><b>{{ w[1] }}%</b></div>
-              <div class="progress"><i :style="{ width: w[1] * 2.6 + '%', background: w[1] > 25 ? '#16a34a' : '#94a3b8' }"></i></div>
+        </el-card>
+        <el-card v-if="hasRedAlert" style="border-left:3px solid #dc2626" shadow="never">
+          <template #header>
+            <div class="row between" style="gap:12px;flex-wrap:wrap">
+              <h3 style="display:flex;align-items:center;gap:8px;font-size:14px;margin:0;color:var(--navy-900)"><AlertTriangle :size="15" color="#dc2626" /> 风控预警提示</h3>
+              <el-tag size="small" type="danger">红色</el-tag>
             </div>
+          </template>
+          <div class="tiny">该客户存在红色待核查线索（由风控预警接口返回），推荐结果会标注“存在风控预警”，仅供人工核查参考。</div>
+        </el-card>
+        <el-card shadow="never">
+          <template #header>
+            <div class="row between" style="gap:12px;flex-wrap:wrap">
+              <h3 style="display:flex;align-items:center;gap:8px;font-size:14px;margin:0;color:var(--navy-900)"><Share2 :size="15" /> 图谱切片</h3>
+              <span class="tiny muted">3 跳关联</span>
+            </div>
+          </template>
+          <svg viewBox="0 0 280 150" style="width:100%;height:auto">
+            <line x1="60" y1="75" x2="140" y2="38" stroke="#cbd5e1" stroke-width="1.5" />
+            <line x1="60" y1="75" x2="140" y2="112" stroke="#cbd5e1" stroke-width="1.5" />
+            <line x1="140" y1="38" x2="222" y2="30" stroke="#cbd5e1" stroke-width="1.5" />
+            <line x1="140" y1="112" x2="222" y2="120" stroke="#cbd5e1" stroke-width="1.5" />
+            <circle cx="60" cy="75" r="23" fill="#eaf1ff" stroke="#2f6bff" stroke-width="1.5" />
+            <circle cx="140" cy="38" r="21" fill="#e9f8ef" stroke="#16a34a" stroke-width="1.5" />
+            <circle cx="140" cy="112" r="21" fill="#f7f0dc" stroke="#c9a84c" stroke-width="1.5" />
+            <circle cx="222" cy="30" r="19" fill="#f2ecff" stroke="#7c3aed" stroke-width="1.5" />
+            <circle cx="222" cy="120" r="19" fill="#fdecec" stroke="#dc2626" stroke-width="1.5" />
+            <text x="60" y="79" text-anchor="middle" font-size="10" fill="#1e40af">客户</text>
+            <text x="140" y="42" text-anchor="middle" font-size="9" fill="#166534">持仓产品</text>
+            <text x="140" y="116" text-anchor="middle" font-size="9" fill="#8a6b1f">风险等级</text>
+            <text x="222" y="34" text-anchor="middle" font-size="9" fill="#6b21a8">行业</text>
+            <text x="222" y="124" text-anchor="middle" font-size="9" fill="#991b1b">市场</text>
+          </svg>
+          <div class="tiny muted" style="padding:0 6px 8px;line-height:1.6">Customer → INVESTS_IN → Product → BELONGS_TO → Industry</div>
+          <label class="row between tiny" style="padding:0 6px 10px"><span>模拟图谱不可用</span><el-checkbox v-model="graphUnavailable" /></label>
+          <el-button size="small" style="width:100%" @click="runCompareAcceptance">
+            <GitCompareArrows :size="13" style="margin-right:3px" /> 运行 5 题对比验收
+          </el-button>
+        </el-card>
+        <el-card shadow="never">
+          <template #header>
+            <div class="row between" style="gap:12px;flex-wrap:wrap">
+              <h3 style="display:flex;align-items:center;gap:8px;font-size:14px;margin:0;color:var(--navy-900)"><GitCompareArrows :size="15" /> 融合权重</h3>
+            </div>
+          </template>
+          <el-radio-group v-model="fusion" size="small">
+            <el-radio-button value="0.6/0.4">向量 0.6 + 图谱 0.4</el-radio-button>
+            <el-radio-button value="0.5/0.5">0.5 / 0.5</el-radio-button>
+          </el-radio-group>
+          <div v-for="w in [['预期收益率',30],['风险匹配度',25],['期限匹配度',15],['行业分散度',15],['图谱信号',15]]" :key="w[0]" class="mb-12" style="margin-top:10px">
+            <div class="row between tiny" style="margin-bottom:5px"><span>{{ w[0] }}</span><b>{{ w[1] }}%</b></div>
+            <el-progress :percentage="w[1] * 2.6" :show-text="false" :stroke-width="6" :color="w[1] > 25 ? '#16a34a' : '#94a3b8'" />
           </div>
-        </section>
-
+        </el-card>
         <el-alert type="warning" :closable="false" show-icon>
           <template #title><span style="font-size:11px">客户 A 的 AUM 3,000 万按服务规范应属私行，原型沿用测试样例给定的「钻石VIP」，不做分层核档。</span></template>
         </el-alert>
