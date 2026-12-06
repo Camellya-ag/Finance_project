@@ -1,0 +1,366 @@
+[
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206230836dba0d99b",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206230836dba0d99b",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 65,
+          "product_code": "F000004",
+          "product_name": "XX科技创新股票"
+        },
+        "amount": "200000.00",
+        "shares": null,
+        "status": "待确认",
+        "trade_time": "2026-12-06T23:08:36+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": null
+      },
+      "trace_id": "82d2f591d9fe493eb64573557f976787"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206230836dba0d99b",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206230836dba0d99b",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 65,
+          "product_code": "F000004",
+          "product_name": "XX科技创新股票"
+        },
+        "amount": "200000.00",
+        "shares": null,
+        "status": "待确认",
+        "trade_time": "2026-12-06T23:08:36+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": null
+      },
+      "trace_id": "262517e5f0ec4706873d5ff5a4cf1c99"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206230836dba0d99b",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206230836dba0d99b",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 65,
+          "product_code": "F000004",
+          "product_name": "XX科技创新股票"
+        },
+        "amount": "200000.00",
+        "shares": null,
+        "status": "待确认",
+        "trade_time": "2026-12-06T23:08:36+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": null
+      },
+      "trace_id": "b9b1e41b1c0948fbb1b642544d937326"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206230836dba0d99b",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206230836dba0d99b",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 65,
+          "product_code": "F000004",
+          "product_name": "XX科技创新股票"
+        },
+        "amount": "200000.00",
+        "shares": null,
+        "status": "待确认",
+        "trade_time": "2026-12-06T23:08:36+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": null
+      },
+      "trace_id": "14fa1840b4f94513a7ebdaa32c8864b1"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206230836dba0d99b",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206230836dba0d99b",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 65,
+          "product_code": "F000004",
+          "product_name": "XX科技创新股票"
+        },
+        "amount": "200000.00",
+        "shares": null,
+        "status": "待确认",
+        "trade_time": "2026-12-06T23:08:36+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": null
+      },
+      "trace_id": "59558376be1a4f4e88dcf5d308d79834"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206230836dba0d99b",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206230836dba0d99b",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 65,
+          "product_code": "F000004",
+          "product_name": "XX科技创新股票"
+        },
+        "amount": "200000.00",
+        "shares": null,
+        "status": "待确认",
+        "trade_time": "2026-12-06T23:08:36+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": null
+      },
+      "trace_id": "98ab197e984b474fb00d1679ff9594b7"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206230836dba0d99b",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206230836dba0d99b",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 65,
+          "product_code": "F000004",
+          "product_name": "XX科技创新股票"
+        },
+        "amount": "200000.00",
+        "shares": null,
+        "status": "待确认",
+        "trade_time": "2026-12-06T23:08:36+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": null
+      },
+      "trace_id": "52a391be189f460e9e8a7fe174bb54d1"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206230836dba0d99b",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206230836dba0d99b",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 65,
+          "product_code": "F000004",
+          "product_name": "XX科技创新股票"
+        },
+        "amount": "200000.00",
+        "shares": null,
+        "status": "待确认",
+        "trade_time": "2026-12-06T23:08:36+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": null
+      },
+      "trace_id": "149356669d4c436eb7907737ebd99976"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206230836dba0d99b",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206230836dba0d99b",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 65,
+          "product_code": "F000004",
+          "product_name": "XX科技创新股票"
+        },
+        "amount": "200000.00",
+        "shares": null,
+        "status": "待确认",
+        "trade_time": "2026-12-06T23:08:36+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": null
+      },
+      "trace_id": "4946020b4cbf44afa4fe35b02be5e0dc"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206230836dba0d99b",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206230836dba0d99b",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 65,
+          "product_code": "F000004",
+          "product_name": "XX科技创新股票"
+        },
+        "amount": "200000.00",
+        "shares": null,
+        "status": "待确认",
+        "trade_time": "2026-12-06T23:08:36+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": null
+      },
+      "trace_id": "320c3f65840b43d898023df5e43e2c64"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206230836dba0d99b",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206230836dba0d99b",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 65,
+          "product_code": "F000004",
+          "product_name": "XX科技创新股票"
+        },
+        "amount": "200000.00",
+        "shares": null,
+        "status": "待确认",
+        "trade_time": "2026-12-06T23:08:36+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": null
+      },
+      "trace_id": "60c0fc0e722649348d39e70c7d87c032"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206230836dba0d99b",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206230836dba0d99b",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 65,
+          "product_code": "F000004",
+          "product_name": "XX科技创新股票"
+        },
+        "amount": "200000.00",
+        "shares": null,
+        "status": "待确认",
+        "trade_time": "2026-12-06T23:08:36+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": null
+      },
+      "trace_id": "f7a7aaafb6d642bcbe3b204ba5ad66b6"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206230836dba0d99b",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206230836dba0d99b",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 65,
+          "product_code": "F000004",
+          "product_name": "XX科技创新股票"
+        },
+        "amount": "200000.00",
+        "shares": "69423.6102",
+        "status": "已确认",
+        "trade_time": "2026-12-06T23:08:36+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": "2026-12-06T23:10:32+08:00"
+      },
+      "trace_id": "56615c16bef34ede804079828df0fa21"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/chat/customer",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "session_id": "13384a05910f4899954e37e6d18e8272",
+        "turn_no": 1,
+        "agent_type": "customer",
+        "reply": "您当前持有 1 只产品，合计市值 199,700.00 元，合计盈亏 -300.00 元，明细见下表。",
+        "intent": "持仓查询",
+        "confidence": 0.98,
+        "source_references": [],
+        "tool_calls": [],
+        "suggestions": [
+          "我的交易进度怎么样？"
+        ],
+        "degraded": [],
+        "fallback": false,
+        "sources": [],
+        "holdings": [
+          {
+            "product_id": 65,
+            "product_code": "F000004",
+            "product_name": "XX科技创新股票",
+            "product_type": "股票基金",
+            "risk_level": "R4",
+            "shares": "69423.6102",
+            "cost_amount": "200000.00",
+            "current_value": "199700.00",
+            "profit_loss": "-300.00"
+          }
+        ]
+      },
+      "trace_id": "a400ef2c2d674671893d857559a52a1f"
+    }
+  }
+]

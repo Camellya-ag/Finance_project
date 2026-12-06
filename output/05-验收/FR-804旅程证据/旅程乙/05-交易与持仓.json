@@ -1,0 +1,366 @@
+[
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206231039aa247567",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206231039aa247567",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 62,
+          "product_code": "F000001",
+          "product_name": "XX货币市场基金"
+        },
+        "amount": "200000.00",
+        "shares": null,
+        "status": "待确认",
+        "trade_time": "2026-12-06T23:10:40+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": null
+      },
+      "trace_id": "dd21323ded1e46f7b29b69a57b89fdf1"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206231039aa247567",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206231039aa247567",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 62,
+          "product_code": "F000001",
+          "product_name": "XX货币市场基金"
+        },
+        "amount": "200000.00",
+        "shares": null,
+        "status": "待确认",
+        "trade_time": "2026-12-06T23:10:40+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": null
+      },
+      "trace_id": "6efb634d5dbc43a9aad091e941acc657"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206231039aa247567",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206231039aa247567",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 62,
+          "product_code": "F000001",
+          "product_name": "XX货币市场基金"
+        },
+        "amount": "200000.00",
+        "shares": null,
+        "status": "待确认",
+        "trade_time": "2026-12-06T23:10:40+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": null
+      },
+      "trace_id": "eba42e7e80ab4ee3b2f4f78b2332a1f1"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206231039aa247567",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206231039aa247567",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 62,
+          "product_code": "F000001",
+          "product_name": "XX货币市场基金"
+        },
+        "amount": "200000.00",
+        "shares": null,
+        "status": "待确认",
+        "trade_time": "2026-12-06T23:10:40+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": null
+      },
+      "trace_id": "ba6cad5d357a4b989a93ee8a9bce2e40"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206231039aa247567",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206231039aa247567",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 62,
+          "product_code": "F000001",
+          "product_name": "XX货币市场基金"
+        },
+        "amount": "200000.00",
+        "shares": null,
+        "status": "待确认",
+        "trade_time": "2026-12-06T23:10:40+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": null
+      },
+      "trace_id": "45f8ab236bad4394890061e93fb39f74"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206231039aa247567",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206231039aa247567",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 62,
+          "product_code": "F000001",
+          "product_name": "XX货币市场基金"
+        },
+        "amount": "200000.00",
+        "shares": null,
+        "status": "待确认",
+        "trade_time": "2026-12-06T23:10:40+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": null
+      },
+      "trace_id": "525e5cb58c464a258a7459a72c3bb6dc"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206231039aa247567",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206231039aa247567",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 62,
+          "product_code": "F000001",
+          "product_name": "XX货币市场基金"
+        },
+        "amount": "200000.00",
+        "shares": null,
+        "status": "待确认",
+        "trade_time": "2026-12-06T23:10:40+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": null
+      },
+      "trace_id": "093008a7ea3e416d85c947799cc50221"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206231039aa247567",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206231039aa247567",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 62,
+          "product_code": "F000001",
+          "product_name": "XX货币市场基金"
+        },
+        "amount": "200000.00",
+        "shares": null,
+        "status": "待确认",
+        "trade_time": "2026-12-06T23:10:40+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": null
+      },
+      "trace_id": "5d611387b46d45db9a523709ae1c60e1"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206231039aa247567",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206231039aa247567",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 62,
+          "product_code": "F000001",
+          "product_name": "XX货币市场基金"
+        },
+        "amount": "200000.00",
+        "shares": null,
+        "status": "待确认",
+        "trade_time": "2026-12-06T23:10:40+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": null
+      },
+      "trace_id": "68e468f6efad475d9eedb70fe01b7b41"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206231039aa247567",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206231039aa247567",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 62,
+          "product_code": "F000001",
+          "product_name": "XX货币市场基金"
+        },
+        "amount": "200000.00",
+        "shares": null,
+        "status": "待确认",
+        "trade_time": "2026-12-06T23:10:40+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": null
+      },
+      "trace_id": "069eab4be18748009c124070c9f0c4e9"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206231039aa247567",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206231039aa247567",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 62,
+          "product_code": "F000001",
+          "product_name": "XX货币市场基金"
+        },
+        "amount": "200000.00",
+        "shares": null,
+        "status": "待确认",
+        "trade_time": "2026-12-06T23:10:40+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": null
+      },
+      "trace_id": "b402ea2a524f40e482574e825d815231"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206231039aa247567",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206231039aa247567",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 62,
+          "product_code": "F000001",
+          "product_name": "XX货币市场基金"
+        },
+        "amount": "200000.00",
+        "shares": null,
+        "status": "待确认",
+        "trade_time": "2026-12-06T23:10:40+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": null
+      },
+      "trace_id": "2702a164a0d74ef7b0b0ba3e0d31ff4d"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/operation/transaction/T20261206231039aa247567",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_no": "T20261206231039aa247567",
+        "transaction_type": "申购",
+        "product": {
+          "product_id": 62,
+          "product_code": "F000001",
+          "product_name": "XX货币市场基金"
+        },
+        "amount": "200000.00",
+        "shares": "200000.0000",
+        "status": "已确认",
+        "trade_time": "2026-12-06T23:10:40+08:00",
+        "confirm_date": "2026-12-08",
+        "confirm_time": "2026-12-06T23:12:33+08:00"
+      },
+      "trace_id": "8d971996dbfa4d58af3417aa454ccb99"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/chat/customer",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "session_id": "b9f9cf43720742329a2fd47469a91c8f",
+        "turn_no": 1,
+        "agent_type": "customer",
+        "reply": "您当前持有 1 只产品，合计市值 200,000.00 元，合计盈亏 0.00 元，明细见下表。",
+        "intent": "持仓查询",
+        "confidence": 0.98,
+        "source_references": [],
+        "tool_calls": [],
+        "suggestions": [
+          "我的交易进度怎么样？"
+        ],
+        "degraded": [],
+        "fallback": false,
+        "sources": [],
+        "holdings": [
+          {
+            "product_id": 62,
+            "product_code": "F000001",
+            "product_name": "XX货币市场基金",
+            "product_type": "货币基金",
+            "risk_level": "R1",
+            "shares": "200000.0000",
+            "cost_amount": "200000.00",
+            "current_value": "200000.00",
+            "profit_loss": "0.00"
+          }
+        ]
+      },
+      "trace_id": "1e20a8781dc64bbeafea42fda5fb0c52"
+    }
+  }
+]

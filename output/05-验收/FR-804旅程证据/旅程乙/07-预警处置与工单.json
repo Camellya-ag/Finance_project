@@ -1,0 +1,175 @@
+[
+  {
+    "method": "PUT",
+    "path": "/api/risk/alert/928/handle",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "alert_id": 928,
+        "alert_no": "ALT20261206231240e42282",
+        "action": "confirm",
+        "status": "已确认",
+        "report_status": "未上报",
+        "handler_id": 1186,
+        "handle_result": "验收测试：交易线索已核查",
+        "handle_time": "2026-12-06T23:12:40",
+        "work_order_status": "待审核",
+        "work_order_no": "WO***************2081d"
+      },
+      "trace_id": "6c9fcfd6b7aa4208b0fe7f6702049f39"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/risk/alert/928",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "alert_id": 928,
+        "alert_no": "ALT20261206231240e42282",
+        "customer": {
+          "customer_id": 239468,
+          "customer_name": "旅**",
+          "customer_phone": null
+        },
+        "alert_type": "大额交易",
+        "alert_source": "规则命中",
+        "alert_level": "yellow",
+        "confidence": 0.65,
+        "rule_ids": [
+          "RW-017"
+        ],
+        "status": "已确认",
+        "report_status": "未上报",
+        "create_time": "2026-12-06T23:12:40",
+        "trigger_detail": {
+          "note": "待核查线索，不等于可疑结论，也不等于已报送（OQ-17）",
+          "hits": [
+            {
+              "rule_id": "RW-017",
+              "rule_name": "新开户短期内大额交易",
+              "risk_level": "中高风险",
+              "detail": "开户后第 1 天，本笔 200,000.00 元，开户以来累计 400,000.00 元"
+            }
+          ],
+          "skipped_rules": [],
+          "grade": {
+            "by_count": "yellow",
+            "by_rule_level": "yellow",
+            "has_history": true,
+            "history_window_days": 30
+          }
+        },
+        "history_hits": [
+          {
+            "rule": "RW-017",
+            "alert_id": 927
+          }
+        ],
+        "transactions": [
+          {
+            "transaction_id": 3858,
+            "transaction_no": "T202612062312400a13eeb7",
+            "transaction_type": "转账",
+            "direction": "转出",
+            "amount": "200000.00",
+            "shares": null,
+            "status": "已确认",
+            "trade_time": "2026-12-06T23:12:40",
+            "counterparty_account": null,
+            "counterparty_name": null,
+            "counterparty_region": null,
+            "payer_name": null
+          },
+          {
+            "transaction_id": 3857,
+            "transaction_no": "T20261206231039aa247567",
+            "transaction_type": "申购",
+            "direction": null,
+            "amount": "200000.00",
+            "shares": "200000.0000",
+            "status": "已确认",
+            "trade_time": "2026-12-06T23:10:40",
+            "counterparty_account": null,
+            "counterparty_name": null,
+            "counterparty_region": null,
+            "payer_name": null
+          }
+        ],
+        "work_order": {
+          "id": 3873,
+          "work_order_no": "WO***************2081d",
+          "order_type": "可疑交易上报",
+          "sub_type": "大额交易",
+          "priority": "紧急",
+          "status": "待审核",
+          "current_node": "复核",
+          "handler_id": 1186,
+          "reviewer_id": null,
+          "flow_log": [
+            {
+              "at": "2026-12-06T23:12:40+08:00",
+              "by": 1188,
+              "to": "待处理",
+              "from": null,
+              "note": "风控监测生成：待核查线索",
+              "action": "create"
+            },
+            {
+              "at": "2026-12-06T23:12:40",
+              "by": 1186,
+              "to": "处理中",
+              "from": "待处理",
+              "note": "预警处置 confirm：验收测试：交易线索已核查",
+              "action": "assign"
+            },
+            {
+              "at": "2026-12-06T23:12:40",
+              "by": 1186,
+              "to": "待审核",
+              "from": "处理中",
+              "note": "预警处置 confirm：验收测试：交易线索已核查",
+              "action": "submit"
+            }
+          ],
+          "create_time": "2026-12-06T23:12:40"
+        },
+        "rule_version": "RW-2.1-cfg-20261206",
+        "handler_id": 1186,
+        "handle_result": "验收测试：交易线索已核查",
+        "handle_time": "2026-12-06T23:12:40",
+        "handle_records": [
+          {
+            "action": "confirm",
+            "status": "已确认",
+            "handler_id": 1186,
+            "handle_result": "验收测试：交易线索已核查",
+            "handle_time": "2026-12-06T23:12:40"
+          }
+        ],
+        "session_id": null
+      },
+      "trace_id": "befdad2a4b2043f69e04fbb6c3317ffd"
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/api/workorder/3873",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "id": 3873,
+        "work_order_no": "WO***************2081d",
+        "status": "已完成",
+        "current_node": "完成"
+      },
+      "trace_id": "0e14e70e5fba437d99693ba3868922ae"
+    }
+  }
+]

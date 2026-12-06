@@ -1,0 +1,17 @@
+[
+  {
+    "method": "POST",
+    "path": "/api/profile/create",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "customer_id": 239467,
+        "profile_version": 1,
+        "extracted_tags": []
+      },
+      "trace_id": "75e446d1a1444fd3b8e7dfbb78dc2a92"
+    }
+  }
+]
