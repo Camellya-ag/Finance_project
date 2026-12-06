@@ -45,7 +45,7 @@ from app.ai.tools.graph_tools import GraphCustomerHoldingsTool, GraphIndustryDis
 from app.ai.tools.langchain_adapter import as_structured_tool
 from app.ai.workflows.base_graph import AgentGraphState, AgentRun
 from app.core.exceptions import BusinessError, ForbiddenError
-from app.model.entities import FinCustomerProfile, FinHoldings, FinProduct, SysUser
+from app.model.entities import FinCustomerProfile, FinHoldings, FinProduct, FinRiskAlert, SysUser
 from app.service.graph_rag import (
     GRAPH_UNAVAILABLE_NOTICE,
     CustomerEntity,
@@ -266,19 +266,29 @@ async def recommend_node(state: AdvisorState, runtime: Runtime[AgentRun]) -> dic
         extras["reason_code"] = reason
         extras["reasoning"] = f"适当性校验未通过，不生成推荐（{reason}）"
         return {"result": HandlerResult(text=prompts.NOT_RECOMMENDABLE_TEXT.format(message=exc.message), extras=extras)}
+    alert_no = await ctx.db.scalar(
+        select(FinRiskAlert.alert_no).where(
+            FinRiskAlert.customer_id == cid,
+            FinRiskAlert.alert_source == "规则命中",
+            FinRiskAlert.alert_level == "高",
+            FinRiskAlert.status.in_(("未处理", "处理中")),
+        ).order_by(FinRiskAlert.id.desc()).limit(1)
+    )
+    notice = f"该客户存在未结案的红色风控预警（编号 {alert_no}），推荐仅供参考。" if alert_no else None
     ctx.tool_calls.extend(rec.tool_calls)
     for reason in rec.degraded:
         ctx.add_degraded(reason)
     extras.update(
         recommendations=[r.to_dict() for r in rec.recommendations],
         reasoning=rec.reasoning,
-        risk_alert_notice=rec.risk_alert_notice,
+        risk_alert_notice=notice,
         rule_version=rec.rule_version,
     )
     if not rec.recommendations:
-        return {"result": HandlerResult(text=rec.shortage_note or "当前没有可推荐的产品。", extras=extras)}
+        text = rec.shortage_note or "当前没有可推荐的产品。"
+        return {"result": HandlerResult(text=text + ("\n\n" + notice if notice else ""), extras=extras)}
 
-    notes = [n for n in (rec.shortage_note, rec.risk_alert_notice) if n]
+    notes = [n for n in (rec.shortage_note, notice) if n]
     if "neo4j" in rec.degraded:
         notes.append(GRAPH_DEGRADED_NOTE)
     lines = []
@@ -460,11 +470,21 @@ async def generate(state: AdvisorState, runtime: Runtime[AgentRun]) -> dict[str,
     # question 同时填 human 消息和对比分析系统提示词里的 {question}
     inputs = {**draft.prompt_vars, "history": history(ctx), "question": ctx.message}
     common = {"source_references": draft.refs, "suggestions": SUGGESTIONS.get(draft.intent, []), "extras": draft.extras}
+    notice = draft.extras.get("risk_alert_notice")
     if ctx.stream:
-        return {"result": HandlerResult(stream=_stream_text(ctx, chain, inputs), **common)}
+        async def stream_with_notice() -> AsyncIterator[str]:
+            async for chunk in _stream_text(ctx, chain, inputs):
+                yield chunk
+            if notice:
+                yield "\n\n" + notice
+
+        return {"result": HandlerResult(stream=stream_with_notice(), **common)}
     msg = await chain.ainvoke(inputs)
     _note_backup(ctx, msg)
-    return {"result": HandlerResult(text=_text(msg).strip(), **common)}
+    text = _text(msg).strip()
+    if notice and notice not in text:
+        text += "\n\n" + notice
+    return {"result": HandlerResult(text=text, **common)}
 
 
 # ---------------------------------------------------------------------------
