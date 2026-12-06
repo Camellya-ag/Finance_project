@@ -18,10 +18,7 @@ from decimal import Decimal
 
 from app.rules.config import ALERT_LEVELS, AlertLevel, GradingConfig, get_rules_config
 
-# 库内 alert_level 存需求原文的"低/中/高"（表设计 3.7）。按架构 4.5 这份对应应只在 model/enums.py 定义一次，
-# 本轮不改 model/，先放这里，交接报告里请主会话挪过去。
-ALERT_LEVEL_TO_DB: dict[AlertLevel, str] = {"blue": "低", "yellow": "中", "red": "高"}
-DB_TO_ALERT_LEVEL: dict[str, AlertLevel] = {v: k for k, v in ALERT_LEVEL_TO_DB.items()}
+# 库内 alert_level 的"低/中/高"对应只在 model/enums.py 定义一次（架构 4.5）
 
 
 @dataclass(frozen=True)

@@ -40,6 +40,11 @@ EMPLOYEE_ROLE_TO_CODE: dict[str, RoleCode] = {
 }
 EMPLOYEE_ROLE_CODES: frozenset[RoleCode] = frozenset(EMPLOYEE_ROLE_TO_CODE.values())
 
+# 预警级别：代码与接口用 blue/yellow/red，库内 fin_risk_alert.alert_level 存需求原文的"低/中/高"（表设计 3.7）。
+# 这份对应只在这里定义一次（架构 4.5）。
+ALERT_LEVEL_TO_DB: dict[str, str] = {"blue": "低", "yellow": "中", "red": "高"}
+DB_TO_ALERT_LEVEL: dict[str, str] = {v: k for k, v in ALERT_LEVEL_TO_DB.items()}
+
 USER_STATUS_ACTIVE = "正常"
 ROLE_STATUS_ENABLED = "启用"
 ROLE_STATUS_DISABLED = "停用"
