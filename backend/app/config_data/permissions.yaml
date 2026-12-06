@@ -1,7 +1,7 @@
 # 权限码与初始授予（表设计 3.11、API 接口设计第三节）
 # 只作为初始数据：scripts/seed_data.py 据此写入 sys_role / sys_permission / sys_role_permission。
 # 运行时授权只读数据库，不读本文件（架构 4.2）。
-# 内置角色 5 个，code 与 name 固定；员工角色的 name 与 sys_user.employee_role 取值相同。
+# 内置角色 6 个（OQ-38 增加内部员工），code 与 name 固定；员工角色的 name 与 sys_user.employee_role 取值相同。
 
 roles:
   - {code: customer, name: 客户, remark: 内置角色，客户本人}
@@ -9,17 +9,18 @@ roles:
   - {code: manager, name: 客户经理, remark: 内置角色，名下客户由 fin_customer_profile.manager_id 决定}
   - {code: risk_officer, name: 风控专员, remark: 内置角色，可访问全部客户}
   - {code: admin, name: 管理员, remark: 内置角色，可访问全部客户，但不能执行客户业务操作}
+  - {code: analyst, name: 内部员工, remark: 内置角色，经营分析，只能查汇总统计，不能访问单个客户（OQ-38）}
 
-# 角色分组，便于下面的 grant 引用
+# 角色分组，便于下面的 grant 引用。analyst 不在 all、staff 里，逐条授予（OQ-38）
 groups:
   all: [customer, advisor, manager, risk_officer, admin]
   staff: [advisor, manager, risk_officer, admin]
 
 permissions:
   # ---- 对话入口 ----
-  - {code: chat.customer, name: 客服对话、知识检索、问卷、产品列表与详情, module: chat, grant: [all]}
+  - {code: chat.customer, name: 客服对话、知识检索、问卷、产品列表与详情, module: chat, grant: [all, analyst]}
   - {code: chat.advisor, name: 投顾对话, module: chat, grant: [advisor, risk_officer, admin]}
-  - {code: chat.analyst, name: 数据分析对话, module: chat, grant: [advisor, manager, risk_officer, admin]}
+  - {code: chat.analyst, name: 数据分析对话, module: chat, grant: [advisor, manager, risk_officer, admin, analyst]}
   - {code: chat.operator, name: 业务操作对话, module: chat, grant: [advisor, manager, risk_officer]}
   - {code: chat.risk, name: 风控对话, module: chat, grant: [risk_officer, admin]}
   # ---- 画像、风评、适当性、交易进度（客户只能看本人，员工按名下范围）----
@@ -32,7 +33,7 @@ permissions:
   # ---- 推荐与图谱 ----
   - {code: product.recommend, name: 产品推荐, module: product, grant: [advisor, risk_officer, admin]}
   - {code: graph.view, name: 图谱可视化, module: graph, grant: [advisor, risk_officer, admin]}
-  - {code: graph.stats, name: 图谱统计, module: graph, grant: [staff]}
+  - {code: graph.stats, name: 图谱统计, module: graph, grant: [staff, analyst]}
   # ---- 业务操作 ----
   - {code: order.purchase, name: 申购, module: order, grant: [advisor]}
   - {code: order.redeem, name: 赎回, module: order, grant: [advisor]}
@@ -51,7 +52,7 @@ permissions:
   # ---- 知识库与运维 ----
   - {code: knowledge.manage, name: 知识库管理, module: knowledge, grant: [admin]}
   - {code: admin.recalc, name: 置信度重算, module: admin, grant: [admin]}
-  - {code: notification.view, name: 本人通知, module: notification, grant: [staff]}
+  - {code: notification.view, name: 本人通知, module: notification, grant: [staff, analyst]}
   # ---- 用户与角色管理（API 2.13）----
   - {code: system.user.view, name: 用户列表与角色绑定查看, module: system, grant: [admin]}
   - {code: system.role.manage, name: 角色与授权管理, module: system, grant: [admin]}

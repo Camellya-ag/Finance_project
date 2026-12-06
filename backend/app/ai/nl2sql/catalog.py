@@ -3,6 +3,7 @@
 - 白名单写在代码里，不放 yaml：它是安全边界，改动要走代码审查和测试（表设计原计划放 nl2sql_whitelist.yaml）。
 - 带 customer_id 的视图在 CUSTOMER_SCOPED_VIEWS 里，行范围改写只认这个列名（架构 4.3）。
 - 每个视图的说明文字（VIEW_DDL）只用于提示词，告诉 LLM 有哪些列、取值是什么，不参与校验。
+- 内部员工（analyst）在 AGGREGATE_ONLY_ROLES 里：只能查汇总统计，聚合规则见 aggregate_guard.py（OQ-38）。
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ VIEW_DDL: dict[str, str] = {
     "v_employee": """CREATE VIEW v_employee (  -- 员工
   employee_id INT,          -- 员工编号
   employee_name VARCHAR,    -- 员工姓名
-  employee_role VARCHAR,    -- 理财顾问/客户经理/风控专员/管理员
+  employee_role VARCHAR,    -- 理财顾问/客户经理/风控专员/管理员/内部员工
   account_status VARCHAR    -- 正常/禁用/冻结/注销
 );""",
     "v_product": """CREATE VIEW v_product (  -- 理财产品
@@ -134,13 +135,23 @@ SCOPE_COLUMN = "customer_id"
 
 _STAFF_VIEWS = ALL_VIEWS - {"v_risk_alert"}
 
+# 内部员工（经营分析，OQ-38）：客户、持仓、交易、产品 4 张，覆盖客户统计、持仓、收益、交易、产品统计 5 类意图。
+# 不给 v_work_order、v_risk_alert（工单、预警不在其职责内）；不给 v_risk_assessment（风评明细不在其可用功能内，
+# 风险等级分布用 v_customer 的 risk_level 即可）；不给 v_employee（员工姓名不是经营统计需要的，
+# 按顾问、经理统计时用 v_customer 的 advisor_id、manager_id 分组）。
+_ANALYST_VIEWS: frozenset[str] = frozenset({"v_customer", "v_holdings", "v_transaction", "v_product"})
+
 # 角色 → 可查的视图。客户没有 NL2SQL 入口，不在表里；不认识的角色一律没有视图（失败即关闭）
 ROLE_VIEWS: dict[RoleCode, frozenset[str]] = {
     RoleCode.ADVISOR: _STAFF_VIEWS,
     RoleCode.MANAGER: _STAFF_VIEWS,
     RoleCode.RISK_OFFICER: ALL_VIEWS,
     RoleCode.ADMIN: ALL_VIEWS,
+    RoleCode.ANALYST: _ANALYST_VIEWS,
 }
+
+# 只能查汇总统计的角色：prepare_sql 对它们额外执行 aggregate_guard（含复检）
+AGGREGATE_ONLY_ROLES: frozenset[RoleCode] = frozenset({RoleCode.ANALYST})
 
 # 6 类查询意图（FR-306）→ 注入提示词的视图，每次不超过 3 张（表设计 4.1）
 INTENT_VIEWS: dict[str, tuple[str, ...]] = {
@@ -156,3 +167,7 @@ INTENTS: tuple[str, ...] = tuple(INTENT_VIEWS)
 
 def views_for_role(role: RoleCode | None) -> frozenset[str]:
     return ROLE_VIEWS.get(role, frozenset()) if role is not None else frozenset()
+
+
+def requires_aggregate(role: RoleCode | None) -> bool:
+    return role in AGGREGATE_ONLY_ROLES

@@ -11,13 +11,14 @@ class UserType(StrEnum):
 
 
 class RoleCode(StrEnum):
-    """5 个内置角色编码（表设计 3.11），code 与 name 固定。"""
+    """6 个内置角色编码（表设计 3.11，OQ-38 增加内部员工），code 与 name 固定。"""
 
     CUSTOMER = "customer"
     ADVISOR = "advisor"
     MANAGER = "manager"
     RISK_OFFICER = "risk_officer"
     ADMIN = "admin"
+    ANALYST = "analyst"  # 内部员工（经营分析，OQ-38）：只能查汇总统计
 
 
 BUILTIN_ROLE_NAMES: dict[RoleCode, str] = {
@@ -26,6 +27,7 @@ BUILTIN_ROLE_NAMES: dict[RoleCode, str] = {
     RoleCode.MANAGER: "客户经理",
     RoleCode.RISK_OFFICER: "风控专员",
     RoleCode.ADMIN: "管理员",
+    RoleCode.ANALYST: "内部员工",
 }
 
 # sys_user.employee_role（岗位）↔ 内置员工角色。员工角色的 name 与岗位取值相同
@@ -34,6 +36,7 @@ EMPLOYEE_ROLE_TO_CODE: dict[str, RoleCode] = {
     "客户经理": RoleCode.MANAGER,
     "风控专员": RoleCode.RISK_OFFICER,
     "管理员": RoleCode.ADMIN,
+    "内部员工": RoleCode.ANALYST,
 }
 EMPLOYEE_ROLE_CODES: frozenset[RoleCode] = frozenset(EMPLOYEE_ROLE_TO_CODE.values())
 

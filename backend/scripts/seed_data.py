@@ -70,6 +70,8 @@ EMPLOYEES: list[dict[str, Any]] = [
     {"username": "manager_wu", "real_name": "吴静怡", "employee_role": "客户经理"},
     {"username": "risk_qian", "real_name": "钱志远", "employee_role": "风控专员"},
     {"username": "admin", "real_name": "何建平", "employee_role": "管理员"},
+    # 内部员工（经营分析，OQ-38）：只能用数据分析查汇总统计
+    {"username": "analyst_zhao", "real_name": "赵思远", "employee_role": "内部员工"},
     # 系统账号：系统自动生成工单的提交人；状态禁用，不能登录（表设计 3.1）
     {"username": "system", "real_name": "系统账号", "employee_role": "管理员", "status": "禁用"},
 ]
