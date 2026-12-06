@@ -2,10 +2,16 @@
 
 事实（产品、风险等级、比例、行业占比、共同持仓）都由服务端算好后放进提示词，LLM 只负责组织语言，
 不许新增产品、数字或关系。文本里形如 <CUST_1> 的占位符原样保留。
+
+文件末尾的 ChatPromptTemplate 给子图（app/ai/workflows/advisor_graph.py）的 LCEL 用：
+系统提示词 + 最近 4 条上文（history）+ 本轮问题（question）。字符串常量保留，scripts/compare_graphrag.py 仍直接用。
 """
 
 # ruff: noqa: E501  提示词长句不折行，保持可读
 from __future__ import annotations
+
+from langchain_core.messages import SystemMessage
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 
 CLASSIFY_SYSTEM = """你是智能财富管家的投顾意图分类器。理财顾问用自然语言咨询投资建议，判断属于哪一类，只输出 JSON。
 
@@ -87,3 +93,26 @@ NOTHING_TO_COMPARE_TEXT = "没有识别到要对比的客户、产品、基金�
 NOT_RECOMMENDABLE_TEXT = "该客户暂时不能推荐产品：{message}。"
 NO_PROFILE_TEXT = "该客户还没有有效的风险等级，请先完成风险测评，再做资产配置建议。"
 NO_HOLDINGS_TEXT = "该客户目前没有持有中的产品，没有可分析的持仓。"
+
+
+# ---------------------------------------------------------------------------
+# LCEL 模板
+# ---------------------------------------------------------------------------
+def _answer_prompt(system_template: str) -> ChatPromptTemplate:
+    """生成回答：系统提示词里的 {customer} 等填服务端算好的事实；填入的值里有花括号也不会再被解析。"""
+    return ChatPromptTemplate.from_messages(
+        [("system", system_template), MessagesPlaceholder("history"), ("human", "{question}")]
+    )
+
+
+# 分类提示词里有 JSON 示例的花括号，用 SystemMessage 原样放入，不当模板解析
+CLASSIFY_PROMPT = ChatPromptTemplate.from_messages(
+    [SystemMessage(content=CLASSIFY_SYSTEM), MessagesPlaceholder("history"), ("human", "{question}")]
+)
+
+ANSWER_PROMPTS: dict[str, ChatPromptTemplate] = {
+    "产品推荐": _answer_prompt(RECOMMEND_SYSTEM),
+    "持仓分析": _answer_prompt(HOLDINGS_SYSTEM),
+    "资产配置": _answer_prompt(ALLOCATION_SYSTEM),
+    "对比分析": _answer_prompt(COMPARE_SYSTEM),
+}
