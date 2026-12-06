@@ -39,7 +39,9 @@
   --glass-sidebar-bg: rgba(11, 23, 48, 0.9);      /* 侧栏深藏青玻璃 */
   --glass-header-bg: rgba(255, 255, 255, 0.88);   /* 顶栏浅色玻璃 */
   --glass-header-bg-scrolled: rgba(255, 255, 255, 0.95);
-  --solid-inset-bg: rgba(255, 255, 255, 0.94);    /* 实底内层（表格、代码、长文外层容器） */
+  --solid-inset-bg: rgba(255, 255, 255, 0.94);    /* 实底内层（减弱透明、窄屏时内容区回到它） */
+  --glass-content-bg: rgba(255, 255, 255, 0.42);  /* 内容玻璃：表格、输入框、助手气泡、消息里的结构化块（2026-12-06） */
+  --glass-content-head-bg: rgba(247, 249, 252, 0.6); /* 内容玻璃里的表头 */
 }
 
 /* ---------- Element Plus 主题覆盖（品牌色：藏青 + 金色） ----------
@@ -139,7 +141,11 @@ a { color: inherit; text-decoration: none; }
     backdrop-filter: blur(var(--glass-card-blur)) saturate(1.25);
     -webkit-backdrop-filter: blur(var(--glass-card-blur)) saturate(1.25);
   }
-  .msg-block.el-card.el-card, .msg-block .el-card.el-card { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  /* 消息里的结构化块和助手气泡用更轻的 8px 模糊：它们叠在已模糊的对话卡上，再重会发灰 */
+  .msg-block.el-card.el-card, .msg-block .el-card.el-card, .msg.assistant .bubble {
+    backdrop-filter: blur(8px) saturate(1.2);
+    -webkit-backdrop-filter: blur(8px) saturate(1.2);
+  }
 }
 
 /* ---------- 减弱透明：顶栏开关给 html 加 .reduce-transparency ----------
@@ -151,8 +157,15 @@ html.reduce-transparency {
   --glass-header-bg: rgba(255, 255, 255, 0.98);
   --glass-header-bg-scrolled: rgba(255, 255, 255, 0.99);
   --solid-inset-bg: #ffffff;
+  --glass-content-bg: #ffffff;
+  --glass-content-head-bg: #f7f9fc;
   --glass-border: var(--border);
 }
+html.reduce-transparency .msg.user .bubble { background: var(--navy-800); border-color: var(--navy-800); }
+html.reduce-transparency .code-block { background: #0f1b33; }
+html.reduce-transparency .msg-block.el-card.el-card,
+html.reduce-transparency .msg-block .el-card.el-card,
+html.reduce-transparency .msg.assistant .bubble { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 html.reduce-transparency .glass-backdrop,
 html.reduce-transparency .el-card.el-card,
 html.reduce-transparency .glass,
@@ -172,13 +185,16 @@ html.reduce-transparency .el-drawer {
     --glass-header-bg-scrolled: rgba(255, 255, 255, 0.99);
     --glass-border: var(--border);
   }
-  .glass-backdrop, .el-card.el-card, .glass { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+  :root { --glass-content-bg: #ffffff; --glass-content-head-bg: #f7f9fc; }
+  .glass-backdrop, .el-card.el-card, .glass, .msg.assistant .bubble { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 }
 
 /* 窄屏：减小模糊半径，卡片不再模糊、改回较不透明的实底，控制同屏模糊成本 */
 @media (max-width: 768px) {
-  :root { --glass-blur: 8px; --glass-bg: rgba(255, 255, 255, 0.82); }
-  .el-card.el-card, .glass { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  :root { --glass-blur: 8px; --glass-bg: rgba(255, 255, 255, 0.82); --glass-content-bg: rgba(255, 255, 255, 0.92); }
+  .el-card.el-card, .glass, .msg-block.el-card.el-card, .msg-block .el-card.el-card, .msg.assistant .bubble {
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
 }
 
 /* ---------- 焦点环：深色侧栏与浅色卡片上都可见（藏青描边 + 金色光晕） ----------
@@ -310,7 +326,7 @@ html.reduce-transparency .wealth-sidebar { background: var(--glass-sidebar-bg); 
 }
 html.reduce-transparency .el-card.el-card { background: rgba(255,255,255,.98); }
 /* 消息里的结构化块（推荐、持仓、SQL 结果等）：实底内层，保住对比度 */
-.msg-block.el-card.el-card, .msg-block .el-card.el-card { background: var(--solid-inset-bg); border-color: var(--border); }
+.msg-block.el-card.el-card, .msg-block .el-card.el-card { background: var(--glass-content-bg); border-color: var(--glass-border); }
 .el-card__header h2, .el-card__header h3 { margin: 0; }
 .el-card__header .row { flex-wrap: wrap; }
 
@@ -341,6 +357,12 @@ html.reduce-transparency .el-card.el-card { background: rgba(255,255,255,.98); }
 /* ---------- Chat ---------- */
 .chat-layout { align-items: stretch; }
 .chat-card.el-card { display: flex; flex-direction: column; height: calc(100vh - 190px); min-height: 580px; overflow: hidden; }
+/* 对话卡片本身更透（0.36），让里面的气泡、结构化块的玻璃层次看得出来；减弱透明和窄屏时按全局变量回到实底 */
+@supports (backdrop-filter: blur(1px)) {
+  @media (min-width: 769px) {
+    html:not(.reduce-transparency) .chat-card.el-card.el-card { background: rgba(255, 255, 255, 0.36); }
+  }
+}
 .chat-card > .el-card__body { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 0; }
 .chat-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .chat-agent { display: flex; align-items: center; gap: 11px; }
@@ -358,18 +380,18 @@ html.reduce-transparency .chat-body { background: var(--surface-soft); }
 .status-dot-anchor { display: inline-block; width: 0; height: 8px; }
 .msg-content { max-width: min(680px, 82%); min-width: 0; }
 .msg.user .msg-content { display: flex; flex-direction: column; align-items: flex-end; }
-/* 用户气泡藏青实底白字，助手气泡白色实底 */
-.bubble { padding: 11px 15px; border-radius: 12px; font-size: 13px; line-height: 1.8; background: #fff; border: 1px solid var(--border); color: var(--text-secondary); }
-.msg.user .bubble { background: var(--navy-800); border-color: var(--navy-800); color: #fff; border-bottom-right-radius: 3px; }
+/* 用户气泡藏青玻璃白字，助手气泡浅色玻璃（2026-12-06 开发者要求助手也加玻璃）；正文用 --text 保对比度 */
+.bubble { padding: 11px 15px; border-radius: 12px; font-size: 13px; line-height: 1.8; background: var(--glass-content-bg); border: 1px solid var(--glass-border); color: var(--text); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
+.msg.user .bubble { background: rgba(18, 36, 68, 0.88); border-color: rgba(18, 36, 68, 0.88); color: #fff; border-bottom-right-radius: 3px; }
 .msg.assistant .bubble { border-bottom-left-radius: 3px; }
 .msg-time { font-size: 10px; color: var(--text-secondary); margin-top: 5px; }
 .msg-block { margin-top: 10px; }
 .typing span { display: inline-block; width: 5px; height: 5px; margin: 0 2px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite; }
 .typing span:nth-child(2) { animation-delay: .18s; }.typing span:nth-child(3) { animation-delay: .36s; }
 @keyframes blink { 0%, 60%, 100% { opacity: .25; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
-/* 输入区：玻璃条固定在对话区底部，输入框本身实底 */
+/* 输入区：玻璃条固定在对话区底部，输入框也是浅色玻璃（获得焦点时提亮，便于看清正在输入） */
 .chat-input { border-top: 1px solid var(--glass-border); padding: 13px 16px 14px; background: var(--glass-bg); }
-.chat-input .el-textarea__inner { background: #fff; }
+.chat-input .el-textarea__inner { background: var(--glass-content-bg); }
 /* 建议问题：横向滚动一行，不挤版 */
 .quick-prompts { display: flex; gap: 7px; flex-wrap: nowrap; overflow-x: auto; margin-bottom: 10px; padding-bottom: 3px; scrollbar-width: thin; }
 .quick-prompts .el-button { flex: 0 0 auto; }
@@ -382,12 +404,27 @@ html.reduce-transparency .chat-body { background: var(--surface-soft); }
 
 .source-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 11.5px; padding: 3px 0; color: var(--text-secondary); }
 
-/* SQL 代码块：深色实底，不开透明 */
-.code-block { background: #0f1b33; color: #d8e3f5; border-radius: 9px; padding: 13px 15px; font-family: 'SFMono-Regular', Consolas, monospace; font-size: 11.5px; line-height: 1.75; overflow-x: auto; white-space: pre; }
+/* SQL 代码块：深藏青玻璃（0.86），浅色等宽字保对比度 */
+.code-block { background: rgba(15, 27, 51, 0.86); color: #d8e3f5; border-radius: 9px; padding: 13px 15px; font-family: 'SFMono-Regular', Consolas, monospace; font-size: 11.5px; line-height: 1.75; overflow-x: auto; white-space: pre; }
 .code-head { display: flex; align-items: center; justify-content: space-between; background: rgba(255,255,255,.07); margin: -13px -15px 12px; padding: 7px 15px; font-size: 10.5px; color: var(--gold-400); letter-spacing: .6px; }
 
-/* ---------- 表格保持实底（Element 变量统一收口） ---------- */
-.el-table { --el-table-bg-color: #fff; --el-table-tr-bg-color: #fff; --el-table-header-bg-color: #f7f9fc; background: #fff; }
+/* ---------- 表格：浅色玻璃（2026-12-06 开发者要求表格也加玻璃；Element 变量统一收口） ----------
+   行底透明、表头稍实，悬停行提亮；文字仍用 --text，不透明度 0.72 时对比度足够 */
+/* 双写类名提高优先级：Element 的表格样式按需加载在 main.css 之后，会把变量重设为 #fff（与 .el-card.el-card 同理） */
+.el-table.el-table {
+  --el-table-bg-color: var(--glass-content-bg);
+  --el-table-tr-bg-color: transparent;
+  --el-table-header-bg-color: var(--glass-content-head-bg);
+  --el-table-row-hover-bg-color: rgba(255, 255, 255, 0.6);
+  --el-table-border-color: rgba(148, 163, 184, 0.28);
+  background: var(--glass-content-bg);
+}
+.el-table .el-table__cell { color: var(--text); }
+/* 消息里的表格叠在已是玻璃的结构化块上：表格本身透明、表头只留极淡底，避免三层白色叠成不透明 */
+.msg-block .el-table.el-table { --el-table-bg-color: transparent; --el-table-header-bg-color: rgba(255, 255, 255, 0.28); background: transparent; }
+/* 描述列表（右侧信息面板、画像）：标签列浅色玻璃，内容列透明 */
+.el-descriptions.el-descriptions { --el-descriptions-item-bordered-label-background: rgba(255, 255, 255, 0.36); }
+.el-descriptions .el-descriptions__body { background: transparent; }
 
 /* ---------- 空状态统一 ---------- */
 .el-empty { padding: 32px 0; }
@@ -425,6 +462,7 @@ html.reduce-transparency .chat-body { background: var(--surface-soft); }
 .quick-prompts .el-button { margin-left: 0; }
 .el-form.row { flex-wrap: wrap; }
 .el-descriptions__content { overflow-wrap: anywhere; }
-/* 输入框实底（页面级与浮层级一致） */
-.el-input__wrapper { background-color: #fff; }
-.el-textarea__inner { background-color: #fff; }
+/* 输入框浅色玻璃（页面级与浮层级一致），获得焦点时提亮到接近实底 */
+.el-input__wrapper { background-color: var(--glass-content-bg); }
+.el-textarea__inner { background-color: var(--glass-content-bg); }
+.el-input__wrapper.is-focus, .el-textarea__inner:focus { background-color: rgba(255, 255, 255, 0.94); }
