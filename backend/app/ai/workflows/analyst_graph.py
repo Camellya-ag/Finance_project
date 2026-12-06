@@ -1,0 +1,412 @@
+"""数据分析 Agent（NL2SQL）的处理子图（OQ-39，架构 3.2、4.3）。
+
+挂在骨架图的 handle 处（AnalystAgent.build_handler_graph）。进来时意图分类、低置信追问、授权都已由骨架完成：
+"写操作"意图要求 nl2sql.write，没有任何角色持有，在骨架的 authorize 节点就 403，根本到不了这里，也不生成 SQL。
+节点与条件边：
+
+    START ─┬─ 6 类查询意图（持仓、收益、交易、客户统计、产品统计、工单）→ select_schema
+           └─ 其他 → reject（ForbiddenError，失败即关闭）
+    select_schema → generate_sql
+    generate_sql ─┬─ 没有 SQL → no_sql → END
+                  └─ guard
+    guard ─┬─ sql_guard 拒绝 → rejected → END（"不允许执行该操作"，不修正、不执行）
+           └─ execute
+    execute ─┬─ 超时 → timeout → END
+             ├─ 执行出错且是第一次 → repair → generate_sql（让 LLM 修正一次）
+             ├─ 执行出错且已修正过 → exec_error → END
+             ├─ 结果为空 → empty → END（固定话术，不调 LLM）
+             └─ 有结果 → interpret → END
+
+- select_schema：行范围（resolve_row_scope；请求指定客户时只收窄、不放宽），按意图只注入相关视图的说明（≤3 张）
+  和 4 条 few-shot。
+- generate_sql：GENERATE_PROMPT | ctx.llm.chat_model(json_mode=True)。问题里的客户姓名换成 <CUST_n> 占位符，
+  返回的 SQL 已由 LLM 客户端还原，再交给 guard，所以还原进 SQL 的值同样受校验约束。
+- guard / execute：只调用 app/ai/nl2sql/pipeline.py 的 prepare_sql、execute_prepared。校验、行范围改写、限行、
+  复检、只读执行、缓存都在那里，这里不另写判断。
+- interpret：只把前 10 行和总行数给 LLM（FR-304），送出前客户姓名、证件、手机、银行卡换成占位符；
+  INTERPRET_PROMPT | chat_model()，流式时逐块产出。
+- tool_calls 记录 nl2sql、sql_guard、sql_executor 三步的状态与耗时，顺序与改造前一致。
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections.abc import AsyncIterator
+from typing import TYPE_CHECKING, Any, Literal
+
+from langchain_core.output_parsers import JsonOutputParser
+from langgraph.graph import END, START, StateGraph
+from langgraph.runtime import Runtime
+from sqlalchemy import func, select
+
+from app.ai.agents.base import AgentContext, HandlerResult, history_as_messages
+from app.ai.nl2sql.catalog import INTENT_VIEWS, VIEW_DDL, views_for_role
+from app.ai.nl2sql.executor import QueryExecutionError, QueryResult, QueryTimeoutError
+from app.ai.nl2sql.guard import REJECT_MESSAGE, SqlRejectedError
+from app.ai.nl2sql.pipeline import PreparedQuery, execute_prepared, prepare_sql
+from app.ai.nl2sql.scope import RowScope, resolve_row_scope
+from app.ai.prompts import analyst as prompts
+from app.ai.workflows.base_graph import AgentGraphState, AgentRun
+from app.core.config import get_settings
+from app.core.exceptions import ForbiddenError
+from app.core.mask import mask_text
+from app.core.security.audit import audit
+from app.model.entities import SysUser
+
+if TYPE_CHECKING:
+    from langchain_core.messages import BaseMessage
+    from langchain_core.prompts import ChatPromptTemplate
+
+logger = logging.getLogger("app.agent.analyst")
+
+HISTORY_MESSAGES = 4
+INTERPRET_ROWS = 10  # 解读只给 LLM 前 10 行（FR-304）
+MAX_REPAIRS = 1  # 执行出错时让 LLM 修正的次数
+_MAX_CELL_CHARS = 60
+
+SUGGESTIONS = {
+    "持仓": ["持仓市值最高的 5 位客户", "各类型产品的持仓市值分布"],
+    "收益": ["哪些持仓目前是亏损的？", "各产品类型的平均收益率"],
+    "交易": ["最近 30 天的申购总金额", "各交易类型的笔数和金额"],
+    "客户统计": ["各风险等级的客户有多少？", "风评已经过期的客户"],
+    "产品统计": ["各类型产品各有多少只？", "预期收益率最高的 5 只在售产品"],
+    "工单": ["各状态的工单有多少？", "还没完成的紧急工单"],
+}
+
+
+class AnalystState(AgentGraphState, total=False):
+    scope: RowScope  # 本次查询的行范围
+    schema_inputs: dict[str, str]  # 生成 SQL 提示词的 ddl、examples
+    repair_messages: list[dict[str, str]]  # 修正时追加的消息（上一条 SQL + 错误说明）
+    attempt: int  # 已修正的次数
+    sql: str  # LLM 生成的 SQL（已还原占位符）
+    guard_rejected: bool  # sql_guard 是否拒绝
+    prepared: PreparedQuery  # 通过校验、改写、限行后的查询
+    outcome: Literal["ok", "timeout", "error"]  # 执行结果
+    error: str  # 执行出错的说明（给修正用，截 300 字）
+    query: QueryResult  # 执行结果
+
+
+# ---------------------------------------------------------------------------
+# LLM（LCEL）
+# ---------------------------------------------------------------------------
+def _note_backup(ctx: AgentContext, msg: BaseMessage) -> None:
+    if msg.response_metadata.get("used_backup"):
+        ctx.add_degraded("llm_backup")
+
+
+def _text(msg: BaseMessage) -> str:
+    return msg.content if isinstance(msg.content, str) else msg.text
+
+
+async def invoke_json(
+    ctx: AgentContext, prompt: ChatPromptTemplate, inputs: dict[str, Any], names: list[str]
+) -> dict[str, Any]:
+    """prompt | chat_model(json_mode=True)，结果按 JSON 对象解析；解析不出抛 ValueError（OutputParserException）。"""
+    model = ctx.llm.chat_model(masker=ctx.masker, customer_names=names, json_mode=True)
+    msg = await (prompt | model).ainvoke(inputs)
+    _note_backup(ctx, msg)
+    data = JsonOutputParser().invoke(msg)
+    if not isinstance(data, dict):
+        raise ValueError("LLM 返回的不是 JSON 对象")
+    return data
+
+
+async def _stream_text(ctx: AgentContext, chain: Any, inputs: dict[str, Any]) -> AsyncIterator[str]:
+    async for chunk in chain.astream(inputs):
+        _note_backup(ctx, chunk)
+        text = _text(chunk)
+        if text:
+            yield text
+
+
+def history(ctx: AgentContext) -> list[dict[str, str]]:
+    return history_as_messages(ctx.history, HISTORY_MESSAGES)
+
+
+# ---------------------------------------------------------------------------
+# 辅助
+# ---------------------------------------------------------------------------
+async def customer_names(ctx: AgentContext) -> list[str]:
+    """本轮消息和近几条上文里出现的客户姓名，送 LLM 前换成 <CUST_n>（架构 4.10）。"""
+    if ctx.intent is not None and "names" in ctx.intent.data:
+        return ctx.intent.data["names"]
+    text = " ".join([ctx.message, *(m["content"] for m in history(ctx))])
+    stmt = (
+        select(SysUser.real_name)
+        .where(SysUser.user_type == "CUSTOMER", func.locate(SysUser.real_name, text) > 0)
+        .distinct()
+        .limit(50)
+    )
+    return [n for n in (await ctx.db.scalars(stmt)).all() if n and len(n) >= 2]
+
+
+async def _names_in_rows(ctx: AgentContext, result: QueryResult) -> set[str]:
+    """送 LLM 的前 10 行里，取值等于某位客户姓名的文本单元格（不看列名，别名怎么起都认得出）。"""
+    cells = {v for row in result.rows[:INTERPRET_ROWS] for v in row if isinstance(v, str) and 2 <= len(v) <= 64}
+    if not cells:
+        return set()
+    stmt = select(SysUser.real_name).where(SysUser.user_type == "CUSTOMER", SysUser.real_name.in_(cells))
+    return set((await ctx.db.scalars(stmt)).all())
+
+
+async def _row_scope(ctx: AgentContext) -> RowScope:
+    scope = await resolve_row_scope(ctx.principal, ctx.db)
+    target = ctx.request.customer_id
+    if target is None:
+        return scope
+    # 指定客户时只收窄、不放宽：骨架的授权节点已判过对象级，这里再复核一次
+    if not scope.all_customers and target not in scope.customer_ids:
+        raise ForbiddenError(REJECT_MESSAGE)
+    return RowScope(role=scope.role, user_id=scope.user_id, all_customers=False, customer_ids=(target,))
+
+
+def _record(ctx: AgentContext, tool: str, status: str, start: float) -> None:
+    ctx.tool_calls.append(
+        {"tool": tool, "status": status, "execution_time_ms": int((time.perf_counter() - start) * 1000)}
+    )
+
+
+def _extras(sql: str | None, query_result: dict[str, Any] | None) -> dict[str, Any]:
+    return {"sql": sql, "query_result": query_result}
+
+
+def _masked_result(result: QueryResult) -> dict[str, Any]:
+    """展示给员工的结果：文本单元格里的证件号、手机号、银行卡号掩码（OQ-16 员工视图）。"""
+    data = result.to_api()
+    data["rows"] = [[mask_text(v) if isinstance(v, str) else v for v in row] for row in result.rows]
+    return data
+
+
+def _cell(value: Any) -> str:
+    text = "" if value is None else str(value)
+    return text if len(text) <= _MAX_CELL_CHARS else text[:_MAX_CELL_CHARS] + "…"
+
+
+def format_for_llm(result: QueryResult) -> str:
+    """前 10 行 + 总行数（FR-304）。"""
+    lines = [" | ".join(result.columns)]
+    lines += [" | ".join(_cell(v) for v in row) for row in result.rows[:INTERPRET_ROWS]]
+    total = f"共 {result.total_rows} 行"
+    if result.truncated:
+        total += "（结果超过 100 行，已截断，只返回前 100 行）"
+    if len(result.rows) > INTERPRET_ROWS:
+        total += f"，以上只列出前 {INTERPRET_ROWS} 行"
+    return "\n".join(lines) + "\n" + total
+
+
+def _suggestions(state: AnalystState) -> list[str]:
+    return SUGGESTIONS.get(state["intent"].name, [])
+
+
+# ---------------------------------------------------------------------------
+# 节点
+# ---------------------------------------------------------------------------
+def route_intent(state: AnalystState) -> str:
+    """6 类查询意图各走一条边进 select_schema；其他意图（含不该到这里的"写操作"）进 reject。"""
+    name = state["intent"].name
+    return name if name in INTENT_VIEWS else "reject"
+
+
+async def reject(state: AnalystState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    raise ForbiddenError(REJECT_MESSAGE)  # 写操作在授权一步已被拒绝；其余意图失败即关闭
+
+
+async def select_schema(state: AnalystState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    ctx = runtime.context.ctx
+    intent = state["intent"].name
+    scope = await _row_scope(ctx)
+    views = [v for v in INTENT_VIEWS[intent] if v in views_for_role(scope.role)]
+    logger.info(
+        "NL2SQL 意图=%s 注入视图=%s few-shot=%d trace_id=%s",
+        intent,
+        ",".join(views),
+        len(prompts.FEW_SHOTS.get(intent, [])),
+        ctx.request.trace_id,
+    )
+    schema_inputs = {"ddl": "\n\n".join(VIEW_DDL[v] for v in views), "examples": prompts.format_examples(intent)}
+    return {"scope": scope, "schema_inputs": schema_inputs, "repair_messages": [], "attempt": 0}
+
+
+async def generate_sql(state: AnalystState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    ctx = runtime.context.ctx
+    inputs = {
+        **state["schema_inputs"],
+        "history": history(ctx),
+        "question": ctx.message,
+        "repair": state.get("repair_messages") or [],
+    }
+    start = time.perf_counter()
+    try:
+        data = await invoke_json(ctx, prompts.GENERATE_PROMPT, inputs, await customer_names(ctx))
+    except ValueError:
+        _record(ctx, "nl2sql", "error", start)
+        return {"sql": ""}
+    _record(ctx, "nl2sql", "success", start)
+    sql = data.get("sql")
+    return {"sql": sql.strip() if isinstance(sql, str) else ""}
+
+
+def route_after_generate(state: AnalystState) -> Literal["guard", "no_sql"]:
+    return "guard" if state.get("sql") else "no_sql"
+
+
+async def no_sql(state: AnalystState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    if state.get("attempt", 0) == 0:
+        return {
+            "result": HandlerResult(
+                text=prompts.NO_SQL_TEXT, suggestions=_suggestions(state), extras=_extras(None, None)
+            )
+        }
+    # 修正时没给出 SQL：按执行失败回复，sql 字段是上一次实际执行的那条
+    return {"result": HandlerResult(text=prompts.EXEC_ERROR_TEXT, extras=_extras(state["prepared"].final_sql, None))}
+
+
+async def guard(state: AnalystState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    """sql_guard → 行范围改写 → 限行 → 复检，全部在 pipeline.prepare_sql 里。"""
+    ctx = runtime.context.ctx
+    start = time.perf_counter()
+    try:
+        prepared = prepare_sql(state["sql"], state["scope"])
+    except SqlRejectedError as exc:
+        _record(ctx, "sql_guard", "error", start)
+        audit(
+            "nl2sql.rejected",
+            user_id=ctx.principal.user_id,
+            role=str(ctx.principal.role),
+            reason=exc.reason,
+            trace_id=ctx.request.trace_id,
+        )
+        return {"guard_rejected": True}
+    _record(ctx, "sql_guard", "success", start)
+    return {"guard_rejected": False, "prepared": prepared}
+
+
+def route_after_guard(state: AnalystState) -> Literal["rejected", "execute"]:
+    return "rejected" if state.get("guard_rejected") else "execute"
+
+
+async def rejected(state: AnalystState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    return {"result": HandlerResult(text=REJECT_MESSAGE, extras={**_extras(state["sql"], None), "rejected": True})}
+
+
+async def execute(state: AnalystState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    """缓存或 nl2sql_ro 只读执行，全部在 pipeline.execute_prepared 里。"""
+    ctx = runtime.context.ctx
+    start = time.perf_counter()
+    try:
+        result = await execute_prepared(state["prepared"], state["scope"])
+    except QueryTimeoutError:
+        _record(ctx, "sql_executor", "timeout", start)
+        return {"outcome": "timeout"}
+    except QueryExecutionError as exc:
+        _record(ctx, "sql_executor", "error", start)
+        logger.info("NL2SQL 执行出错（第 %d 次）: %s", state.get("attempt", 0) + 1, exc)
+        return {"outcome": "error", "error": str(exc)[:300]}
+    _record(ctx, "sql_executor", "success", start)
+    return {"outcome": "ok", "query": result}
+
+
+def route_after_execute(state: AnalystState) -> Literal["timeout", "repair", "exec_error", "empty", "interpret"]:
+    outcome = state["outcome"]
+    if outcome == "timeout":
+        return "timeout"
+    if outcome == "error":
+        return "repair" if state.get("attempt", 0) < MAX_REPAIRS else "exec_error"
+    return "interpret" if state["query"].rows else "empty"
+
+
+async def repair(state: AnalystState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    sql = state["sql"]
+    messages = [
+        *(state.get("repair_messages") or []),
+        {"role": "assistant", "content": f'{{"sql": "{sql}"}}'},
+        {"role": "user", "content": prompts.REPAIR_USER.format(error=state.get("error", ""), sql=sql)},
+    ]
+    return {"repair_messages": messages, "attempt": state.get("attempt", 0) + 1}
+
+
+async def timeout(state: AnalystState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    seconds = get_settings().NL2SQL_MAX_EXECUTION_MS / 1000
+    return {
+        "result": HandlerResult(
+            text=prompts.TIMEOUT_TEXT.format(seconds=seconds), extras=_extras(state["prepared"].final_sql, None)
+        )
+    }
+
+
+async def exec_error(state: AnalystState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    return {"result": HandlerResult(text=prompts.EXEC_ERROR_TEXT, extras=_extras(state["prepared"].final_sql, None))}
+
+
+def _result_extras(state: AnalystState) -> dict[str, Any]:
+    result = state["query"]
+    return {**_extras(state["prepared"].final_sql, _masked_result(result)), "cached": result.cached}
+
+
+async def empty(state: AnalystState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    return {
+        "result": HandlerResult(
+            text=prompts.EMPTY_RESULT_TEXT, suggestions=_suggestions(state), extras=_result_extras(state)
+        )
+    }
+
+
+async def interpret(state: AnalystState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    """结果解读：INTERPRET_PROMPT | chat_model()，只给前 10 行和总行数，客户姓名先换占位符。"""
+    ctx = runtime.context.ctx
+    result = state["query"]
+    names = sorted({*await customer_names(ctx), *await _names_in_rows(ctx, result)})
+    chain = prompts.INTERPRET_PROMPT | ctx.llm.chat_model(masker=ctx.masker, customer_names=names)
+    inputs = {"result": format_for_llm(result), "question": ctx.message}
+    common = {"suggestions": _suggestions(state), "extras": _result_extras(state)}
+    if ctx.stream:
+        return {"result": HandlerResult(stream=_stream_text(ctx, chain, inputs), **common)}
+    msg = await chain.ainvoke(inputs)
+    _note_backup(ctx, msg)
+    return {"result": HandlerResult(text=_text(msg).strip(), **common)}
+
+
+# ---------------------------------------------------------------------------
+# 组装
+# ---------------------------------------------------------------------------
+def build_analyst_graph() -> StateGraph:
+    """未编译的子图，由骨架编译并挂到 handle 节点。"""
+    g = StateGraph(AnalystState, context_schema=AgentRun)
+    nodes = {
+        "reject": reject,
+        "select_schema": select_schema,
+        "generate_sql": generate_sql,
+        "no_sql": no_sql,
+        "guard": guard,
+        "rejected": rejected,
+        "execute": execute,
+        "repair": repair,
+        "timeout": timeout,
+        "exec_error": exec_error,
+        "empty": empty,
+        "interpret": interpret,
+    }
+    for name, fn in nodes.items():
+        g.add_node(name, fn)
+
+    g.add_conditional_edges(START, route_intent, {**{i: "select_schema" for i in INTENT_VIEWS}, "reject": "reject"})
+    g.add_edge("select_schema", "generate_sql")
+    g.add_conditional_edges("generate_sql", route_after_generate, {"guard": "guard", "no_sql": "no_sql"})
+    g.add_conditional_edges("guard", route_after_guard, {"rejected": "rejected", "execute": "execute"})
+    g.add_conditional_edges(
+        "execute",
+        route_after_execute,
+        {
+            "timeout": "timeout",
+            "repair": "repair",
+            "exec_error": "exec_error",
+            "empty": "empty",
+            "interpret": "interpret",
+        },
+    )
+    g.add_edge("repair", "generate_sql")
+    for terminal in ("reject", "no_sql", "rejected", "timeout", "exec_error", "empty", "interpret"):
+        g.add_edge(terminal, END)
+    return g

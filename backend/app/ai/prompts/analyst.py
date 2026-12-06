@@ -1,9 +1,14 @@
 """数据分析 Agent（NL2SQL）的提示词与 few-shot（FR-301、FR-304、FR-306）。
 
 few-shot 按意图分组，每组 4 条，只用该意图注入的视图（catalog.INTENT_VIEWS）。
+
+文件末尾的 ChatPromptTemplate 给子图（app/ai/workflows/analyst_graph.py）的 LCEL 用。
 """
 
 from __future__ import annotations
+
+from langchain_core.messages import SystemMessage
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 
 CLASSIFY_SYSTEM = """你是智能财富管家的数据分析意图分类器。员工用自然语言查询业务数据，判断问题属于哪一类，只输出 JSON。
 
@@ -214,3 +219,25 @@ FEW_SHOTS: dict[str, list[tuple[str, str]]] = {
 
 def format_examples(intent: str) -> str:
     return "\n".join(f'问：{q}\n答：{{"sql": "{sql}", "explanation": ""}}' for q, sql in FEW_SHOTS.get(intent, []))
+
+
+# ---------------------------------------------------------------------------
+# LCEL 模板
+# ---------------------------------------------------------------------------
+# 分类提示词里有 JSON 示例的花括号，用 SystemMessage 原样放入，不当模板解析
+CLASSIFY_PROMPT = ChatPromptTemplate.from_messages(
+    [SystemMessage(content=CLASSIFY_SYSTEM), MessagesPlaceholder("history"), ("human", "{question}")]
+)
+
+# 生成 SQL：{ddl}、{examples} 填本意图的视图说明和 few-shot；repair 是执行出错后追加的"上一条 SQL + 修正要求"
+GENERATE_PROMPT = ChatPromptTemplate.from_messages(
+    [
+        ("system", GENERATE_SYSTEM),
+        MessagesPlaceholder("history"),
+        ("human", "{question}"),
+        MessagesPlaceholder("repair", optional=True),
+    ]
+)
+
+# 结果解读：{result} 是前 10 行加总行数，不带上文
+INTERPRET_PROMPT = ChatPromptTemplate.from_messages([("system", INTERPRET_SYSTEM), ("human", "{question}")])
