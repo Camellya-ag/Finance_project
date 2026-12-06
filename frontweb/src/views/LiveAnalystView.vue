@@ -1,13 +1,22 @@
 <script setup>
+import { computed } from 'vue'
 import { Database, ShieldCheck, Table2 } from 'lucide-vue-next'
 import ChatWorkspace from '../components/ChatWorkspace.vue'
+import { store } from '../store.js'
 
-const suggestions = [
+// 内部员工（analyst）只能查汇总统计（OQ-38）：建议问题全部换成计数、合计、占比类。
+const isInternalAnalyst = computed(() => store.role === 'analyst')
+const suggestions = computed(() => isInternalAnalyst.value ? [
+  '各风险等级的客户数',
+  '各产品类型的持仓市值合计',
+  '近 30 天各交易类型的笔数和金额',
+  '各风险等级产品的数量占比',
+] : [
   '各风险等级分别有多少客户？',
   '目前处于亏损状态的持仓有几笔？',
   '各交易类型的笔数和金额',
   '在售的债券基金有几只？',
-]
+])
 
 const views = [
   ['v_customer', '客户统计', '客户、风险等级、画像'],
@@ -29,6 +38,14 @@ const views = [
       </template>
     </el-page-header>
     <div class="mb-16"><el-text type="info" size="small">NL2SQL · 服务端只读白名单校验与行范围改写 · 结果最多 100 行、解读仅取前 10 行</el-text></div>
+    <el-alert
+      v-if="isInternalAnalyst"
+      class="mb-16"
+      type="warning"
+      :closable="false"
+      show-icon
+      title="内部员工只能查询汇总统计（计数、合计、占比），不能查看单个客户明细"
+    />
     <ChatWorkspace
       agent-name="数据分析"
       agent-subtitle="SQL 生成 · 只读执行 · 解读"

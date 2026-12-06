@@ -18,6 +18,8 @@ const dialogVisible = ref(false)
 const checking = ref(false)
 const result = ref(null)
 const customerId = ref(store.role === 'customer' ? store.customerId : '')
+// OQ-38：内部员工（analyst）的产品目录不做适当性检查，不显示检查入口；真正的权限判定仍在后端。
+const canCheckSuitability = computed(() => store.role !== 'analyst')
 const filters = ref({ keyword: '', product_type: '', risk_level: '', status: '' })
 const types = USE_MOCK ? ['货币型', '债券型', '混合型', '股票型', '现金管理', '国债', 'QDII'] : ['货币基金', '债券基金', '混合基金', '股票基金', '银行理财', '保险产品', '信托产品', '结构性存款']
 const riskTagType = { R1: 'success', R2: 'primary', R3: 'warning', R4: 'danger', R5: 'danger' }
@@ -182,7 +184,7 @@ onMounted(load)
         </el-table-column>
         <el-table-column label="操作" width="130" fixed="right">
           <template #default="{ row }">
-            <el-button size="small" @click="open(row)">详情与适当性</el-button>
+            <el-button size="small" @click="open(row)">{{ canCheckSuitability ? '详情与适当性' : '详情' }}</el-button>
           </template>
         </el-table-column>
         <template #empty><el-empty :description="loading ? '正在加载产品…' : '暂无产品'" :image-size="64" /></template>
@@ -214,20 +216,22 @@ onMounted(load)
               <span class="num">{{ row[1] ?? '—' }}</span>
             </el-descriptions-item>
           </el-descriptions>
-          <el-alert class="mt-16" type="info" :closable="false" show-icon
-            title="适当性检查仅供核验，不办理申购。员工仅能检查授权范围内的客户。" />
-          <div class="row mt-16">
-            <span class="small strong" style="flex:0 0 auto">客户 ID</span>
-            <el-input
-              v-model="customerId"
-              :disabled="store.role === 'customer'"
-              aria-label="适当性客户ID"
-              style="width: 180px"
-            />
-            <el-button type="primary" :loading="checking" @click="check">
-              <ShieldCheck v-if="!checking" :size="14" style="margin-right:4px" />{{ checking ? '检查中…' : '检查适当性' }}
-            </el-button>
-          </div>
+          <template v-if="canCheckSuitability">
+            <el-alert class="mt-16" type="info" :closable="false" show-icon
+              title="适当性检查仅供核验，不办理申购。员工仅能检查授权范围内的客户。" />
+            <div class="row mt-16">
+              <span class="small strong" style="flex:0 0 auto">客户 ID</span>
+              <el-input
+                v-model="customerId"
+                :disabled="store.role === 'customer'"
+                aria-label="适当性客户ID"
+                style="width: 180px"
+              />
+              <el-button type="primary" :loading="checking" @click="check">
+                <ShieldCheck v-if="!checking" :size="14" style="margin-right:4px" />{{ checking ? '检查中…' : '检查适当性' }}
+              </el-button>
+            </div>
+          </template>
         </template>
         <el-alert v-if="checkError" class="mt-12" type="error" :title="checkError" :closable="false" show-icon />
         <el-alert

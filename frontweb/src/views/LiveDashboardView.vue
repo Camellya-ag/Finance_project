@@ -42,7 +42,9 @@ const stats = computed(() => [
       <p class="muted small">知识问答支持逐段回复与来源引用；产品目录支持筛选、分页、详情及适当性核验。</p>
       <div class="row mt-12" style="flex-wrap:wrap">
         <el-button v-if="store.can('customer-service')" type="primary" @click="$router.push('/customer-service')">智能客服</el-button>
-        <el-button @click="$router.push('/products')">产品目录与适当性检查</el-button>
+        <el-button v-if="store.can('analyst')" @click="$router.push('/analyst')">数据分析</el-button>
+        <el-button v-if="store.can('graph')" @click="$router.push('/graph')">知识图谱</el-button>
+        <el-button v-if="store.can('products')" @click="$router.push('/products')">{{ store.role === 'analyst' ? '产品目录' : '产品目录与适当性检查' }}</el-button>
         <el-button v-if="store.can('knowledge')" @click="$router.push('/knowledge')">知识库管理</el-button>
       </div>
     </el-card>
