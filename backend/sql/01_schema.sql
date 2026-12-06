@@ -46,7 +46,7 @@ CREATE TABLE sys_user (
   CONSTRAINT ck_user_kind   CHECK (
     -- 每个 IN 前都加 IS NOT NULL：NULL IN (...) 结果为 NULL，CHECK 会把 NULL 当作通过
     (user_type = 'EMPLOYEE' AND employee_role IS NOT NULL
-       AND employee_role IN ('理财顾问', '风控专员', '客户经理', '管理员') AND customer_level IS NULL)
+       AND employee_role IN ('理财顾问', '风控专员', '客户经理', '管理员', '内部员工') AND customer_level IS NULL)
     OR
     (user_type = 'CUSTOMER' AND employee_role IS NULL AND customer_level IS NOT NULL
        AND customer_level IN ('普通', '金卡', '白金', '钻石', '私行'))
