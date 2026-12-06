@@ -39,7 +39,7 @@ const routes = [
   {
     path: '/operator',
     name: 'operator',
-    component: () => USE_MOCK ? import('../views/OperatorView.vue') : import('../views/UnavailableView.vue'),
+    component: () => USE_MOCK ? import('../views/OperatorView.vue') : import('../views/LiveOperatorView.vue'),
     meta: { title: '业务操作 Agent', group: 'Agent 工作台', roles: ROUTE_ROLES.operator },
   },
   {
@@ -63,7 +63,7 @@ const routes = [
   {
     path: '/workorders',
     name: 'workorders',
-    component: () => USE_MOCK ? import('../views/WorkOrderView.vue') : import('../views/UnavailableView.vue'),
+    component: () => USE_MOCK ? import('../views/WorkOrderView.vue') : import('../views/LiveWorkOrderView.vue'),
     meta: { title: '工单中心', group: '运营管理', roles: ROUTE_ROLES.workorders },
   },
   {

@@ -1,0 +1,89 @@
+# R、RW、ST 三方映射（OQ-05）
+#
+# 三套编号：
+#   R   需求文档、功能设计的示例编号。需求只写了 R001–R004，其余写"共 20 条，详见 RW 文件"，所以只有这 4 个能对上。
+#   RW  《反洗钱可疑交易识别规则》RW-001–RW-020，本期实现依据（名称、阈值以它为准）。
+#   ST  《反洗钱合规操作手册》第十三条 ST-01–ST-25 可疑特征。
+#
+# 为什么放 yaml、不放代码常量：这张表是需求追溯资料，不参与规则匹配，改它不影响任何预警，也不改 rule_version；
+# 放在 config_data/ 和 risk_rules.yaml 同一目录（架构 4.5），合规人员不读代码也能核对。
+# tests/risk/test_rule_config.py 校验：20 条 RW 各出现一次，25 条 ST 各出现一次（对上某条 RW 或列入未实现）。
+#
+# match：full = 含义和口径基本一致；partial = 同类特征但阈值或口径不同，note 写明差异。
+version: "2026-12-06"
+
+rw:
+  RW-001:
+    r: [{code: R001, match: partial, note: "R001 为单笔 ≥ 5 万；RW-001 为当日现金类合计 ≥ 5 万"},
+        {code: R002, match: partial, note: "R002 为同日累计 ≥ 20 万；按 RW-001 的当日累计口径实现，阈值以 RW 为准"}]
+    st: []
+  RW-002:
+    r: [{code: R003, match: partial, note: "R003 为 7 天内 ≥ 10 次；RW-002 为 7 天 ≥ 20 笔且合计 ≥ 10 万"}]
+    st: [{code: ST-10, match: partial, note: "ST-10 为单日 > 20 笔或 7 天 > 50 笔"}]
+  RW-003:
+    r: [{code: R004, match: partial, note: "R004 为 24 小时内申购并赎回同一产品；RW-003 为转入后 24 小时内转出 ≥ 90%。申赎往返另见 RW-012"}]
+    st: [{code: ST-03, match: full}]
+  RW-004:
+    r: []
+    st: [{code: ST-01, match: full}]
+  RW-005:
+    r: []
+    st: [{code: ST-02, match: full}]
+  RW-006:
+    r: []
+    st: [{code: ST-06, match: full}]
+  RW-007:
+    r: []
+    st: [{code: ST-08, match: partial, note: "ST-08 为 30 天内开销户超过 3 次"}]
+  RW-008:
+    r: []
+    st: [{code: ST-09, match: partial, note: "ST-09 时段为 23:00–6:00 且含节假日；RW-008 为 0:00–6:00"}]
+  RW-009:
+    r: []
+    st: [{code: ST-24, match: full},
+         {code: ST-07, match: partial, note: "ST-07 为开户后先小额试探（9999、19999）再大额；本期只按 RW-009 判断整数减 1"}]
+  RW-010:
+    r: []
+    st: [{code: ST-05, match: full}]
+  RW-011:
+    r: []
+    st: [{code: ST-16, match: full}]
+  RW-012:
+    r: []
+    st: [{code: ST-20, match: partial, note: "ST-20 为 T+0 或隔日即赎回；RW-012 为 30 日内申赎各 ≥ 3 次且持有 < 7 天"}]
+  RW-013:
+    r: []
+    st: []
+  RW-014:
+    r: []
+    st: [{code: ST-23, match: full}]
+  RW-015:
+    r: []
+    st: [{code: ST-13, match: partial, note: "ST-13 为 30 天内变更 3 次以上；RW-015 为变更后 72 小时内单笔 ≥ 10 万"}]
+  RW-016:
+    r: []
+    st: []
+  RW-017:
+    r: []
+    st: []
+  RW-018:
+    r: []
+    st: []
+  RW-019:
+    r: []
+    st: [{code: ST-25, match: full}]
+  RW-020:
+    r: []
+    st: [{code: ST-18, match: full}]
+
+# 没有对应 RW 的 ST 条目，本期不实现（OQ-05）
+st_not_implemented:
+  ST-04: 过渡性账户特征（需要账户余额序列，本期没有余额表）
+  ST-11: 身份信息存疑（需要联网核查）
+  ST-12: 拒绝提供资料（线下尽调行为，系统无数据）
+  ST-14: 代理开户异常（没有代理人数据）
+  ST-15: 虚假地址/电话（需要外部核验）
+  ST-17: 内保外贷异常（不在本期业务范围）
+  ST-19: 地下钱庄特征（需要外部可疑账户名单）
+  ST-21: 提前退保大额保单（没有保险产品）
+  ST-22: 匿名/化名购买（实名开户，系统无数据）
