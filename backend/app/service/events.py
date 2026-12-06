@@ -140,6 +140,12 @@ async def compensate_alerts() -> None:
 
 async def consume_forever() -> None:
     """断线重连后重新补偿；订阅后再补偿一次以覆盖扫描期间的新预警。"""
+    from app.service.risk_engine import compensate_unmonitored
+
+    try:
+        await compensate_unmonitored()
+    except Exception:  # noqa: BLE001 - 启动补偿失败不阻止订阅
+        logger.exception("启动流水监测补偿失败")
     while True:
         try:
             await compensate_alerts()

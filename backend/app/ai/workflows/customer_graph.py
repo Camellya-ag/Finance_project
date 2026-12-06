@@ -21,7 +21,6 @@ meta、delta 由骨架的 respond 节点统一发出。知识问答和闲聊的�
 
 from __future__ import annotations
 
-import logging
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -34,7 +33,6 @@ from langgraph.runtime import Runtime
 from sqlalchemy import select
 
 from app.ai.agents.base import AgentContext, HandlerResult, history_as_messages
-from app.ai.memory.short_term import meta_key
 from app.ai.prompts import customer as prompts
 from app.ai.rag.contract import ALL_SCOPES, PUBLIC_ONLY, CollectionName, RetrievalResult
 from app.ai.rag.retrieval.langchain_retriever import KnowledgeRetriever
@@ -42,9 +40,7 @@ from app.ai.tools.base import BaseTool, Degraded, ToolRequest
 from app.ai.workflows.base_graph import AgentGraphState, AgentRun
 from app.core.exceptions import ForbiddenError
 from app.model.entities import FinHoldings, FinProduct, FinTransaction
-from app.model.events import SuspiciousIntentPayload
-from app.service.events import publish_event
-from app.service.risk_engine import RiskEngine
+from app.service.events import publish_event  # noqa: F401 - 供旧事件测试替换发布端
 
 FALLBACK_TEXT = "抱歉，我暂时无法回答这个问题。建议您拨打客服热线 400-XXX-XXXX 咨询人工客服。"
 HANDOFF_TEXT = "人工客服需要您主动联系，我这边无法为您转接。请拨打客服热线 400-XXX-XXXX，由人工客服为您处理。"
@@ -362,25 +358,9 @@ def suspicious_topic(message: str) -> str | None:
 
 
 async def record_suspicious(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    """兼容已有事件测试，计数由客服分类阶段执行。"""
     ctx = runtime.context.ctx
-    topic = suspicious_topic(ctx.message)
-    customer_id = _checked_target(ctx)
-    if not topic or customer_id is None:
-        return {}
-    redis = ctx.agent.memory.redis
-    key = meta_key(ctx.request.session_id)
-    count = await redis.hincrby(key, "suspicious_intent_count", 1)
-    if count == 3:
-        try:
-            alert = await RiskEngine(ctx.db).record_suspicious_intent(customer_id, ctx.request.session_id, topic)
-            await publish_event("suspicious_intent", "customer", SuspiciousIntentPayload(
-                alert_id=alert.id, customer_id=customer_id, session_id=ctx.request.session_id,
-                topic=topic, count=count,
-            ))
-        except Exception:  # noqa: BLE001 - 记录失败不改变客服回复，下次可重试
-            await ctx.db.rollback()
-            await redis.hincrby(key, "suspicious_intent_count", -1)
-            logging.getLogger(__name__).exception("可疑意图记录失败")
+    await ctx.agent._record_suspicious(ctx)
     return {}
 
 
@@ -388,29 +368,18 @@ def route_by_intent(state: AgentGraphState) -> str:
     return INTENT_NODES.get(state["intent"].name, "reject")
 
 
-def _with_suspicious_record(node):  # noqa: ANN001, ANN202
-    async def wrapped(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
-        try:
-            await record_suspicious(state, runtime)
-        except Exception:  # noqa: BLE001 - 留痕失败不能中断正常客服回复
-            logging.getLogger(__name__).exception("可疑意图计数失败")
-        return await node(state, runtime)
-
-    return wrapped
-
-
 def build_customer_handler_graph() -> StateGraph:
     """客服处理子图（未编译，骨架负责编译并挂到 handle 节点）。"""
     g = StateGraph(AgentGraphState, context_schema=AgentRun)
-    g.add_node("faq", _with_suspicious_record(_knowledge_node("faq")))
-    g.add_node("product", _with_suspicious_record(_knowledge_node("product")))
-    g.add_node("policy", _with_suspicious_record(_knowledge_node("policy")))
-    g.add_node("chitchat", _with_suspicious_record(chitchat))
-    g.add_node("handoff", _with_suspicious_record(handoff))
-    g.add_node("holdings", _with_suspicious_record(holdings))
-    g.add_node("transactions", _with_suspicious_record(transactions))
-    g.add_node("business", _with_suspicious_record(reject))
-    g.add_node("reject", _with_suspicious_record(reject))
+    g.add_node("faq", _knowledge_node("faq"))
+    g.add_node("product", _knowledge_node("product"))
+    g.add_node("policy", _knowledge_node("policy"))
+    g.add_node("chitchat", chitchat)
+    g.add_node("handoff", handoff)
+    g.add_node("holdings", holdings)
+    g.add_node("transactions", transactions)
+    g.add_node("business", reject)
+    g.add_node("reject", reject)
     nodes = [*INTENT_NODES.values(), "reject"]
     g.add_conditional_edges(START, route_by_intent, {n: n for n in nodes})
     for n in nodes:
