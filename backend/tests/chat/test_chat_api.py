@@ -68,11 +68,12 @@ async def test_validation_errors_are_400(client, tokens):
     assert ok2000.status_code == 200
 
 
-async def test_agents_not_online_return_clear_400_not_500(client, tokens):
-    for agent_type in ("risk",):  # analyst 已于 D4 上线，advisor 已于 D5 上线，operator 已于 D6 上线
+async def test_all_five_agents_online(client, tokens):
+    # D7 起 risk 上线，5 个 Agent 全部可用：统一入口不再返回"该 Agent 尚未上线"（400）。
+    # 原"未上线返回 400"用例的对象已不存在，这里验证 5 个 agent_type 都不被路由层拦下。
+    for agent_type in ("risk", "customer", "advisor", "analyst", "operator"):
         resp = await client.post("/api/chat", json=body(new_sid(), agent_type=agent_type), headers=tokens["admin"])
-        assert resp.status_code == 400, agent_type
-        assert resp.json()["message"] == "该 Agent 尚未上线"
+        assert resp.json().get("message") != "该 Agent 尚未上线", agent_type
 
 
 async def test_special_characters_and_sql_injection_text_are_safe(client, tokens, db_session):

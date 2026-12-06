@@ -29,6 +29,8 @@ def _ensure_builtin() -> None:
         from app.ai.agents import advisor  # noqa: F401
     if "operator" not in _AGENT_CLASSES:
         from app.ai.agents import operator  # noqa: F401
+    if "risk" not in _AGENT_CLASSES:
+        from app.ai.agents import risk  # noqa: F401
 
 
 def online_agent_types() -> list[str]:

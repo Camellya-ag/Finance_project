@@ -1,11 +1,13 @@
-"""风控接口（API 2.8，FR-601、FR-602）。本轮只有 POST /api/risk/monitor；预警列表、详情、处置在下一轮。
+"""风控接口（API 2.8，FR-601、FR-602、FR-605）。
 
-请求两种（二选一）：
+监测（POST /api/risk/monitor）请求两种（二选一）：
 - {"transaction_id": 512}：监测一笔已有流水；
 - 一笔新交易的字段（customer_id、transaction_type、amount 等）：写入 source=监测提交 的流水并监测。
 同一流水再次提交，返回 already_monitored=true 和当时的结果，不重复产生预警。
 
-权限：风控专员、管理员（权限码 risk.monitor）；对象级仍走 authorize + CustomerResource。
+预警：GET /api/risk/alerts 列表、GET /api/risk/alert/{alert_id} 详情（风、管，alert.view）；
+PUT /api/risk/alert/{alert_id}/handle 处置（只有风，alert.handle / alert.report）。
+权限：风控专员、管理员；对象级仍走 authorize + CustomerResource。处置与报送只有风控专员。
 """
 
 from __future__ import annotations
@@ -14,18 +16,19 @@ from datetime import datetime
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends
-from pydantic import Field, model_validator
+from fastapi import APIRouter, Depends, Path, Query
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.operation.common import MAX_ID, Amount, CustomerId, OperationIn, ProductId, Shares, check_body_user
 from app.core.database import get_db
-from app.core.exceptions import NotFoundError
-from app.core.responses.responses import ApiResponse, ok
+from app.core.exceptions import BadRequestError, NotFoundError
+from app.core.responses.responses import ApiResponse, PageData, PageParams, ok
 from app.core.security.audit import audit
 from app.core.security.policy import CustomerResource, authorize, require_permission
-from app.core.security.principal import Principal
+from app.core.security.principal import Principal, get_principal
 from app.model.entities import FinTransaction
+from app.service import alert as alert_svc
 from app.service.risk_engine import NewTransaction, RiskEngine, now_bj
 
 router = APIRouter(tags=["风控"])
@@ -132,3 +135,92 @@ async def monitor(
         alert_id=result.alert.alert_id if result.alert else None,
     )
     return ok(result.model_dump())
+
+
+# ---------------------------------------------------------------------------
+# 预警（API 2.8，FR-605）
+# ---------------------------------------------------------------------------
+ALERT_VIEW = "alert.view"
+# 处置动作 → 权限码（API 2.8、第三节权限总表：处置与模拟报送只有风控专员）
+ACTION_PERMISSION = {"start": "alert.handle", "confirm": "alert.handle", "dismiss": "alert.handle",
+                     "report": "alert.report"}
+ALERT_LEVELS = ("blue", "yellow", "red")
+ALERT_STATUSES = ("未处理", "处理中", "已确认", "已排除")
+ALERT_SOURCES = ("规则命中", "可疑意图")
+
+
+class AlertHandleIn(BaseModel):
+    action: Literal["start", "confirm", "dismiss", "report"]
+    handle_result: str | None = Field(default=None, max_length=1000, description="确认或排除时必填的处置结论")
+
+
+@router.get("/api/risk/alerts", response_model=ApiResponse[PageData[dict[str, Any]]], summary="预警列表")
+async def list_alerts(
+    page: PageParams = Depends(),
+    level: Literal["blue", "yellow", "red"] | None = Query(default=None),
+    status: Literal["未处理", "处理中", "已确认", "已排除"] | None = Query(default=None),
+    source: Literal["规则命中", "可疑意图"] | None = Query(default=None),
+    customer_id: int | None = Query(default=None, ge=1),
+    date_from: datetime | None = Query(default=None, description="ISO 8601；不带时区按北京时间"),
+    date_to: datetime | None = Query(default=None, description="ISO 8601；不带时区按北京时间"),
+    principal: Principal = Depends(require_permission(ALERT_VIEW)),
+    db: AsyncSession = Depends(get_db),
+):
+    items, total = await alert_svc.list_alerts(
+        db,
+        level=level,
+        status=status,
+        source=source,
+        customer_id=customer_id,
+        date_from=_beijing(date_from) if date_from else None,
+        date_to=_beijing(date_to) if date_to else None,
+        offset=page.offset,
+        limit=page.page_size,
+    )
+    if customer_id is not None:
+        await authorize(principal, ALERT_VIEW, CustomerResource(customer_id), db=db)
+    return ok(PageData[dict[str, Any]](items=items, total=total, page=page.page, page_size=page.page_size))
+
+
+@router.get("/api/risk/alert/{alert_id}", response_model=ApiResponse[dict[str, Any]], summary="预警详情")
+async def alert_detail(
+    alert_id: int = Path(ge=1, le=MAX_ID),
+    principal: Principal = Depends(require_permission(ALERT_VIEW)),
+    db: AsyncSession = Depends(get_db),
+):
+    detail = await alert_svc.get_alert_detail(db, alert_id)
+    customer = detail["customer"]["customer_id"]
+    if customer is not None:
+        await authorize(principal, ALERT_VIEW, CustomerResource(customer), db=db)
+    return ok(detail)
+
+
+@router.put("/api/risk/alert/{alert_id}/handle", response_model=ApiResponse[dict[str, Any]], summary="处置预警")
+async def handle_alert(
+    body: AlertHandleIn,
+    alert_id: int = Path(ge=1, le=MAX_ID),
+    principal: Principal = Depends(get_principal),  # 权限码按 action 而定，在函数体内判定
+    db: AsyncSession = Depends(get_db),
+):
+    action = body.action
+    permission = ACTION_PERMISSION.get(action)
+    if permission is None:  # pragma: no cover - Literal 已限定
+        raise BadRequestError(f"未知的处置操作：{action}")
+    await authorize(principal, permission, db=db)
+    detail = await alert_svc.get_alert_detail(db, alert_id)  # 不存在时 404，在授权之后、处置之前
+    customer = detail["customer"]["customer_id"]
+    if customer is not None:
+        await authorize(principal, permission, CustomerResource(customer), db=db)
+    result = await alert_svc.handle_alert(
+        db, principal, alert_id=alert_id, action=action, handle_result=body.handle_result
+    )
+    audit(
+        f"alert.{action}",
+        user_id=principal.user_id,
+        role=str(principal.role) if principal.role else None,
+        alert_id=alert_id,
+        alert_no=result["alert_no"],
+        status=result["status"],
+        report_status=result["report_status"],
+    )
+    return ok(result)
