@@ -27,7 +27,7 @@ const routes = [
   {
     path: '/risk',
     name: 'risk',
-    component: () => USE_MOCK ? import('../views/RiskView.vue') : import('../views/UnavailableView.vue'),
+    component: () => USE_MOCK ? import('../views/RiskView.vue') : import('../views/LiveRiskView.vue'),
     meta: { title: '风控监测 Agent', group: 'Agent 工作台', roles: ROUTE_ROLES.risk },
   },
   {

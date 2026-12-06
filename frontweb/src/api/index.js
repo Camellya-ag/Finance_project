@@ -211,5 +211,7 @@ export const api = {
   graphVisualization: (customerId) => request(`/graph/visualization/${encodeURIComponent(customerId)}`),
   recalculateConfidence: () => request('/admin/recalculate-confidence', { method: 'POST', body: {} }),
   notifications: () => request('/notifications'),
+  // 追加（D7 前端轮询）：带 since 增量拉取本人通知（API 2.12）
+  notificationsSince: (since) => request('/notifications', { query: since ? { since } : {} }),
 }
 export default api
