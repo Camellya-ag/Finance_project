@@ -69,6 +69,7 @@ from app.service import events as event_bus
 from app.service import workorder_trace as trace
 from app.service.confirm_store import ConfirmExpired, ConfirmNotOwner, ConfirmRecord, ConfirmStore
 from app.service.profile import cache_delete as profile_cache_delete
+from app.service.risk_engine import RiskEngine
 from app.service.suitability import SuitabilityService
 
 logger = logging.getLogger("app.order")
@@ -685,6 +686,11 @@ class OrderService:
                     operator_id=principal.user_id,
                 ),
             )
+        # 逐笔风控监测（架构 4.5）：受理已提交，监测失败只记日志，不影响已受理的业务（补偿扫描会补跑）
+        try:
+            await RiskEngine(self.db).monitor(txn.id)
+        except Exception:  # noqa: BLE001
+            logger.exception("受理后风控监测失败 transaction_no=%s", txn.transaction_no)
         return result
 
     async def _freeze(self, n: _Normalized) -> None:

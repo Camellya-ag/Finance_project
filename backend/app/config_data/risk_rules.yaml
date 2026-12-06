@@ -1,0 +1,285 @@
+# 风控规则配置（FR-601、FR-602，架构 4.5，OQ-05、OQ-41）
+#
+# 规则名称、阈值、风险等级、优先级以《反洗钱可疑交易识别规则》JR-AML-RULE-2024-001 V2.1 为准。
+# 金额一律写成字符串，代码里用 Decimal 读，不经浮点。改了任何阈值或名单都要改 rule_version，
+# 每条预警会记下当时的 rule_version（fin_risk_alert.rule_version，最长 32 字符）。
+#
+# 时间窗口的统一口径（代码 app/rules/context.py）：
+#   - "N 个自然日内 / N 日内 / N 天内"：交易日期在 [当日 − (N−1), 当日]，含当日，且不晚于本笔交易时间；
+#   - "N 小时内"：按精确时长 [本笔时间 − N 小时, 本笔时间]；
+#   - 只看本笔交易时间及以前的流水（补偿补跑时，之后发生的流水不参与本笔的判断）。
+rule_version: "RW-2.1-cfg-20261206"
+
+# 引擎组装上下文时取的历史长度（天）。RW-016 要过去 12 个月月均，取 366 天覆盖
+context:
+  history_days: 366
+
+# 大额交易报告标准（RW-002、RW-005 的"单笔低于报告标准"）：现金类按 cash，其余按 transfer
+report_standards:
+  cash: "50000"
+  transfer: "200000"
+
+# 分级（OQ-03、OQ-26、OQ-27、OQ-28）
+grading:
+  history_days: 30             # 同类历史：本次命中的任一条规则 30 天内对同一客户命中过
+  confidence:                  # 按最终级别固定取值；与 fin_risk_alert 的 CHECK 一致
+    blue: "0.40"
+    yellow: "0.65"
+    red: "0.85"
+  rule_level_to_alert:         # 规则自带风险等级 → 至少的预警级别（OQ-26）
+    高风险: red
+    中高风险: yellow
+    中风险: blue
+    低风险: blue
+  work_order_priority:         # 可疑交易上报工单的优先级（本期自定，见交接报告）
+    blue: 普通
+    yellow: 紧急
+    red: 特急
+
+# 启动补偿扫描（架构 4.5）：近 7 天 monitored_at 为空的业务操作流水逐笔补跑
+compensation:
+  lookback_days: 7
+  batch_size: 500
+
+# 名单。地区按"去掉首尾空白、英文转小写"后整串比对，所以同一地区的中英文写法都列上。
+# 规则原文附件四《高风险国家/地区名单》要求动态更新；下面是演示用快照，上线前须按 FATF、OFAC 最新公告核对。
+lists:
+  # RW-011 FATF 黑名单（"Call for Action"）
+  fatf_black: [朝鲜, 伊朗, 缅甸, north korea, dprk, iran, myanmar]
+  # RW-011 FATF 灰名单（"Increased Monitoring"）快照
+  fatf_grey:
+    - 阿尔及利亚
+    - 安哥拉
+    - 玻利维亚
+    - 保加利亚
+    - 布基纳法索
+    - 喀麦隆
+    - 科特迪瓦
+    - 刚果（金）
+    - 刚果民主共和国
+    - 海地
+    - 肯尼亚
+    - 老挝
+    - 黎巴嫩
+    - 摩纳哥
+    - 莫桑比克
+    - 纳米比亚
+    - 尼泊尔
+    - 尼日利亚
+    - 南非
+    - 南苏丹
+    - 坦桑尼亚
+    - 委内瑞拉
+    - 越南
+    - 也门
+    - 叙利亚
+  # RW-011 OFAC 全面制裁国家（规则原文举例：伊朗、朝鲜、叙利亚）
+  ofac: [伊朗, 朝鲜, 叙利亚, 古巴, iran, north korea, syria, cuba]
+  # RW-020 离岸金融中心（规则原文：BVI、开曼、百慕大、巴拿马、塞舌尔等）
+  offshore:
+    - 英属维尔京群岛
+    - bvi
+    - british virgin islands
+    - 开曼群岛
+    - 开曼
+    - cayman islands
+    - 百慕大
+    - bermuda
+    - 巴拿马
+    - panama
+    - 塞舌尔
+    - seychelles
+  # RW-013 判断"境外对手方"：地区为空或在此列表里视为境内，其余都算境外
+  domestic_regions: [中国, 中国大陆, 中国内地, 内地, cn, china, prc]
+  # RW-009 报告标准线；"整数减 1"即这些值减 1（如 49,999 元、199,999 元、9,999 元）
+  report_lines: ["10000", "20000", "50000", "100000", "200000", "500000"]
+
+# 20 条规则。alert_type 取 fin_risk_alert 的 5 个取值之一，多条命中时取 priority 最小（最高）那条的类型，
+# 同优先级取编号小的（表设计 3.7）。priority 即规则原文第四条的优先级 1–5。
+rules:
+  RW-001:
+    name: 大额现金交易
+    risk_level: 中风险
+    priority: 3
+    alert_type: 大额交易
+    params:
+      daily_cash_min: "50000"          # 自然日内现金类交易合计 ≥ 5 万（本项目只有人民币，不判断等值 1 万美元）
+  RW-002:
+    name: 频繁小额交易（蚂蚁搬家）
+    risk_level: 中高风险
+    priority: 4
+    alert_type: 频繁交易
+    params:
+      window_days: 7
+      min_count: 20                    # 低于报告标准的交易 ≥ 20 笔
+      min_total: "100000"              # 且合计 ≥ 10 万
+  RW-003:
+    name: 资金快进快出
+    risk_level: 中高风险
+    priority: 3
+    alert_type: 疑似洗钱
+    params:
+      window_hours: 24
+      out_ratio: "0.9"                 # 转出 ≥ 入账金额 × 90%
+      min_out: "50000"                 # 且转出 ≥ 5 万
+  RW-004:
+    name: 分散转入集中转出
+    risk_level: 高风险
+    priority: 2
+    alert_type: 疑似洗钱
+    params:
+      window_days: 5
+      min_sources: 5                   # ≥ 5 个不同来源账户转入
+      min_out: "200000"                # 转出合计 ≥ 20 万
+      concentration: "0.8"             # 转给同一对手方的占转出合计 ≥ 80%
+  RW-005:
+    name: 集中转入分散转出
+    risk_level: 高风险
+    priority: 2
+    alert_type: 疑似洗钱
+    params:
+      inflow_min: "100000"             # 单笔转入 ≥ 10 万
+      spread_hours: 72                 # 随后 3 日内
+      min_targets: 5                   # 向 ≥ 5 个不同账户转出，且每笔低于报告标准
+  RW-006:
+    name: 交易金额与客户身份严重不符
+    risk_level: 中高风险
+    priority: 4
+    alert_type: 大额交易
+    params:
+      income_multiple: "3"             # 当日交易额 ≥ 申报年收入 × 3
+      daily_min: "100000"              # 且 ≥ 10 万；年收入未知时不判断
+  RW-007:
+    name: 短期内频繁开销户
+    risk_level: 中风险
+    priority: 5
+    alert_type: 疑似洗钱
+    params:
+      open_window_days: 30             # 同一证件任意 30 个自然日内开户 ≥ 3 次
+      open_count: 3
+      close_within_days: 30            # 或开户后 30 天内销户的账户 ≥ 2 个
+      close_count: 2
+  RW-008:
+    name: 非正常时段大额交易
+    risk_level: 低风险
+    priority: 5
+    alert_type: 大额交易
+    params:
+      start_hour: 0                    # 0:00 ≤ 时间 < 6:00
+      end_hour: 6
+      single_min: "100000"
+      daily_min: "200000"              # 当日该时段累计
+      quiet_days: 90                   # 之前 90 天同一时段没有任何交易
+  RW-009:
+    name: 交易金额刻意规避报告标准
+    risk_level: 中高风险
+    priority: 4
+    alert_type: 疑似洗钱
+    params:
+      window_days: 30
+      min_count: 5                     # 金额等于"报告标准线 − 1"的交易 ≥ 5 笔（标准线见 lists.report_lines）
+  RW-010:
+    name: 关联方之间异常资金往来
+    risk_level: 中高风险
+    priority: 4
+    alert_type: 关联交易
+    params:
+      window_days: 7
+      min_count: 3                     # 与同一对手方既有转入也有转出，合计 ≥ 3 次
+      net_ratio: "0.2"                 # 且 |转入 − 转出| < 总额 × 20%
+  RW-011:
+    name: 涉及高风险国家/地区的资金往来
+    risk_level: 高风险
+    priority: 1
+    alert_type: 疑似洗钱
+    params:
+      min_amount: "10000"              # 对手方在 FATF 黑灰名单或 OFAC 名单，且金额 ≥ 1 万
+  RW-012:
+    name: 基金产品频繁申购赎回（清洗交易）
+    risk_level: 中风险
+    priority: 5
+    alert_type: 频繁交易
+    params:
+      window_days: 30
+      min_purchases: 3
+      min_redeems: 3
+      short_cycles: 3                  # 申购与赎回按先进先出配对，持有期 < 7 天的轮次 ≥ 3
+      max_holding_days: 7
+  RW-013:
+    name: 政治公众人物（PEP）关联账户异常
+    risk_level: 高风险
+    priority: 1
+    alert_type: 疑似洗钱
+    params:
+      single_min: "200000"             # ① 单笔 ≥ 20 万
+      # ② 新增境外对手方：本笔对手方地区不在 lists.domestic_regions，且账号在已取历史里没出现过
+      recent_days: 30                  # ③ OQ-41：近 30 天交易额与前 90 天月均之比，偏离超过 50%
+      baseline_days: 90
+      change_ratio: "0.5"
+  RW-014:
+    name: 非本人账户代付投资款
+    risk_level: 中高风险
+    priority: 3
+    alert_type: 疑似洗钱
+    params:
+      min_amount: "50000"              # 申购付款户名 ≠ 本人姓名，且 ≥ 5 万
+  RW-015:
+    name: 身份信息变更后立即大额交易
+    risk_level: 中风险
+    priority: 5
+    alert_type: 大额交易
+    params:
+      within_hours: 72
+      min_amount: "100000"
+  RW-016:
+    name: 老年客户异常大额资金转出
+    risk_level: 中高风险
+    priority: 5
+    alert_type: 大额交易
+    params:
+      min_age: 65
+      single_out_min: "100000"         # OQ-41：（单笔转出 ≥ 10 万 或 7 天转出 ≥ 20 万）且 超过 12 个月月均 3 倍
+      week_days: 7
+      week_out_min: "200000"
+      avg_days: 365                    # 过去 12 个月按 365 天算，月均 = 合计 ÷ 12
+      avg_months: 12
+      avg_multiple: "3"
+  RW-017:
+    name: 新开户短期内大额交易
+    risk_level: 中高风险
+    priority: 4
+    alert_type: 大额交易
+    params:
+      within_days: 30                  # 开户日起 30 个自然日内（含开户日）
+      single_min: "200000"
+      total_min: "500000"
+  RW-018:
+    name: 多账户关联资金归集
+    risk_level: 高风险
+    priority: 1
+    alert_type: 关联交易
+    params:
+      window_days: 7                   # OQ-41：没有设备指纹数据，只按同证件号或同手机号关联
+      min_accounts: 3
+      min_total: "300000"
+  RW-019:
+    name: 疑似涉赌/涉诈资金流转
+    risk_level: 高风险
+    priority: 1
+    alert_type: 疑似洗钱
+    params:
+      window_days: 7                   # OQ-41：统计窗口 7 天
+      small_single_max: "5000"         # ① 窗口内每笔转入 < 5000 且每日转入合计 < 20000
+      small_daily_max: "20000"
+      big_out_min: "50000"             # ② 本笔转出 ≥ 5 万，或是 round_unit 的整数倍
+      round_unit: "10000"
+      night_start_hour: 20             # ③ 窗口内转入都在 20:00–02:00
+      night_end_hour: 2
+  RW-020:
+    name: 与离岸金融中心公司异常交易
+    risk_level: 中高风险
+    priority: 4
+    alert_type: 疑似洗钱
+    params:
+      min_amount: "100000"
+      # OQ-41："客户非专业投资机构"在本项目恒为真（客户都是个人），不另设条件
