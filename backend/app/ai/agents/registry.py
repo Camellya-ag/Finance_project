@@ -1,6 +1,7 @@
 """Agent 注册表与工厂（架构 3.3）。
 
-已上线：客服（D2）、数据分析（D4）、投顾（D5）。其余 agent_type 是合法取值，但返回 400"该 Agent 尚未上线"，不是 500。
+已上线：客服（D2）、数据分析（D4）、投顾（D5）、业务操作（D6）。
+其余 agent_type 是合法取值，但返回 400"该 Agent 尚未上线"，不是 500。
 能力上限在 Agent 构造时登记给 authorize；这里不在导入时登记，避免改变其他模块对"未登记 Agent 一律拒绝"的预期。
 """
 
@@ -26,6 +27,8 @@ def _ensure_builtin() -> None:
         from app.ai.agents import analyst  # noqa: F401
     if "advisor" not in _AGENT_CLASSES:
         from app.ai.agents import advisor  # noqa: F401
+    if "operator" not in _AGENT_CLASSES:
+        from app.ai.agents import operator  # noqa: F401
 
 
 def online_agent_types() -> list[str]:

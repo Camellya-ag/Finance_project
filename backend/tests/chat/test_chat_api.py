@@ -69,7 +69,7 @@ async def test_validation_errors_are_400(client, tokens):
 
 
 async def test_agents_not_online_return_clear_400_not_500(client, tokens):
-    for agent_type in ("risk", "operator"):  # analyst 已于 D4 上线，advisor 已于 D5 上线
+    for agent_type in ("risk",):  # analyst 已于 D4 上线，advisor 已于 D5 上线，operator 已于 D6 上线
         resp = await client.post("/api/chat", json=body(new_sid(), agent_type=agent_type), headers=tokens["admin"])
         assert resp.status_code == 400, agent_type
         assert resp.json()["message"] == "该 Agent 尚未上线"
