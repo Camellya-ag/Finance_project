@@ -4,6 +4,8 @@
     verify_aggregate(tree) -> None         # 复检：同样的校验，并确认每个最外层 SELECT 都带人数门槛
 
 只对 catalog.AGGREGATE_ONLY_ROLES 里的角色生效，在 sql_guard（check_sql）之后执行，输入是 check_sql 返回的 AST。
+整条 SQL 没有引用任何客户维度视图（catalog.CUSTOMER_SCOPED_VIEWS，例如只查 v_product）时直接放行，
+不要求聚合：产品数据里没有客户信息，OQ-38 限制的是客户明细。下面的规则只对引用了客户维度视图的 SQL 生效。
 
 一、标识列（SENSITIVE_COLUMNS，按列名小写比较，集中定义在本文件）：
    客户编号、客户姓名、证件、手机号、银行卡、账号、流水号、各类记录编号等。另外两种情况也按标识列处理：
@@ -30,9 +32,21 @@
    - GROUP BY 不能含标识列；没有 GROUP BY 时至少要有一列聚合；
    - 不允许窗口函数、GROUP_CONCAT、ANY_VALUE 等其他函数作输出列（它们都不在聚合白名单里，又不是分组列）。
 
-四、人数门槛：每个最外层 SELECT 都在 HAVING 里注入 COUNT(*) >= 3（原有 HAVING 用 AND 连接，带括号）。
-   不分组的聚合也注入（MySQL 把整张结果当一组）。小于 3 行的组不返回，避免一组退化成单个客户的明细。
-   选注入而不是拒绝：组的大小执行前不知道，只能交给数据库在 HAVING 里过滤。
+四、客户来源与人数门槛。门槛数的是客户人数，不是行数：一位客户有 3 条持仓，JOIN 后就能凑满 3 行，
+   再按年龄、职业筛选就能拿到个人的合计或平均。规则：
+   - 每个 SELECT（任何层级）的 FROM、JOIN 里的客户来源：直接引用的客户维度视图，或者引用了它们的派生表。
+     派生表必须原样输出 customer_id 一列（裸列 customer_id，或单一客户视图上的 SELECT *），否则拒绝；
+     UNION 作派生表且引用了客户视图，也拒绝。
+   - 同一个 SELECT 里有多个客户来源时，它们必须由 ON 或 WHERE 顶层 AND 里的 a.customer_id = b.customer_id
+     连成一体（同一位客户），否则拒绝：CROSS JOIN 另一份客户数据会让门槛数的人和被聚合的人不是同一批。
+   - 门槛注入在每个最外层 SELECT 和每个引用了客户视图的聚合标量子查询（如占比的分母）的 HAVING 里：
+     有客户来源时是 COUNT(DISTINCT <来源别名>.customer_id) >= 3，来源按 v_customer、v_holdings、v_transaction、
+     派生表的顺序取第一个（已连成一体，取哪个都是同一批客户）；没有客户来源（只查产品的那一支）是 COUNT(*) >= 3。
+     原有 HAVING 用 AND 连接，带括号；不分组的聚合也注入（MySQL 把整张结果当一组）。
+     LEFT JOIN 一侧为空时 COUNT(DISTINCT) 忽略 NULL，结果只会更严（失败即关闭）。
+   - 引用了客户视图的其他子查询只允许 标识列 IN (SELECT 标识列 ...)（只是在筛客户集合，筛完仍受外层门槛约束）；
+     EXISTS、非聚合的标量子查询一律拒绝，它们能对单个客户做"是/否"判定。
+   选注入而不是拒绝：组里有几位客户执行前不知道，只能交给数据库在 HAVING 里过滤。
 """
 
 from __future__ import annotations
@@ -41,10 +55,12 @@ from collections.abc import Iterator
 
 from sqlglot import exp
 
+from app.ai.nl2sql.catalog import CUSTOMER_SCOPED_VIEWS, SCOPE_COLUMN
 from app.ai.nl2sql.guard import DIALECT, SqlRejectedError
 
 MIN_GROUP_SIZE = 3
-THRESHOLD_SQL = f"COUNT(*) >= {MIN_GROUP_SIZE}"
+# 选门槛用哪个客户来源：越靠前越优先；派生表排在这些视图之后
+KEY_VIEW_PRIORITY: tuple[str, ...] = ("v_customer", "v_holdings", "v_transaction")
 
 # 标识列：能定位到单个客户或单条记录的列（按列名小写比较）
 SENSITIVE_COLUMNS: frozenset[str] = frozenset(
@@ -313,40 +329,153 @@ def _check_outer_select(select: exp.Expression, names: set[str]) -> exp.Select:
     return select
 
 
-def _outer_selects(tree: exp.Expression) -> list[exp.Select]:
+# ---------------------------------------------------------------------------
+# 四、客户来源与人数门槛
+# ---------------------------------------------------------------------------
+def references_customer_views(node: exp.Expression) -> bool:
+    return any(str(t.name).lower() in CUSTOMER_SCOPED_VIEWS for t in node.find_all(exp.Table))
+
+
+def _conjuncts(cond: exp.Expression | None) -> list[exp.Expression]:
+    if cond is None:
+        return []
+    cond = _unparen(cond)
+    return [_unparen(c) for c in cond.flatten()] if isinstance(cond, exp.And) else [cond]
+
+
+def _derived_outputs_customer_id(sub: exp.Subquery) -> bool:
+    """派生表是否原样输出 customer_id：裸列 customer_id（不改名），或者单一客户视图上的 SELECT *。"""
+    query = sub.this
+    if not isinstance(query, exp.Select):
+        return False
+    for proj in query.expressions:
+        inner = _unalias(proj)
+        if isinstance(inner, exp.Column) and inner.name.lower() == SCOPE_COLUMN:
+            if proj.alias_or_name.lower() == SCOPE_COLUMN:
+                return True
+        elif _is_star(inner):
+            from_ = query.args.get("from_") or query.args.get("from")
+            source = from_.this if from_ is not None else None
+            if (
+                not query.args.get("joins")
+                and isinstance(source, exp.Table)
+                and str(source.name).lower() in CUSTOMER_SCOPED_VIEWS
+            ):
+                return True
+    return False
+
+
+def _check_linked(select: exp.Select, aliases: list[str]) -> None:
+    """多个客户来源必须由 a.customer_id = b.customer_id（ON 或 WHERE 的顶层 AND）连成一体。"""
+    parent = {a: a for a in aliases}
+
+    def find(a: str) -> str:
+        while parent[a] != a:
+            a = parent[a]
+        return a
+
+    where = select.args.get("where")
+    conds = [where.this if where is not None else None] + [j.args.get("on") for j in select.args.get("joins") or []]
+    for cond in conds:
+        for c in _conjuncts(cond):
+            if not isinstance(c, exp.EQ):
+                continue
+            left, right = _unparen(c.this), _unparen(c.expression)
+            if not (isinstance(left, exp.Column) and isinstance(right, exp.Column)):
+                continue
+            if left.name.lower() != SCOPE_COLUMN or right.name.lower() != SCOPE_COLUMN:
+                continue
+            a, b = left.table.lower(), right.table.lower()
+            if a in parent and b in parent:
+                parent[find(a)] = find(b)
+    if len({find(a) for a in aliases}) > 1:
+        raise AggregateRejectedError("多个客户相关的视图必须按 customer_id 等值连接")
+
+
+def _customer_key(select: exp.Select) -> exp.Column | None:
+    """该 SELECT 的门槛列 <来源别名>.customer_id；没有客户来源返回 None。顺带校验派生表与连接规则。"""
+    from_ = select.args.get("from_") or select.args.get("from")
+    sources = ([from_.this] if from_ is not None else []) + [j.this for j in select.args.get("joins") or []]
+    found: list[tuple[int, str]] = []  # (优先级, 别名)
+    for src in sources:
+        if isinstance(src, exp.Table):
+            view = str(src.name).lower()
+            if view in CUSTOMER_SCOPED_VIEWS:
+                rank = KEY_VIEW_PRIORITY.index(view) if view in KEY_VIEW_PRIORITY else len(KEY_VIEW_PRIORITY)
+                found.append((rank, src.alias_or_name))
+        elif isinstance(src, exp.Subquery) and references_customer_views(src):
+            if not src.alias or not _derived_outputs_customer_id(src):
+                raise AggregateRejectedError("引用客户相关视图的派生表必须有别名并原样输出 customer_id")
+            found.append((len(KEY_VIEW_PRIORITY) + 1, src.alias))
+    if not found:
+        return None
+    if len(found) > 1:
+        _check_linked(select, [alias.lower() for _, alias in found])
+    alias = min(found, key=lambda item: item[0])[1]  # min 取同优先级里的第一个
+    return exp.Column(this=exp.to_identifier(SCOPE_COLUMN), table=exp.to_identifier(alias))
+
+
+def _scalar_targets(tree: exp.Expression, names: set[str]) -> list[exp.Select]:
+    """引用了客户视图的子查询：IN (SELECT 标识列) 放行；聚合标量子查询返回出去加门槛；其他拒绝。"""
+    if any(references_customer_views(e) for e in tree.find_all(exp.Exists)):
+        raise AggregateRejectedError("引用客户相关视图时不允许 EXISTS，请用 customer_id IN (子查询)")
+    targets: list[exp.Select] = []
+    for sub in tree.find_all(exp.Subquery):
+        if not _is_value_subquery(sub) or not references_customer_views(sub):
+            continue
+        query = sub.this
+        if isinstance(sub.parent, exp.In) and sub.arg_key == "query":
+            ok = (
+                isinstance(query, exp.Select)
+                and len(query.expressions) == 1
+                and _is_sensitive_column(_unalias(query.expressions[0]), names)
+                and _is_sensitive_column(_unparen(sub.parent.this), names)
+            )
+            if not ok:
+                raise AggregateRejectedError("引用客户相关视图的 IN 子查询只能是 标识列 IN (SELECT 标识列 ...)")
+        elif _scalar_aggregate(query, names):
+            targets.append(query)
+        else:
+            raise AggregateRejectedError("引用客户相关视图的标量子查询只能是聚合")
+    return targets
+
+
+def _threshold(key: exp.Column | None) -> exp.Expression:
+    counted = exp.Star() if key is None else exp.Distinct(expressions=[key.copy()])
+    return exp.GTE(this=exp.Count(this=counted), expression=exp.Literal.number(MIN_GROUP_SIZE))
+
+
+def _targets(tree: exp.Expression) -> list[tuple[exp.Select, exp.Expression]]:
+    """要加门槛的 SELECT 与各自的门槛条件。整条 SQL 不涉及客户视图时为空（只查产品，放行）。"""
+    if not references_customer_views(tree):
+        return []
     names = _sensitive_names(tree)
     _check_positions(tree, names)
-    return [_check_outer_select(branch, names) for branch in _branches(tree)]
+    scalars = _scalar_targets(tree, names)
+    for select in tree.find_all(exp.Select):
+        _customer_key(select)  # 每一层都要满足派生表与连接规则
+    outer = [_check_outer_select(branch, names) for branch in _branches(tree)]
+    return [(select, _threshold(_customer_key(select))) for select in [*outer, *scalars]]
 
 
-# ---------------------------------------------------------------------------
-# 四、人数门槛
-# ---------------------------------------------------------------------------
-def _threshold() -> exp.Expression:
-    return exp.GTE(this=exp.Count(this=exp.Star()), expression=exp.Literal.number(MIN_GROUP_SIZE))
-
-
-def _has_threshold(select: exp.Select) -> bool:
+def _has_threshold(select: exp.Select, threshold: exp.Expression) -> bool:
     having = select.args.get("having")
-    if having is None:
-        return False
-    cond = having.this
-    conjuncts = cond.flatten() if isinstance(cond, exp.And) else [cond]
-    return any(c.sql(dialect=DIALECT) == THRESHOLD_SQL for c in conjuncts)
+    expected = threshold.sql(dialect=DIALECT)
+    return having is not None and any(c.sql(dialect=DIALECT) == expected for c in _conjuncts(having.this))
 
 
 def enforce_aggregate(tree: exp.Query) -> exp.Query:
-    """校验通过后返回注入了 HAVING COUNT(*) >= 3 的新 AST，不改入参。"""
+    """校验通过后返回注入了人数门槛的新 AST，不改入参。"""
     tree = tree.copy()
-    for select in _outer_selects(tree):
+    for select, threshold in _targets(tree):
         having = select.args.get("having")
-        cond = _threshold() if having is None else exp.and_(having.this, _threshold())
+        cond = threshold if having is None else exp.and_(having.this, threshold)
         select.set("having", exp.Having(this=cond))
     return tree
 
 
 def verify_aggregate(tree: exp.Expression) -> None:
-    """复检：最终 SQL 重新解析后仍满足聚合规则，且每个最外层 SELECT 的 HAVING 顶层都有 COUNT(*) >= 3。"""
-    for select in _outer_selects(tree):
-        if not _has_threshold(select):
+    """复检：最终 SQL 重新解析后仍满足聚合规则，且每个要加门槛的 SELECT 的 HAVING 顶层 AND 里都有对应门槛。"""
+    for select, threshold in _targets(tree):
+        if not _has_threshold(select, threshold):
             raise AggregateRejectedError("最终 SQL 缺少人数门槛")

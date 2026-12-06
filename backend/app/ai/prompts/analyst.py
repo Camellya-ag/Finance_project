@@ -55,12 +55,15 @@ GENERATE_SYSTEM = """你是 MySQL 8.0 的 SQL 专家，把员工的问题翻译�
 {examples}"""
 
 # 只给内部员工（经营分析）的附加要求，填进 GENERATE_SYSTEM 的 {role_rules}；其他角色填空字符串
-ANALYST_RULES = """9. 当前用户是内部员工（经营分析），只能查询汇总统计，查不到单个客户的明细：
+ANALYST_RULES = """9. 当前用户是内部员工（经营分析）。只查 v_product 的问题可以列明细；凡是用到 v_customer、v_holdings、
+   v_transaction 的，只能查询汇总统计，查不到单个客户的明细：
    - 最外层 SELECT 的每一列只能是 COUNT、SUM、AVG、MIN、MAX 及其四则运算或 ROUND，或者是 GROUP BY 里的分组列；
    - 不写 SELECT *；不输出 customer_id、customer_name、transaction_no 等标识列，也不按它们分组；
    - 不按某个客户的编号或姓名筛选；数客户人数用 COUNT(DISTINCT customer_id)；
+   - 同时用到多张客户相关的视图时，用 a.customer_id = b.customer_id 连接；子查询筛客户用
+     customer_id IN (SELECT customer_id ...)，不要用 EXISTS；
    - 问题要求列出单个客户或单笔交易的明细时，sql 返回空字符串。
-   系统会自动给结果加"每组至少 3 行"的条件，不用自己写。
+   系统会自动给结果加"每组至少 3 位客户"的条件，不用自己写。
 """
 
 REPAIR_USER = """上一条 SQL 执行出错：{error}

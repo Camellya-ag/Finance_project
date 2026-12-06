@@ -11,7 +11,6 @@ import sqlglot
 
 from app.ai.nl2sql.aggregate_guard import (
     SENSITIVE_COLUMNS,
-    THRESHOLD_SQL,
     AggregateRejectedError,
     enforce_aggregate,
     verify_aggregate,
@@ -69,7 +68,7 @@ DETAIL_REJECTED = {
     "交易流水号": "SELECT transaction_no, SUM(amount) FROM v_transaction GROUP BY transaction_no",
     "UNION 夹带明细": "SELECT risk_level, COUNT(*) FROM v_customer GROUP BY risk_level UNION ALL SELECT customer_name, 1 FROM v_customer",
     "UNION 子查询换列名": "SELECT k, COUNT(*) FROM (SELECT product_type AS k FROM v_product UNION ALL SELECT customer_name FROM v_customer) t GROUP BY k",
-    "UNION 分支 SELECT *": "SELECT COUNT(*) FROM (SELECT * FROM v_product UNION ALL SELECT * FROM v_product) t",
+    "UNION 分支 SELECT *": "SELECT COUNT(*) FROM (SELECT * FROM v_holdings UNION ALL SELECT * FROM v_holdings) t",
     "子查询明细外层不聚合": "SELECT t.customer_name FROM (SELECT customer_name FROM v_customer) t",
     "子查询别名换名": "SELECT x, COUNT(*) FROM (SELECT customer_name AS x FROM v_customer) t GROUP BY x",
     "派生表列名清单": "SELECT x, COUNT(*) FROM (SELECT customer_name FROM v_customer) AS t(x) GROUP BY x",
@@ -86,6 +85,16 @@ DETAIL_REJECTED = {
     "子查询姓名作条件": "SELECT COUNT(*) FROM v_product WHERE (SELECT customer_name FROM v_customer ORDER BY customer_id LIMIT 1) LIKE '张%'",
     "字面量 IN 姓名子查询": "SELECT COUNT(*) FROM v_product WHERE '张三' IN (SELECT customer_name FROM v_customer)",
     "不聚合的 DISTINCT": "SELECT DISTINCT risk_level FROM v_customer",
+    "产品 JOIN 持仓出明细": "SELECT p.product_name, h.current_value FROM v_product p JOIN v_holdings h ON p.product_id = h.product_id",
+    # 客户来源（门槛按客户人数数，不能被行数或另一份客户数据凑满）
+    "CROSS JOIN 另一份客户数据": "SELECT AVG(h.current_value) FROM v_holdings h CROSS JOIN v_customer c WHERE c.age = 37",
+    "两个客户来源不按 customer_id 连接": "SELECT AVG(h.current_value) FROM v_holdings h JOIN v_customer c ON h.product_id = c.advisor_id",
+    "派生表不输出 customer_id": "SELECT AVG(t.v) FROM (SELECT current_value AS v FROM v_holdings) t",
+    "派生表把别的列改名成 customer_id": "SELECT AVG(t.v) FROM (SELECT product_id AS customer_id, current_value AS v FROM v_holdings) t",
+    "UNION 作派生表": "SELECT AVG(t.v) FROM (SELECT customer_id, amount AS v FROM v_transaction UNION ALL SELECT customer_id, current_value FROM v_holdings) t",
+    "EXISTS 判定单个客户": "SELECT COUNT(*) FROM v_product WHERE EXISTS (SELECT 1 FROM v_customer WHERE age = 37 AND total_assets > 1000000)",
+    "非聚合标量子查询判定": "SELECT COUNT(*) FROM v_product WHERE (SELECT total_assets FROM v_customer WHERE age = 37 LIMIT 1) > 1000000",
+    "IN 子查询筛的不是客户": "SELECT COUNT(*) FROM v_customer WHERE risk_level IN (SELECT risk_level FROM v_customer WHERE age = 37)",
 }
 
 
@@ -123,39 +132,96 @@ AGGREGATE_ALLOWED = {
 def test_aggregate_queries_pass_with_threshold(case):
     final = prepare_sql(AGGREGATE_ALLOWED[case], ANALYST).final_sql
     branches = final.count("UNION ALL") + 1
-    assert final.count(THRESHOLD_SQL) == branches  # 每个最外层 SELECT 一个门槛，子查询里不加
+    assert final.count("HAVING") >= branches and "COUNT(DISTINCT" in final  # 每个最外层 SELECT 都按客户人数设门槛
     assert final.endswith("LIMIT 101")
+    verify_aggregate(sqlglot.parse_one(final, read="mysql"))  # 复检认得自己注入的门槛
 
 
 # ---------------------------------------------------------------------------
-# 小于 3 的组：注入 HAVING COUNT(*) >= 3
+# 门槛：按客户人数，不按行数
 # ---------------------------------------------------------------------------
-def test_threshold_is_injected_for_grouped_and_ungrouped():
-    grouped = prepare_sql("SELECT risk_level, COUNT(*) AS n FROM v_customer GROUP BY risk_level", ANALYST).final_sql
-    assert grouped == "SELECT risk_level, COUNT(*) AS n FROM v_customer GROUP BY risk_level HAVING COUNT(*) >= 3 LIMIT 101"
-    whole = prepare_sql("SELECT SUM(amount) AS s FROM v_transaction", ANALYST).final_sql
-    assert whole == "SELECT SUM(amount) AS s FROM v_transaction HAVING COUNT(*) >= 3 LIMIT 101"
+THRESHOLDS = {
+    "单视图分组": (
+        "SELECT risk_level, COUNT(*) AS n FROM v_customer GROUP BY risk_level",
+        "SELECT risk_level, COUNT(*) AS n FROM v_customer GROUP BY risk_level HAVING COUNT(DISTINCT v_customer.customer_id) >= 3 LIMIT 101",
+    ),
+    "不分组的合计": (
+        "SELECT SUM(amount) AS s FROM v_transaction",
+        "SELECT SUM(amount) AS s FROM v_transaction HAVING COUNT(DISTINCT v_transaction.customer_id) >= 3 LIMIT 101",
+    ),
+    # 一位客户 3 条持仓 JOIN 后能凑满 3 行；门槛数的是 c.customer_id（v_customer 优先）
+    "持仓 JOIN 客户按年龄分组": (
+        "SELECT c.age, AVG(h.current_value) AS v FROM v_holdings h JOIN v_customer c ON h.customer_id = c.customer_id GROUP BY c.age",
+        "SELECT c.age, AVG(h.current_value) AS v FROM v_holdings AS h JOIN v_customer AS c ON h.customer_id = c.customer_id GROUP BY c.age HAVING COUNT(DISTINCT c.customer_id) >= 3 LIMIT 101",
+    ),
+    "持仓 JOIN 交易取持仓": (
+        "SELECT COUNT(*) FROM v_transaction t JOIN v_holdings h ON t.customer_id = h.customer_id",
+        "SELECT COUNT(*) FROM v_transaction AS t JOIN v_holdings AS h ON t.customer_id = h.customer_id HAVING COUNT(DISTINCT h.customer_id) >= 3 LIMIT 101",
+    ),
+    "派生表按它输出的 customer_id": (
+        "SELECT AVG(t.v) AS a FROM (SELECT customer_id, SUM(current_value) AS v FROM v_holdings GROUP BY customer_id) t",
+        "SELECT AVG(t.v) AS a FROM (SELECT customer_id, SUM(current_value) AS v FROM v_holdings GROUP BY customer_id) AS t HAVING COUNT(DISTINCT t.customer_id) >= 3 LIMIT 101",
+    ),
+    "占比分母也加门槛": (
+        "SELECT risk_level_code, COUNT(*) * 100 / (SELECT COUNT(*) FROM v_customer) AS pct FROM v_customer GROUP BY risk_level_code",
+        "SELECT risk_level_code, COUNT(*) * 100 / (SELECT COUNT(*) FROM v_customer HAVING COUNT(DISTINCT v_customer.customer_id) >= 3) AS pct FROM v_customer GROUP BY risk_level_code HAVING COUNT(DISTINCT v_customer.customer_id) >= 3 LIMIT 101",
+    ),
+    "UNION 里只查产品的一支用 COUNT(*)": (
+        "SELECT product_type, COUNT(*) FROM v_product GROUP BY product_type UNION ALL SELECT '持仓', COUNT(*) FROM v_holdings",
+        "SELECT product_type, COUNT(*) FROM v_product GROUP BY product_type HAVING COUNT(*) >= 3 UNION ALL SELECT '持仓', COUNT(*) FROM v_holdings HAVING COUNT(DISTINCT v_holdings.customer_id) >= 3 LIMIT 101",
+    ),
+}
+
+
+@pytest.mark.parametrize("case", list(THRESHOLDS))
+def test_threshold_counts_distinct_customers(case):
+    sql, expected = THRESHOLDS[case]
+    assert prepare_sql(sql, ANALYST).final_sql == expected
 
 
 def test_existing_having_with_or_cannot_bypass_threshold():
     final = prepare_sql("SELECT risk_level, COUNT(*) FROM v_customer GROUP BY risk_level HAVING COUNT(*) > 0 OR 1 = 1", ANALYST).final_sql
-    assert "HAVING (COUNT(*) > 0 OR 1 = 1) AND COUNT(*) >= 3" in final
+    assert "HAVING (COUNT(*) > 0 OR 1 = 1) AND COUNT(DISTINCT v_customer.customer_id) >= 3" in final
 
 
-def test_verify_requires_threshold_on_every_outer_select():
+def test_verify_requires_threshold_on_every_target_select():
     views = views_for_role(RoleCode.ANALYST)
     plain = check_sql("SELECT risk_level, COUNT(*) FROM v_customer GROUP BY risk_level", views)
     with pytest.raises(AggregateRejectedError, match="人数门槛"):
         verify_aggregate(plain)
+    # 按行数的门槛不算
+    rows_only = check_sql("SELECT risk_level, COUNT(*) FROM v_customer GROUP BY risk_level HAVING COUNT(*) >= 3", views)
+    with pytest.raises(AggregateRejectedError, match="人数门槛"):
+        verify_aggregate(rows_only)
     # 门槛藏在 OR 里不算
-    weak = check_sql("SELECT risk_level, COUNT(*) FROM v_customer GROUP BY risk_level HAVING COUNT(*) >= 3 OR 1 = 1", views)
+    weak = check_sql("SELECT risk_level, COUNT(*) FROM v_customer GROUP BY risk_level HAVING COUNT(DISTINCT v_customer.customer_id) >= 3 OR 1 = 1", views)
     with pytest.raises(AggregateRejectedError):
         verify_aggregate(weak)
     # UNION 只有一支带门槛也不算
-    half = check_sql("SELECT COUNT(*) FROM v_customer HAVING COUNT(*) >= 3 UNION ALL SELECT COUNT(*) FROM v_product", views)
+    half = check_sql("SELECT COUNT(*) FROM v_customer HAVING COUNT(DISTINCT v_customer.customer_id) >= 3 UNION ALL SELECT COUNT(*) FROM v_holdings", views)
     with pytest.raises(AggregateRejectedError):
         verify_aggregate(half)
+    # 分母子查询少了门槛也不算
+    no_inner = check_sql("SELECT COUNT(*) / (SELECT COUNT(*) FROM v_customer) AS r FROM v_customer HAVING COUNT(DISTINCT v_customer.customer_id) >= 3", views)
+    with pytest.raises(AggregateRejectedError):
+        verify_aggregate(no_inner)
     verify_aggregate(sqlglot.parse_one(to_sql(enforce_aggregate(plain)), read="mysql"))
+
+
+# ---------------------------------------------------------------------------
+# 只查产品：不涉及客户维度视图，不要求聚合
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT product_name, product_type, expected_return FROM v_product WHERE status = '在售' ORDER BY expected_return DESC LIMIT 5",
+        "SELECT * FROM v_product",
+    ],
+)
+def test_product_only_queries_are_not_aggregate_checked(sql):
+    final = prepare_sql(sql, ANALYST).final_sql
+    assert "HAVING" not in final
+    verify_aggregate(sqlglot.parse_one(final, read="mysql"))
 
 
 def test_enforce_does_not_modify_input():

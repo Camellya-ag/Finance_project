@@ -1,4 +1,4 @@
-"""种子数据（表设计第十节）：员工、5 个内置角色、权限码与初始授权、用户角色绑定、
+"""种子数据（表设计第十节）：员工、6 个内置角色、权限码与初始授权、用户角色绑定、
 32 位客户（样例 7、边界 9、普通 16）与画像、风评答卷、50 个产品、
 持仓与近 90 天流水（后两项见 seed_trading.py，由 seed_all 一并写入）。
 
@@ -411,14 +411,14 @@ def load_permission_config(path: Path = PERMISSIONS_YAML) -> tuple[list[dict], l
 
 
 # ---------------------------------------------------------------------------
-# RBAC：5 个内置角色、权限码、内置角色的授权
+# RBAC：6 个内置角色、权限码、内置角色的授权
 # ---------------------------------------------------------------------------
 async def seed_rbac(session: AsyncSession, stats: Stats | None = None) -> Stats:
     stats = stats or Stats()
     roles_cfg, perms_cfg = load_permission_config()
     builtin_codes = {c.value for c in RoleCode}
     if {r["code"] for r in roles_cfg} != builtin_codes:
-        raise ValueError("permissions.yaml 的 roles 必须正好是 5 个内置角色")
+        raise ValueError("permissions.yaml 的 roles 必须正好是 RoleCode 里的内置角色")
 
     roles: dict[str, SysRole] = {}
     for r in roles_cfg:

@@ -89,7 +89,7 @@ class RbacService:
                 raise BadRequestError("客户只能绑定内置角色 customer")
         else:
             if new_builtin.code not in EMPLOYEE_ROLE_CODES:
-                raise BadRequestError("员工的内置角色必须是理财顾问、客户经理、风控专员或管理员之一")
+                raise BadRequestError("员工的内置角色必须是理财顾问、客户经理、风控专员、管理员或内部员工之一")
             new_post = BUILTIN_ROLE_NAMES[RoleCode(new_builtin.code)]
             if new_post != old_employee_role and old_employee_role:
                 refs = await Repo.references_requiring_post(self.db, user.id, old_employee_role)

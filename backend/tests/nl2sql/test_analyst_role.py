@@ -112,7 +112,9 @@ async def test_analyst_gets_aggregate_result(client, analyst_h, fake_llm):
     resp = await client.post("/api/chat/analyst", json=body(new_sid(), "统计各风险等级的客户数"), headers=analyst_h)
     assert resp.status_code == 200, resp.text
     data = resp.json()["data"]
-    assert data["sql"].endswith("GROUP BY risk_level_code HAVING COUNT(*) >= 3 ORDER BY risk_level_code LIMIT 101")
+    assert data["sql"].endswith(
+        "GROUP BY risk_level_code HAVING COUNT(DISTINCT v_customer.customer_id) >= 3 ORDER BY risk_level_code LIMIT 101"
+    )
     assert data["query_result"]["columns"] == ["risk_level_code", "cnt"]
     assert all(row[1] >= 3 for row in data["query_result"]["rows"])
     assert [t["tool"] for t in data["tool_calls"]] == ["nl2sql", "sql_guard", "sql_executor"]
@@ -146,6 +148,13 @@ async def test_analyst_work_order_intent_is_403_without_llm_sql(client, analyst_
     resp = await client.post("/api/chat/analyst", json=body(new_sid(), "各状态的工单有多少"), headers=analyst_h)
     assert resp.status_code == 403
     assert fake_llm.generate_calls == []
+
+
+async def test_analyst_can_list_top_products(client, analyst_h, fake_llm):
+    fake_llm.sqls["收益率"] = "SELECT product_name, expected_return FROM v_product WHERE status = '在售' ORDER BY expected_return DESC LIMIT 5"
+    data = (await client.post("/api/chat/analyst", json=body(new_sid(), "收益率最高的 5 只产品"), headers=analyst_h)).json()["data"]
+    assert "HAVING" not in data["sql"] and data.get("rejected") is not True
+    assert data["query_result"] is not None and data["query_result"]["columns"] == ["product_name", "expected_return"]
 
 
 async def test_analyst_empty_sql_explains_aggregate_only(client, analyst_h, fake_llm):

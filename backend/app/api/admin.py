@@ -74,7 +74,7 @@ def _user_out(user: SysUser, roles: list[SysRole]) -> AdminUserOut:
 async def list_users(
     page: PageParams = Depends(),
     user_type: Literal["CUSTOMER", "EMPLOYEE"] | None = Query(None),
-    employee_role: Literal["理财顾问", "客户经理", "风控专员", "管理员"] | None = Query(None),
+    employee_role: Literal["理财顾问", "客户经理", "风控专员", "管理员", "内部员工"] | None = Query(None),
     status: Literal["正常", "禁用", "冻结", "注销"] | None = Query(None),
     principal: Principal = Depends(require_permission(USER_VIEW)),
     db: AsyncSession = Depends(get_db),

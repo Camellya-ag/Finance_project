@@ -1,4 +1,4 @@
-"""authorize 三步判定（架构 4.2）：5 种角色、Agent 能力上限、对象级客户范围、权限缓存与失效、审计。"""
+"""authorize 三步判定（架构 4.2）：6 种角色、Agent 能力上限、对象级客户范围、权限缓存与失效、审计。"""
 
 from __future__ import annotations
 
@@ -31,30 +31,39 @@ async def _allowed(p, action, db, resource=None, via_agent=None) -> bool:
         return False
 
 
-# ---------------------------------------------------------------- 第 1 步：角色级，5 种角色
+# ---------------------------------------------------------------- 第 1 步：角色级，6 种角色
 ROLE_MATRIX = {
-    # action: (customer, advisor, manager, risk_officer, admin)
-    "chat.customer": (1, 1, 1, 1, 1),
-    "chat.advisor": (0, 1, 0, 1, 1),
-    "chat.operator": (0, 1, 1, 1, 0),
-    "chat.risk": (0, 0, 0, 1, 1),
-    "profile.view": (1, 1, 1, 1, 1),
-    "profile.edit": (0, 1, 0, 0, 0),
-    "assessment.submit": (1, 1, 0, 0, 0),
-    "order.purchase": (0, 1, 0, 0, 0),
-    "order.transfer": (0, 0, 1, 0, 0),
-    "alert.handle": (0, 0, 0, 1, 0),
-    "alert.view": (0, 0, 0, 1, 1),
-    "workorder.review": (0, 0, 0, 0, 1),
-    "notification.view": (0, 1, 1, 1, 1),
-    "system.role.manage": (0, 0, 0, 0, 1),
-    "system.user.view": (0, 0, 0, 0, 1),
+    # action: (customer, advisor, manager, risk_officer, admin, analyst)
+    "chat.customer": (1, 1, 1, 1, 1, 1),
+    "chat.advisor": (0, 1, 0, 1, 1, 0),
+    "chat.analyst": (0, 1, 1, 1, 1, 1),
+    "chat.operator": (0, 1, 1, 1, 0, 0),
+    "chat.risk": (0, 0, 0, 1, 1, 0),
+    "profile.view": (1, 1, 1, 1, 1, 0),
+    "profile.edit": (0, 1, 0, 0, 0, 0),
+    "assessment.view": (1, 1, 1, 1, 1, 0),
+    "assessment.submit": (1, 1, 0, 0, 0, 0),
+    "suitability.check": (1, 1, 1, 1, 1, 0),
+    "transaction.view": (1, 1, 1, 1, 1, 0),
+    "product.recommend": (0, 1, 0, 1, 1, 0),
+    "graph.view": (0, 1, 0, 1, 1, 0),
+    "graph.stats": (0, 1, 1, 1, 1, 1),
+    "order.purchase": (0, 1, 0, 0, 0, 0),
+    "order.transfer": (0, 0, 1, 0, 0, 0),
+    "alert.handle": (0, 0, 0, 1, 0, 0),
+    "alert.view": (0, 0, 0, 1, 1, 0),
+    "workorder.view": (0, 1, 1, 1, 1, 0),
+    "workorder.review": (0, 0, 0, 0, 1, 0),
+    "knowledge.manage": (0, 0, 0, 0, 1, 0),
+    "notification.view": (0, 1, 1, 1, 1, 1),
+    "system.role.manage": (0, 0, 0, 0, 1, 0),
+    "system.user.view": (0, 0, 0, 0, 1, 0),
 }
 
 
 @pytest.mark.parametrize("action", list(ROLE_MATRIX))
 async def test_role_level_matrix(db_session, redis_clean, P, action):
-    keys = ("cust1", "advisor1", "manager1", "risk", "admin")
+    keys = ("cust1", "advisor1", "manager1", "risk", "admin", "analyst")
     got = tuple([int(await _allowed(P[k], action, db_session)) for k in keys])
     assert got == ROLE_MATRIX[action]
 
