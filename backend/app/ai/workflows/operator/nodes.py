@@ -36,7 +36,7 @@ from app.ai.workflows.operator.tools import (
     missing_fields,
     number_in_text,
 )
-from app.core.exceptions import AppError, ForbiddenError
+from app.core.exceptions import AppError, ForbiddenError, NotFoundError
 from app.core.mask import mask_bank_card, mask_name, mask_phone, phone_tail
 from app.core.security.policy import CustomerResource, authorize
 from app.model.entities import SysUser
@@ -453,9 +453,19 @@ async def _exec_product_query(state: OperatorState, ctx: AgentContext, spec: Int
 
 
 async def _exec_suspicious(state: OperatorState, ctx: AgentContext, spec: IntentSpec, agent: str) -> dict[str, Any]:
-    # 风控模块 D7 上线前：意图、预警编号、权限照常判断（权限已在 authorize 节点通过），但不伪造执行
-    alert_id = (state.get("params") or {}).get("alert_id", "")
-    return _reject(None, prompts.SUSPICIOUS_REPORT_UNAVAILABLE.format(alert_id=alert_id))
+    """可疑上报（D7）：调用预警服务的 report。授权已在子图 authorize 节点按 alert.report 判过角色与能力上限，
+    这里再做对象级判定后报送；预警未确认、不存在或已报送时按业务异常转成 rejected。"""
+    from app.service import alert as alert_svc
+
+    ref = str((state.get("params") or {}).get("alert_id", "")).strip()
+    alert = await alert_svc.find_alert(ctx.db, ref)
+    if alert is None:
+        raise NotFoundError("没有找到这条预警")
+    await authorize(ctx.principal, spec.permission, CustomerResource(alert.customer_id), via_agent=agent, db=ctx.db)
+    result = await alert_svc.handle_alert(ctx.db, ctx.principal, alert_id=alert.id, action="report")
+    # 话术写在本函数里（本轮只改 _exec_suspicious，不动 prompts）：报送一律注明"模拟"（OQ-17）
+    reply = f"预警 {result['alert_no']} 已完成模拟报送（演示系统不对接监管）。"
+    return {"outcome": "accepted", "op_result": result, "reply": reply}
 
 
 _EXECUTORS = {

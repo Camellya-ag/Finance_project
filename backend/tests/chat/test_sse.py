@@ -116,8 +116,10 @@ async def test_stream_session_owner_and_not_online_are_plain_http_errors(client,
     sid = new_sid()
     assert (await client.post("/api/chat/stream", json=body(sid), headers=tokens["cust1"])).status_code == 200
     assert (await client.post("/api/chat/stream", json=body(sid), headers=tokens["cust2"])).status_code == 403
-    r = await client.post("/api/chat/stream", json=body(new_sid(), agent_type="risk"), headers=tokens["cust1"])
-    assert r.status_code == 400 and r.json()["message"] == "该 Agent 尚未上线"
+    # D7 起 5 个 Agent 全上线："尚未上线"不再有对象。valid-but-unreachable 的 400 由别的用例覆盖，
+    # 这里用消息超长这个仍是纯 HTTP 400 的输入保持原意（SSE 端点的错误是普通 JSON，不是流）。
+    r = await client.post("/api/chat/stream", json=body(new_sid(), "x" * 2001), headers=tokens["cust1"])
+    assert r.status_code == 400 and "event-stream" not in r.headers.get("content-type", "")
     assert (await client.post("/api/chat/stream", json=body(new_sid()))).status_code == 401
 
 
@@ -189,7 +191,7 @@ async def test_stream_id_step_one_applies_same_checks(client, tokens):
     resp = await client.post("/api/chat", json=body(sid, agent_type="customer", stream=True), headers=tokens["cust2"])
     assert resp.status_code == 403
     resp = await client.post("/api/chat", json=body(new_sid(), agent_type="risk", stream=True), headers=tokens["cust1"])
-    assert resp.status_code == 400
+    assert resp.status_code == 403  # D7 起 risk 上线，客户没有 chat.risk：第一步同样做权限校验
 
 
 # -- SentenceBuffer 单元 ----------------------------------------------------------

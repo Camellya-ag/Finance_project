@@ -49,7 +49,10 @@ def _script(llm, ow) -> dict[str, str]:
 @pytest.mark.parametrize("role", ["advisor1", "manager1", "risk"])
 async def test_role_by_intent_matrix(ow, chat, llm, role):
     await ow.ready.holding("cust1", "1000")
+    confirmed_no = await _seed_confirmed_alert(ow)
     messages = _script(llm, ow)
+    llm.on("上报", "report_suspicious", alert_id=confirmed_no)  # 盖过 _script 里的占位编号（后登记的优先）
+    messages["可疑上报"] = f"上报预警 {confirmed_no}"
     for intent in INTENTS:
         r = (await chat(role, messages[intent], sid=new_sid())).to_data()
         assert r["intent"] == intent, (role, intent, r)
@@ -57,13 +60,79 @@ async def test_role_by_intent_matrix(ow, chat, llm, role):
             assert (r["status"], r["code"]) == ("rejected", 403), (role, intent, r)
             assert "岗位不能办理" in r["reply"]
         elif intent == "可疑上报":
-            # 风控模块 D7 才上线：识别、抽参、判权限，但不伪造执行
-            assert r["status"] == "rejected" and r["code"] is None
-            assert r["reply"].startswith("可疑上报将在风控模块上线后可用") and "ALT20261204000041" in r["reply"]
-            assert r["params"]["alert_id"] == "ALT20261204000041"
+            # D7 起真实报送：风控专员对已确认的预警报送成功（模拟报送，OQ-17）
+            assert r["status"] == "accepted", (role, intent, r)
+            assert r["result"]["report_status"] == "模拟报送"
+            assert "模拟报送" in r["reply"]
         else:
             assert r["status"] == "accepted", (role, intent, r)
             assert r["result"], (role, intent)
+
+
+async def _seed_confirmed_alert(ow) -> str:
+    """造一条已确认的规则命中预警（报送的前提），返回 alert_no。"""
+    import uuid
+    from decimal import Decimal
+
+    from app.model.entities import FinRiskAlert
+    from app.service.risk_engine import now_bj
+
+    at = now_bj()
+    alert = FinRiskAlert(
+        alert_no=f"ALT{at:%Y%m%d%H%M%S}{uuid.uuid4().hex[:6]}",
+        customer_id=ow.cid("cust1"),
+        alert_source="规则命中",
+        alert_type="疑似洗钱",
+        alert_level="高",
+        confidence=Decimal("0.85"),
+        trigger_rules=["RW-011"],
+        rule_version="RW-2.1-cfg-test",
+        trigger_detail=None,
+        history_hits=[],
+        transaction_ids=[],
+        status="已确认",
+        report_status="未上报",
+        handler_id=ow.ready.world.users["risk"].id,
+        handle_result="测试结论",
+        handle_time=at,
+    )
+    ow.db.add(alert)
+    await ow.db.flush()
+    return alert.alert_no
+
+
+async def test_report_unconfirmed_alert_is_rejected(ow, chat, llm):
+    """未确认的预警不能报送（FR-605）：风控专员也被拒（400），状态不变。"""
+    import uuid
+    from decimal import Decimal
+
+    from app.model.entities import FinRiskAlert
+    from app.service.risk_engine import now_bj
+
+    at = now_bj()
+    alert = FinRiskAlert(
+        alert_no=f"ALT{at:%Y%m%d%H%M%S}{uuid.uuid4().hex[:6]}",
+        customer_id=ow.cid("cust1"),
+        alert_source="规则命中",
+        alert_type="疑似洗钱",
+        alert_level="中",
+        confidence=Decimal("0.65"),
+        trigger_rules=["RW-001"],
+        rule_version="RW-2.1-cfg-test",
+        trigger_detail=None,
+        history_hits=[],
+        transaction_ids=[],
+        status="未处理",
+        report_status="未上报",
+    )
+    ow.db.add(alert)
+    await ow.db.flush()
+    llm.on("上报", "report_suspicious", alert_id=alert.alert_no)
+    r = (await chat("risk", f"上报预警 {alert.alert_no}", sid=new_sid())).to_data()
+    assert r["status"] == "rejected" and r["code"] == 400
+    assert r["reply"].startswith("未受理")  # 业务操作的话术模板：未受理 + 原因
+    row = await ow.db.get(FinRiskAlert, alert.id)
+    assert row.report_status == "未上报"  # 状态不变
 
 
 async def test_suspicious_report_without_alert_id_asks(ow, chat, llm):
