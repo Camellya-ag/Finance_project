@@ -155,7 +155,8 @@ async def _sse_body(agent: AgentBase, areq: AgentRequest, db: AsyncSession) -> A
                 for piece in buf.finish():
                     yield sse_event("delta", {"text": piece})
                 data = ev.data.to_data()
-                data["pending_confirm"] = None
+                # 业务操作的待确认信息（confirm_token 等）在 extras 里，保留；其他 Agent 没有时补成 None
+                data.setdefault("pending_confirm", None)
                 yield sse_event("final", data)
     except AppError as exc:
         payload: dict[str, Any] = {"code": exc.code, "message": exc.message}
@@ -213,6 +214,13 @@ async def chat_advisor(
     body: ChatRequest, principal: Principal = Depends(get_principal), db: AsyncSession = Depends(get_db)
 ):
     return await _chat_json(body, "advisor", principal, db)
+
+
+@router.post("/operator", summary="业务操作对话（agent_type=operator 的别名）")
+async def chat_operator(
+    body: ChatRequest, principal: Principal = Depends(get_principal), db: AsyncSession = Depends(get_db)
+):
+    return await _chat_json(body, "operator", principal, db)
 
 
 @router.post("/stream", summary="流式对话（直接返回 SSE）")
