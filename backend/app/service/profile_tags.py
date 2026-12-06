@@ -13,6 +13,9 @@
 - "低置信不覆盖高置信"：新标签来源置信度更低 → 拒绝，但同样写入冲突记录。
 同一 tag 只保留一个 active；被拒的标签也进 tag_conflicts（API 2.5）。
 置信度比较用来源档位（风评问卷 0.9 > AI对话提取 0.6 > 用户自述 0.4 > 默认值 0.2）。
+
+六维校验（FR-705，架构 4.7）：新单元在合并进 memory_units 之前先过 confidence.validate_unit，
+不合法的直接拒绝（进 rejected，原因带维度前缀），不写冲突记录、不影响已有单元——只挡新写入。
 """
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from app.core.mask import mask_text
+from app.service.confidence import validate_unit
 
 logger = logging.getLogger(__name__)
 
@@ -202,6 +206,13 @@ def merge_tags(
             info_type=nt.get("info_type", "客观事实"),
             now=now,
         )
+
+        # 六维校验（FR-705）：不合法的新单元直接拒绝，不写冲突记录、不动已有单元
+        validation = validate_unit(new_unit)
+        if not validation["valid"]:
+            reason = "；".join(validation["errors"])
+            result.rejected.append({"tag": tag, "content": content, "source": source, "reason": f"校验失败：{reason}"})
+            continue
 
         if active_idx is None:
             units.append(new_unit)

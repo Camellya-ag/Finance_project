@@ -25,6 +25,7 @@ from app.core.logging.logging_config import close_logging_handlers, setup_loggin
 from app.core.middleware.request_limits import LoginRateLimit
 from app.core.middleware.trace import TraceIdMiddleware
 from app.router_registry import register_routers
+from app.service.calibration import start_calibration_scheduler, stop_calibration_scheduler
 from app.service.events import consume_forever
 from app.service.share_confirm import start_share_confirm_scheduler, stop_share_confirm_scheduler
 
@@ -58,6 +59,7 @@ async def lifespan(app: FastAPI):
     register_default_retriever()
     ensure_task = asyncio.create_task(_ensure_milvus_collections())
     share_confirm_scheduler = start_share_confirm_scheduler()  # 份额确认演示任务（表设计 3.4）
+    calibration_scheduler = start_calibration_scheduler()  # 置信度周期校准，每周日 03:00（FR-706）
     consumer_enabled = s.EVENT_CONSUMER_ENABLED
     if consumer_enabled is None:
         consumer_enabled = s.APP_ENV.lower() not in {"test", "testing"}
@@ -67,6 +69,7 @@ async def lifespan(app: FastAPI):
         event_task.cancel()
         await asyncio.gather(event_task, return_exceptions=True)
     stop_share_confirm_scheduler(share_confirm_scheduler)
+    stop_calibration_scheduler(calibration_scheduler)
     ensure_task.cancel()
     await dispose_engines()
     await close_redis()

@@ -1,14 +1,16 @@
-"""用户与角色管理（API 2.13，基项目差异清单 Q5）。只给管理员：权限码 system.user.view、system.role.manage。"""
+"""用户与角色管理（API 2.13，基项目差异清单 Q5）。只给管理员：权限码 system.user.view、system.role.manage。
+另有置信度手动重算接口（API 2.11，admin.recalc，FR-706）。"""
 
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.exceptions import BadRequestError
 from app.core.mask import mask_id_card, mask_phone
 from app.core.responses.responses import ApiResponse, PageData, PageParams
 from app.core.security.policy import require_permission
@@ -25,12 +27,14 @@ from app.model.schemas import (
     RoleUpdate,
     UserRolesReplace,
 )
+from app.service.calibration import recalculate_with_lock
 from app.service.rbac import RbacService
 
 router = APIRouter(prefix="/api/admin", tags=["用户与角色管理"])
 
 USER_VIEW = "system.user.view"
 ROLE_MANAGE = "system.role.manage"
+ADMIN_RECALC = "admin.recalc"
 
 _MAX_ID = 2**63 - 1
 
@@ -149,3 +153,16 @@ async def list_permissions(
     for p in await RbacService(db, principal).list_permissions():
         groups[p.module].append(PermissionOut.model_validate(p))
     return ApiResponse(data=[PermissionGroup(module=m, permissions=ps) for m, ps in groups.items()])
+
+
+@router.post("/recalculate-confidence", response_model=ApiResponse[dict[str, Any]], summary="手动触发置信度重算")
+async def recalculate_confidence(
+    principal: Principal = Depends(require_permission(ADMIN_RECALC)),
+    db: AsyncSession = Depends(get_db),
+):
+    """全量重算画像记忆单元的置信度（FR-706）。与每周日 03:00 定时任务共用一把 Redis 锁，
+    运行中再触发返回 400"重算正在进行"（API 2.11）。"""
+    result = await recalculate_with_lock(db)
+    if result is None:
+        raise BadRequestError("重算正在进行")
+    return ApiResponse(data=result)
