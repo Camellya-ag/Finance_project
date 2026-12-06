@@ -18,6 +18,7 @@ from app.ai.agents.customer import FALLBACK_TEXT, NEED_CUSTOMER_TEXT, CustomerAg
 from app.ai.llm.client import LLMResult, LLMUnavailableError
 from app.ai.memory.short_term import ShortTermMemory, get_short_term_memory, set_short_term_memory
 from app.ai.rag.contract import ALL_SCOPES, PUBLIC_ONLY, RetrievalResult
+from app.ai.workflows import customer_graph
 from app.core.exceptions import ForbiddenError
 from app.core.security import policy as policy_mod
 from app.core.security.policy import CustomerResource, authorize
@@ -249,10 +250,10 @@ async def test_archive_has_user_and_assistant_rows_masked_with_tool_calls(db_ses
 async def test_user_row_survives_handler_exception(db_session, world, llm, retriever, monkeypatch):
     llm.script({"起投": ("产品咨询", 0.9)})
 
-    async def _boom(self, ctx):
+    async def _boom(ctx, collection):
         raise RuntimeError("handler exploded")
 
-    monkeypatch.setattr(CustomerAgent, "_handle_knowledge", _boom)
+    monkeypatch.setattr(customer_graph, "_answer_knowledge", _boom)
     sid = new_sid()
     with pytest.raises(RuntimeError):
         await ask(world, db_session, "cust1", "起投多少", sid=sid)
