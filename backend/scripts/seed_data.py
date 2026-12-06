@@ -1,4 +1,4 @@
-"""种子数据（表设计第十节）：员工、5 个内置角色、权限码与初始授权、用户角色绑定、
+"""种子数据（表设计第十节）：员工、6 个内置角色、权限码与初始授权、用户角色绑定、
 32 位客户（样例 7、边界 9、普通 16）与画像、风评答卷、50 个产品、
 持仓与近 90 天流水（后两项见 seed_trading.py，由 seed_all 一并写入）。
 
@@ -70,6 +70,8 @@ EMPLOYEES: list[dict[str, Any]] = [
     {"username": "manager_wu", "real_name": "吴静怡", "employee_role": "客户经理"},
     {"username": "risk_qian", "real_name": "钱志远", "employee_role": "风控专员"},
     {"username": "admin", "real_name": "何建平", "employee_role": "管理员"},
+    # 内部员工（经营分析，OQ-38）：只能用数据分析查汇总统计
+    {"username": "analyst_zhao", "real_name": "赵思远", "employee_role": "内部员工"},
     # 系统账号：系统自动生成工单的提交人；状态禁用，不能登录（表设计 3.1）
     {"username": "system", "real_name": "系统账号", "employee_role": "管理员", "status": "禁用"},
 ]
@@ -409,14 +411,14 @@ def load_permission_config(path: Path = PERMISSIONS_YAML) -> tuple[list[dict], l
 
 
 # ---------------------------------------------------------------------------
-# RBAC：5 个内置角色、权限码、内置角色的授权
+# RBAC：6 个内置角色、权限码、内置角色的授权
 # ---------------------------------------------------------------------------
 async def seed_rbac(session: AsyncSession, stats: Stats | None = None) -> Stats:
     stats = stats or Stats()
     roles_cfg, perms_cfg = load_permission_config()
     builtin_codes = {c.value for c in RoleCode}
     if {r["code"] for r in roles_cfg} != builtin_codes:
-        raise ValueError("permissions.yaml 的 roles 必须正好是 5 个内置角色")
+        raise ValueError("permissions.yaml 的 roles 必须正好是 RoleCode 里的内置角色")
 
     roles: dict[str, SysRole] = {}
     for r in roles_cfg:

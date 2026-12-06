@@ -71,7 +71,7 @@ async def redis_clean():
 
 
 class World:
-    """在回滚事务里造的一组用户：5 种角色各若干，以及带归属的客户。"""
+    """在回滚事务里造的一组用户：6 种角色各若干，以及带归属的客户。"""
 
     def __init__(self) -> None:
         self.users: dict[str, SysUser] = {}
@@ -83,6 +83,7 @@ _EMPLOYEE = {
     "manager": "客户经理",
     "risk_officer": "风控专员",
     "admin": "管理员",
+    "analyst": "内部员工",
 }
 
 
@@ -115,7 +116,7 @@ async def _add_user(session, world: World, key: str, role_code: str, **kw) -> Sy
 
 @pytest.fixture
 async def world(db_session) -> World:
-    """seed_rbac（幂等）保证 5 个内置角色和权限存在，再造测试用户。全部随事务回滚。"""
+    """seed_rbac（幂等）保证 6 个内置角色和权限存在，再造测试用户。全部随事务回滚。"""
     from sqlalchemy import select
 
     await seed_rbac(db_session)
@@ -128,6 +129,7 @@ async def world(db_session) -> World:
     await _add_user(db_session, w, "manager2", "manager")
     await _add_user(db_session, w, "risk", "risk_officer")
     await _add_user(db_session, w, "admin", "admin")
+    await _add_user(db_session, w, "analyst", "analyst")
     await _add_user(db_session, w, "disabled", "advisor", status="禁用")
     c1 = await _add_user(db_session, w, "cust1", "customer", real_name="张三", phone="13812345678")
     c2 = await _add_user(db_session, w, "cust2", "customer", real_name="李四")

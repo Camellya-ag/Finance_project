@@ -10,6 +10,8 @@
    pipeline.prepare_sql（sql_guard、行范围改写、限行、复检）→ pipeline.execute_prepared（缓存或 nl2sql_ro 只读执行）
    → 结果解读。执行报错把错误说明交给 LLM 修正一次；被 guard 拒绝的不修正，直接返回"不允许执行该操作"。
 4. 结果解读只把前 10 行和总行数给 LLM（FR-304），送出前客户姓名换成占位符，证件、手机、银行卡同样替换。
+5. 内部员工（OQ-38）也有 chat.analyst，但只能查汇总统计：指定 customer_id 时对象级授权一律 403，
+   生成的 SQL 在 prepare_sql 里额外过聚合校验（app/ai/nl2sql/aggregate_guard.py）。
 
 返回体在公共字段之外带 sql（实际执行的 SQL）、query_result {columns, rows, total_rows, truncated}、cached，
 guard 拒绝时带 rejected。

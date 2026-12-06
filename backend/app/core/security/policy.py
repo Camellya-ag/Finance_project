@@ -11,6 +11,7 @@
 3. 对象级：resource 指向某个客户时，按岗位判定客户范围：
    客户 = 仅本人；理财顾问 = fin_customer_profile.advisor_id 是本人；客户经理 = manager_id 是本人；
    风控专员、管理员 = 全部客户。没有画像的客户对顾问和经理一律拒绝。
+   内部员工 = 没有任何客户（OQ-38：只能查汇总统计），凡是指向某个客户的对象一律拒绝。
 
 调用处：路由依赖 require_permission（直接接口）；AgentBase 授权钩子（D2）；领域服务写操作入口（防御性复核）。
 """
@@ -90,6 +91,8 @@ async def _in_customer_scope(principal: Principal, customer_id: int, db: AsyncSe
         return (principal.customer_id is not None and customer_id == principal.customer_id), "客户只能访问本人"
     if role in (RoleCode.RISK_OFFICER, RoleCode.ADMIN):
         return True, ""
+    if role == RoleCode.ANALYST:
+        return False, "内部员工不能访问单个客户"
     if role in (RoleCode.ADVISOR, RoleCode.MANAGER):
         col = FinCustomerProfile.advisor_id if role == RoleCode.ADVISOR else FinCustomerProfile.manager_id
         owner = (

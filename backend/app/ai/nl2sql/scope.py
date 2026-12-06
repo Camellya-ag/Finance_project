@@ -1,6 +1,7 @@
 """行范围改写（架构 4.3，NFR-12）。
 
 理财顾问只能看 advisor_id 是本人的客户，客户经理只能看 manager_id 是本人的，风控专员和管理员看全部。
+内部员工（经营分析）的行范围也是全部客户，但只能走聚合查询（aggregate_guard，OQ-38）。
 做法是在 AST 上把每个带 customer_id 的视图引用换成过滤后的子查询：
 
     v_holdings h  →  (SELECT * FROM v_holdings WHERE customer_id IN (3, 7)) AS h
@@ -46,7 +47,8 @@ class RowScope:
 async def resolve_row_scope(principal: Principal, db: AsyncSession) -> RowScope:
     """按登录岗位确定可见客户。客户本人和不认识的岗位一律 403（失败即关闭）。"""
     role = principal.role
-    if role in (RoleCode.RISK_OFFICER, RoleCode.ADMIN):
+    if role in (RoleCode.RISK_OFFICER, RoleCode.ADMIN, RoleCode.ANALYST):
+        # 内部员工看全公司的汇总；"只能聚合"由 pipeline.prepare_sql 按角色强制
         return RowScope(role=role, user_id=principal.user_id, all_customers=True)
     if role in (RoleCode.ADVISOR, RoleCode.MANAGER):
         col = FinCustomerProfile.advisor_id if role == RoleCode.ADVISOR else FinCustomerProfile.manager_id

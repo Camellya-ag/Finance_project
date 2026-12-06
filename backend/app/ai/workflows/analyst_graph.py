@@ -26,6 +26,9 @@
 - interpret：只把前 10 行和总行数给 LLM（FR-304），送出前客户姓名、证件、手机、银行卡换成占位符；
   INTERPRET_PROMPT | chat_model()，流式时逐块产出。
 - tool_calls 记录 nl2sql、sql_guard、sql_executor 三步的状态与耗时，顺序与改造前一致。
+- 内部员工（只能查汇总，OQ-38）：不能指定客户；意图的主视图不在其白名单（工单）时 403；生成 SQL 的提示词
+  多一段 ANALYST_RULES，few-shot 只保留能通过聚合校验的；聚合校验本身在 prepare_sql 里强制，被拒时回复
+  "内部员工只能查询汇总统计，不能查看单个客户明细"，不执行 SQL。
 """
 
 from __future__ import annotations
@@ -33,6 +36,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import AsyncIterator
+from functools import cache
 from typing import TYPE_CHECKING, Any, Literal
 
 from langchain_core.output_parsers import JsonOutputParser
@@ -41,9 +45,10 @@ from langgraph.runtime import Runtime
 from sqlalchemy import func, select
 
 from app.ai.agents.base import AgentContext, HandlerResult, history_as_messages
-from app.ai.nl2sql.catalog import INTENT_VIEWS, VIEW_DDL, views_for_role
+from app.ai.nl2sql.aggregate_guard import AggregateRejectedError, enforce_aggregate
+from app.ai.nl2sql.catalog import INTENT_VIEWS, VIEW_DDL, requires_aggregate, views_for_role
 from app.ai.nl2sql.executor import QueryExecutionError, QueryResult, QueryTimeoutError
-from app.ai.nl2sql.guard import REJECT_MESSAGE, SqlRejectedError
+from app.ai.nl2sql.guard import REJECT_MESSAGE, SqlRejectedError, check_sql
 from app.ai.nl2sql.pipeline import PreparedQuery, execute_prepared, prepare_sql
 from app.ai.nl2sql.scope import RowScope, resolve_row_scope
 from app.ai.prompts import analyst as prompts
@@ -53,6 +58,7 @@ from app.core.exceptions import ForbiddenError
 from app.core.mask import mask_text
 from app.core.security.audit import audit
 from app.model.entities import SysUser
+from app.model.enums import RoleCode
 
 if TYPE_CHECKING:
     from langchain_core.messages import BaseMessage
@@ -73,6 +79,27 @@ SUGGESTIONS = {
     "产品统计": ["各类型产品各有多少只？", "预期收益率最高的 5 只在售产品"],
     "工单": ["各状态的工单有多少？", "还没完成的紧急工单"],
 }
+# 内部员工只能问汇总，推荐问题也只给汇总类的
+AGGREGATE_SUGGESTIONS = {
+    "持仓": ["各类型产品的持仓市值分布", "持仓客户数和持仓总市值"],
+    "收益": ["各产品类型的平均收益率", "整体浮动盈亏合计多少？"],
+    "交易": ["最近 30 天的申购总金额", "各交易类型的笔数和金额"],
+    "客户统计": ["各风险等级的客户有多少？", "各客户等级的平均总资产"],
+    "产品统计": ["各类型产品各有多少只？", "持有人数最多的 3 只产品"],
+}
+
+
+@cache
+def aggregate_few_shots(intent: str, role: RoleCode) -> tuple[tuple[str, str], ...]:
+    """只能查汇总的角色：few-shot 只保留能通过 sql_guard 和聚合校验的那几条，避免示范被拒的明细查询。"""
+    kept = []
+    for question, sql in prompts.FEW_SHOTS.get(intent, []):
+        try:
+            enforce_aggregate(check_sql(sql, views_for_role(role)))
+        except SqlRejectedError:
+            continue
+        kept.append((question, sql))
+    return tuple(kept)
 
 
 class AnalystState(AgentGraphState, total=False):
@@ -82,6 +109,7 @@ class AnalystState(AgentGraphState, total=False):
     attempt: int  # 已修正的次数
     sql: str  # LLM 生成的 SQL（已还原占位符）
     guard_rejected: bool  # sql_guard 是否拒绝
+    aggregate_rejected: bool  # 拒绝是否来自聚合校验（内部员工查明细）
     prepared: PreparedQuery  # 通过校验、改写、限行后的查询
     outcome: Literal["ok", "timeout", "error"]  # 执行结果
     error: str  # 执行出错的说明（给修正用，截 300 字）
@@ -156,6 +184,8 @@ async def _row_scope(ctx: AgentContext) -> RowScope:
     target = ctx.request.customer_id
     if target is None:
         return scope
+    if requires_aggregate(scope.role):
+        raise ForbiddenError(REJECT_MESSAGE)  # 内部员工不能指定单个客户；骨架的对象级授权已拒绝，这里再复核
     # 指定客户时只收窄、不放宽：骨架的授权节点已判过对象级，这里再复核一次
     if not scope.all_customers and target not in scope.customer_ids:
         raise ForbiddenError(REJECT_MESSAGE)
@@ -197,7 +227,8 @@ def format_for_llm(result: QueryResult) -> str:
 
 
 def _suggestions(state: AnalystState) -> list[str]:
-    return SUGGESTIONS.get(state["intent"].name, [])
+    table = AGGREGATE_SUGGESTIONS if requires_aggregate(state["scope"].role) else SUGGESTIONS
+    return table.get(state["intent"].name, [])
 
 
 # ---------------------------------------------------------------------------
@@ -217,15 +248,25 @@ async def select_schema(state: AnalystState, runtime: Runtime[AgentRun]) -> dict
     ctx = runtime.context.ctx
     intent = state["intent"].name
     scope = await _row_scope(ctx)
-    views = [v for v in INTENT_VIEWS[intent] if v in views_for_role(scope.role)]
+    allowed = views_for_role(scope.role)
+    if INTENT_VIEWS[intent][0] not in allowed:
+        # 意图的主视图不在本角色白名单里（内部员工问工单）：失败即关闭，不调 LLM
+        raise ForbiddenError(REJECT_MESSAGE)
+    views = [v for v in INTENT_VIEWS[intent] if v in allowed]
+    aggregate_only = requires_aggregate(scope.role)
+    shots = list(aggregate_few_shots(intent, scope.role)) if aggregate_only else prompts.FEW_SHOTS.get(intent, [])
     logger.info(
         "NL2SQL 意图=%s 注入视图=%s few-shot=%d trace_id=%s",
         intent,
         ",".join(views),
-        len(prompts.FEW_SHOTS.get(intent, [])),
+        len(shots),
         ctx.request.trace_id,
     )
-    schema_inputs = {"ddl": "\n\n".join(VIEW_DDL[v] for v in views), "examples": prompts.format_examples(intent)}
+    schema_inputs = {
+        "ddl": "\n\n".join(VIEW_DDL[v] for v in views),
+        "examples": prompts.format_examples(intent, shots),
+        "role_rules": prompts.ANALYST_RULES if aggregate_only else "",
+    }
     return {"scope": scope, "schema_inputs": schema_inputs, "repair_messages": [], "attempt": 0}
 
 
@@ -254,11 +295,9 @@ def route_after_generate(state: AnalystState) -> Literal["guard", "no_sql"]:
 
 async def no_sql(state: AnalystState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
     if state.get("attempt", 0) == 0:
-        return {
-            "result": HandlerResult(
-                text=prompts.NO_SQL_TEXT, suggestions=_suggestions(state), extras=_extras(None, None)
-            )
-        }
+        # 内部员工的提示词要求"查明细时 sql 返回空"，所以没给 SQL 时说明只能问汇总
+        text = prompts.ANALYST_NO_SQL_TEXT if requires_aggregate(state["scope"].role) else prompts.NO_SQL_TEXT
+        return {"result": HandlerResult(text=text, suggestions=_suggestions(state), extras=_extras(None, None))}
     # 修正时没给出 SQL：按执行失败回复，sql 字段是上一次实际执行的那条
     return {"result": HandlerResult(text=prompts.EXEC_ERROR_TEXT, extras=_extras(state["prepared"].final_sql, None))}
 
@@ -278,9 +317,9 @@ async def guard(state: AnalystState, runtime: Runtime[AgentRun]) -> dict[str, An
             reason=exc.reason,
             trace_id=ctx.request.trace_id,
         )
-        return {"guard_rejected": True}
+        return {"guard_rejected": True, "aggregate_rejected": isinstance(exc, AggregateRejectedError)}
     _record(ctx, "sql_guard", "success", start)
-    return {"guard_rejected": False, "prepared": prepared}
+    return {"guard_rejected": False, "aggregate_rejected": False, "prepared": prepared}
 
 
 def route_after_guard(state: AnalystState) -> Literal["rejected", "execute"]:
@@ -288,7 +327,9 @@ def route_after_guard(state: AnalystState) -> Literal["rejected", "execute"]:
 
 
 async def rejected(state: AnalystState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
-    return {"result": HandlerResult(text=REJECT_MESSAGE, extras={**_extras(state["sql"], None), "rejected": True})}
+    # 内部员工查明细被聚合校验拒绝时说明原因；其余拒绝（白名单、危险语句）一律只回"不允许执行该操作"
+    text = prompts.ANALYST_REJECT_TEXT if state.get("aggregate_rejected") else REJECT_MESSAGE
+    return {"result": HandlerResult(text=text, extras={**_extras(state["sql"], None), "rejected": True})}
 
 
 async def execute(state: AnalystState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
