@@ -70,6 +70,7 @@ class Settings(BaseSettings):
     # ---- Redis ----
     REDIS_URL: str = "redis://127.0.0.1:6379/0"
     PERM_CACHE_TTL_SECONDS: int = 300
+    EVENT_CONSUMER_ENABLED: bool | None = None
 
     # ---- Milvus ----
     MILVUS_URI: str = "http://127.0.0.1:19530"

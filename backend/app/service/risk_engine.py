@@ -43,13 +43,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_redis, get_sessionmaker
 from app.core.exceptions import BadRequestError, NotFoundError
 from app.model.entities import BizWorkOrder, FinCustomerProfile, FinProduct, FinRiskAlert, FinTransaction, SysUser
+from app.model.enums import ALERT_LEVEL_TO_DB, DB_TO_ALERT_LEVEL
 from app.model.events import RiskAlertPayload, WorkOrderChangePayload
 from app.rules import AccountView, CustomerView, RuleContext, RuleHit, RulesConfig, TxnView, build_rules, evaluate_rules
 from app.rules.config import get_rules_config
 from app.rules.context import OUT, TRANSFER
 from app.service import events as event_bus
 from app.service import workorder_trace as trace
-from app.model.enums import ALERT_LEVEL_TO_DB, DB_TO_ALERT_LEVEL
 from app.service.risk_grading import Grade, grade
 from app.service.workorder_states import ALERT_TYPE, flow_entry, new_work_order_no
 
@@ -159,6 +159,28 @@ class RiskEngine:
         self.db = db
         self.config = config or get_rules_config()
         self.rules = build_rules(self.config)
+
+    async def record_suspicious_intent(self, customer_id: int, session_id: str, topic: str) -> FinRiskAlert:
+        """保存客服可疑意图留痕，不生成工单。"""
+        at = datetime.now(_TZ)
+        alert = FinRiskAlert(
+            alert_no=f"ALT{at:%Y%m%d%H%M%S}{secrets.token_hex(3)}",
+            customer_id=customer_id,
+            alert_source="可疑意图",
+            alert_type="疑似洗钱",
+            alert_level="低",
+            confidence=Decimal("0.40"),
+            trigger_rules=[],
+            history_hits=[],
+            transaction_ids=[],
+            session_id=session_id,
+            trigger_detail=json.dumps({"topic": topic, "count": 3}, ensure_ascii=False),
+        )
+        async with self.db.begin_nested():
+            self.db.add(alert)
+            await self.db.flush()
+        await self.db.commit()
+        return alert
 
     # -- 对外 -----------------------------------------------------------------
     async def monitor(self, transaction_id: int) -> MonitorResult:
