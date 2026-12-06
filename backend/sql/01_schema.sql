@@ -19,7 +19,7 @@ CREATE TABLE sys_user (
   username        VARCHAR(64)  NOT NULL COMMENT '登录账号，唯一',
   password_hash   VARCHAR(255) NOT NULL COMMENT 'bcrypt 哈希，不存明文',
   user_type       VARCHAR(16)  NOT NULL COMMENT 'CUSTOMER=客户，EMPLOYEE=员工',
-  employee_role   VARCHAR(32)  NULL     COMMENT '仅员工：理财顾问/风控专员/客户经理/管理员',
+  employee_role   VARCHAR(32)  NULL     COMMENT '仅员工：理财顾问/风控专员/客户经理/管理员/内部员工',
   customer_level  VARCHAR(16)  NULL     COMMENT '仅客户：普通/金卡/白金/钻石/私行',
   status          VARCHAR(16)  NOT NULL DEFAULT '正常' COMMENT '正常/禁用/冻结/注销',
   real_name       VARCHAR(64)  NOT NULL COMMENT '姓名，员工视图只显示姓',
