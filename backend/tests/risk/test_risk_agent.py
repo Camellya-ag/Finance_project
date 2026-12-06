@@ -27,7 +27,7 @@ def script_query_list(llm, **extra):
 async def test_query_alert_list(chat_risk, risk_llm, make_alert):
     red, _ = await make_alert(level_db="高")
     await make_alert(level_db="低")
-    script_query_list(risk_llm)
+    script_query_list(risk_llm, customer_id=red.customer_id)
     r = (await chat_risk("risk", "帮我查一下红色预警", sid=new_risk_sid())).to_data()
     assert r["intent"] == "查预警" and "待核查线索" in r["reply"]
     assert isinstance(r["alerts"], list) and len(r["alerts"]) == 1
