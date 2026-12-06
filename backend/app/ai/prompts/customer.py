@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from langchain_core.messages import SystemMessage
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
+
 CLASSIFY_SYSTEM = """你是智能财富管家的客服意图分类器。根据用户当前问题和对话上文，判断意图，只输出 JSON。
 
 意图取值（只能选一个）：
@@ -38,3 +41,33 @@ KNOWLEDGE_SYSTEM = """你是XX科技智能财富管家的客服助手，回答�
 
 CHITCHAT_SYSTEM = """你是XX科技智能财富管家的客服助手。用户在闲聊或问候，请用一两句话友好、简短地回复，
 并提示可以咨询理财产品、政策或查询本人持仓与交易进度。不要提供具体产品信息、收益数字或投资建议。"""
+
+# ---------------------------------------------------------------------------
+# LangChain 提示词模板（OQ-39）：上面的字符串是正文，下面按"系统 + 对话上文 + 本轮问题"组装。
+# history 传 [{"role": ..., "content": ...}] 形式的消息列表（agents.base.history_as_messages 的输出）。
+# ---------------------------------------------------------------------------
+# 分类、闲聊提示词不含模板变量（分类里有 JSON 示例的花括号），用 SystemMessage 原文，不当模板解析
+CLASSIFY_PROMPT = ChatPromptTemplate.from_messages(
+    [
+        SystemMessage(content=CLASSIFY_SYSTEM),
+        MessagesPlaceholder("history"),
+        ("human", "{question}"),
+    ]
+)
+
+# 变量 references：命中资料拼好的参考资料文本
+KNOWLEDGE_PROMPT = ChatPromptTemplate.from_messages(
+    [
+        ("system", KNOWLEDGE_SYSTEM),
+        MessagesPlaceholder("history"),
+        ("human", "{question}"),
+    ]
+)
+
+CHITCHAT_PROMPT = ChatPromptTemplate.from_messages(
+    [
+        SystemMessage(content=CHITCHAT_SYSTEM),
+        MessagesPlaceholder("history"),
+        ("human", "{question}"),
+    ]
+)
