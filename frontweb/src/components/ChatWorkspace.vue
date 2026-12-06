@@ -182,7 +182,8 @@ function pushAssistant(blocks, time) {
 
 // 读取真实 SSE（Mock 模式下由 mockChatStream 模拟同样的事件序列）。
 // delta 逐段累加实现打字机效果；final 里服务端下发的 display_blocks 直接按纯文本渲染。
-async function send(text) {
+// extra.confirmToken 只在业务操作页点"确认"卡片时携带（API 第五节：对话入口的二次确认）。
+async function send(text, extra) {
   const query = (text ?? input.value).trim()
   if (!query || typing.value || streaming.value || restoring.value) return
   if (query.length > 2000) { store.notify('问题不能超过 2000 字', 'error'); return }
@@ -207,6 +208,7 @@ async function send(text) {
     message: query,
     ...(USE_MOCK ? { customer_id: store.customerId, role: store.role, user_name: store.user?.name || '' } : {}),
     ...(USE_MOCK || !Number.isFinite(liveCustomerId) ? {} : { customer_id: liveCustomerId }),
+    ...(extra?.confirmToken ? { confirm_token: extra.confirmToken } : {}),
     context: { page: props.agentType },
   }
 
@@ -280,6 +282,35 @@ async function send(text) {
               graphFacts: d.graph_facts ?? 0,
               vectorHits: d.vector_hits ?? 0,
             })
+          }
+          // 业务操作 Agent 专有字段（API 2.2/第四节）：按 status 追加结构化块。
+          // need_more_info 的正文就是追问，不额外加块；rejected 的正文就是原因，红色块只补 code。
+          if (props.agentType === 'operator' && d.status === 'need_disambiguation' && Array.isArray(d.candidates) && d.candidates.length) {
+            msg.blocks.push({ type: 'opCandidates', items: d.candidates })
+          }
+          if (props.agentType === 'operator' && d.status === 'pending_confirm' && d.pending_confirm) {
+            msg.blocks.push({
+              type: 'opConfirm',
+              summary: d.pending_confirm.summary || '',
+              token: d.pending_confirm.confirm_token || '',
+              expiresAt: Date.parse(d.pending_confirm.expires_at || '') || 0,
+              params: opParamRows(d.params),
+              acted: false,
+            })
+          }
+          if (props.agentType === 'operator' && d.status === 'accepted' && d.result) {
+            msg.blocks.push({
+              type: 'opResult',
+              action: d.action || '',
+              transactionNo: d.result.transaction_no || '',
+              transactionStatus: d.result.transaction_status || '',
+              confirmDate: d.result.confirm_date || '',
+              workOrderNo: d.result.work_order_no || '',
+              params: opParamRows(d.params),
+            })
+          }
+          if (props.agentType === 'operator' && d.status === 'rejected') {
+            msg.blocks.push({ type: 'opRejected', reason: fullText, code: d.code })
           }
         }
       } else if (evt.event === 'error') {
@@ -366,7 +397,47 @@ function confirmBlock(block, ok) {
   emit(ok ? 'confirm' : 'decline', block)
 }
 
-defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory })
+// ---------- 业务操作 Agent 的确认卡片与候选列表 ----------
+// params 已由服务端按字段掩码，前端原样展示、不再脱敏（API 2.2）。
+const OP_PARAM_LABELS = {
+  customer_name: '客户', product_name: '产品', customer_id: '客户编号', product_id: '产品编号',
+  amount: '金额（元）', shares: '份额',
+  counterparty_name: '收款方户名', counterparty_account: '收款账号', counterparty_region: '收款方地区',
+  phone: '新手机号', email: '新邮箱', address: '新地址',
+  order_type: '工单类型', priority: '优先级', description: '说明', alert_no: '预警编号',
+}
+function opParamRows(params) {
+  if (!params || typeof params !== 'object') return []
+  return Object.entries(params)
+    .filter(([, v]) => v !== null && v !== undefined && v !== '')
+    .map(([k, v]) => [OP_PARAM_LABELS[k] || k, typeof v === 'object' ? JSON.stringify(v) : String(v)])
+}
+
+function opExpired(block) {
+  return block.expiresAt > 0 && block.expiresAt <= nowTs.value
+}
+
+// 候选选择（API 2.2 need_disambiguation）：客户选序号、产品选代码，
+// 与后端 extract.pick_candidate 的解析口径一致（"第2个" / 完整产品代码）。
+function pickCandidate(c) {
+  if (c.product_code) send(String(c.product_code))
+  else send(`选择第${c.index}个`)
+}
+
+// "确认"带 confirm_token 走对话入口（API 第五节）；"取消"只作废本地卡片，
+// 服务端令牌留在 Redis 里自然过期（没有取消接口）。
+function opConfirm(block) {
+  if (block.acted || opExpired(block) || streaming.value) return
+  block.acted = true
+  send('确认', { confirmToken: block.token })
+}
+function opCancel(block) {
+  if (block.acted || streaming.value) return
+  block.acted = true
+  emit('decline', block)
+}
+
+defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send })
 </script>
 
 <template>
@@ -686,6 +757,74 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory })
                   </el-table>
                 </template>
               </el-card>
+
+              <!-- 业务操作 Agent：同名客户 / 模糊产品的可点选候选（API 2.2 need_disambiguation） -->
+              <el-card v-else-if="block.type === 'opCandidates'" shadow="never" class="msg-block" style="border-left:3px solid #e08a0b">
+                <template #header>
+                  <div class="row small strong" style="color:#92650a">请选择候选项 · 点击后直接发送</div>
+                </template>
+                <div v-for="(c, i) in block.items" :key="i" class="row between wrap" style="padding:6px 0;border-bottom:1px dashed var(--border)">
+                  <span class="small">
+                    {{ c.index }}. <b>{{ c.name || c.product_name }}</b>
+                    <span class="muted tiny" v-if="c.phone_tail"> · 手机尾号 {{ c.phone_tail }}</span>
+                    <span class="muted tiny mono" v-if="c.product_code"> · {{ c.product_code }}</span>
+                    <el-tag v-if="c.risk_level" size="small" effect="plain" style="margin-left:6px">{{ c.risk_level }}</el-tag>
+                  </span>
+                  <el-button size="small" color="#c9a84c" plain :disabled="streaming" @click="pickCandidate(c)">选它</el-button>
+                </div>
+              </el-card>
+
+              <!-- 业务操作 Agent：二次确认卡片（API 2.2 pending_confirm / 第五节） -->
+              <el-card v-else-if="block.type === 'opConfirm'" class="msg-block" style="border-color:#f3e6bd;background:#fffdf7">
+                <template #header><div class="row between wrap">
+                  <span class="row small strong"><ShieldAlert :size="15" color="#e08a0b" /> 待二次确认</span>
+                  <el-tag v-if="!block.acted && !opExpired(block)" size="small" type="warning">到期 {{ new Date(block.expiresAt).toLocaleTimeString('zh-CN', { hour12: false }) }} · 剩余 {{ remaining(block) }}</el-tag>
+                  <el-tag v-else-if="opExpired(block)" size="small" type="info">已过期</el-tag>
+                  <el-tag v-else size="small" type="info">已处理</el-tag>
+                </div></template>
+                <div>
+                  <div class="small" style="margin-bottom:8px">{{ block.summary }}</div>
+                  <el-descriptions v-if="block.params.length" :column="1" border size="small">
+                    <el-descriptions-item v-for="(row, i) in block.params" :key="i"><template #label>{{ row[0] }}</template>{{ row[1] }}</el-descriptions-item>
+                  </el-descriptions>
+                  <div class="muted tiny mt-12">超时、换人或同会话发起新操作均视为未确认；确认后才生成流水与工单。</div>
+                  <div class="row mt-12" style="gap:8px">
+                    <el-button size="small" color="#c9a84c" :disabled="block.acted || opExpired(block) || streaming" @click="opConfirm(block)">确认</el-button>
+                    <el-button size="small" :disabled="block.acted || streaming" @click="opCancel(block)">取消</el-button>
+                  </div>
+                </div>
+              </el-card>
+
+              <!-- 业务操作 Agent：受理结果卡片（API 2.2 accepted） -->
+              <el-card v-else-if="block.type === 'opResult'" class="msg-block">
+                <div class="row" style="align-items:flex-start">
+                  <CheckCircle2 :size="17" color="#16a34a" style="flex:0 0 17px;margin-top:2px" />
+                  <div style="flex:1">
+                    <div class="strong" style="color:#166534">操作已受理</div>
+                    <el-descriptions :column="1" border size="small">
+                      <el-descriptions-item v-if="block.transactionNo"><template #label>流水号</template><span class="mono">{{ block.transactionNo }}</span></el-descriptions-item>
+                      <el-descriptions-item v-if="block.transactionStatus"><template #label>交易状态</template>{{ block.transactionStatus }}</el-descriptions-item>
+                      <el-descriptions-item v-if="block.confirmDate"><template #label>确认日</template>{{ block.confirmDate }}</el-descriptions-item>
+                      <el-descriptions-item v-if="block.workOrderNo"><template #label>工单号</template><span class="mono">{{ block.workOrderNo }}</span></el-descriptions-item>
+                      <el-descriptions-item v-for="(row, i) in block.params" :key="i"><template #label>{{ row[0] }}</template>{{ row[1] }}</el-descriptions-item>
+                    </el-descriptions>
+                  </div>
+                </div>
+              </el-card>
+
+              <!-- 业务操作 Agent：拒绝块（API 2.2 rejected），正文已在气泡里，这里补原因码 -->
+              <el-alert
+                v-else-if="block.type === 'opRejected'"
+                class="msg-block"
+                type="error"
+                :closable="false"
+                show-icon
+              >
+                <template #title>
+                  <span style="font-size:12.5px">操作被拒绝{{ block.code ? ` · code ${block.code}` : '' }}<template v-if="block.code === 1005">（适当性不匹配）</template><template v-else-if="block.code === 403">（无权限）</template></span>
+                </template>
+                <span style="font-size:12px">{{ block.reason }}</span>
+              </el-alert>
             </template>
             <div class="msg-time">{{ msg.time }}<span v-if="msg.streamed"> · SSE 流式输出 {{ msg.streaming ? '…' : (msg.completed ? '· [DONE]' : '· 已中断') }}</span></div>
           </div>
