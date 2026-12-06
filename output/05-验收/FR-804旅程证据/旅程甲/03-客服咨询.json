@@ -1,0 +1,97 @@
+[
+  {
+    "method": "POST",
+    "path": "/api/chat/customer",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "session_id": "47c6300825504463b19797fa21095671",
+        "turn_no": 1,
+        "agent_type": "customer",
+        "reply": "需要。根据《理财产品销售管理办法》9.1 匹配流程：\n\n- **新客户**：首次购买前须完成风险评估问卷。\n- **老客户**：需确认风评是否在有效期内（12个月内）。\n\n完成风险评估后，系统会根据您的风险等级与产品风险等级自动匹配，再进入后续购买流程。\n\n参考来源：《理财产品销售管理办法.md》",
+        "intent": "政策解读",
+        "confidence": 0.92,
+        "source_references": [
+          {
+            "source": "理财产品销售管理办法.md",
+            "title": "7.2 评级结果",
+            "source_id": 530,
+            "score": 0.731435
+          },
+          {
+            "source": "理财产品销售管理办法.md",
+            "title": "7.1 评级方法",
+            "source_id": 530,
+            "score": 0.722798
+          },
+          {
+            "source": "理财产品销售管理办法.md",
+            "title": "6.2 评审标准",
+            "source_id": 530,
+            "score": 0.703794
+          },
+          {
+            "source": "理财产品销售管理办法.md",
+            "title": "9.1 匹配流程",
+            "source_id": 530,
+            "score": 0.698301
+          },
+          {
+            "source": "理财产品销售管理办法.md",
+            "title": "6.1 评审流程",
+            "source_id": 530,
+            "score": 0.694779
+          }
+        ],
+        "tool_calls": [
+          {
+            "tool": "rag_search",
+            "status": "success",
+            "execution_time_ms": 554
+          }
+        ],
+        "suggestions": [
+          "适当性管理有哪些要求？",
+          "风险测评多久有效？"
+        ],
+        "degraded": [],
+        "fallback": false,
+        "sources": [
+          {
+            "source": "理财产品销售管理办法.md",
+            "title": "7.2 评级结果",
+            "source_id": 530,
+            "score": 0.731435
+          },
+          {
+            "source": "理财产品销售管理办法.md",
+            "title": "7.1 评级方法",
+            "source_id": 530,
+            "score": 0.722798
+          },
+          {
+            "source": "理财产品销售管理办法.md",
+            "title": "6.2 评审标准",
+            "source_id": 530,
+            "score": 0.703794
+          },
+          {
+            "source": "理财产品销售管理办法.md",
+            "title": "9.1 匹配流程",
+            "source_id": 530,
+            "score": 0.698301
+          },
+          {
+            "source": "理财产品销售管理办法.md",
+            "title": "6.1 评审流程",
+            "source_id": 530,
+            "score": 0.694779
+          }
+        ]
+      },
+      "trace_id": "8b0667a64eaa492ab92abb634c2eaae6"
+    }
+  }
+]

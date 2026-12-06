@@ -1,4 +1,4 @@
-"""只读列出三个验收客户的业务记录，不执行清理。"""
+"""只读列出旅程、演示及测试客户的业务记录，不执行清理。"""
 
 from __future__ import annotations
 
@@ -25,7 +25,13 @@ from app.model.entities import (  # noqa: E402
 )
 
 OUTPUT = Path(__file__).resolve().parents[3] / "output/05-验收/待清理数据清单.md"
-CUSTOMERS = {"zz_d9_journey_a": 239467, "zz_d9_journey_b": 239468, "zz_d6test": 77445}
+CUSTOMERS = {
+    "zz_d9_journey_a": 239467,
+    "zz_d9_journey_b": 239468,
+    "zz_d9_demo_a": 239469,
+    "zz_d9_demo_b": 239470,
+    "zz_d6test": 77445,
+}
 
 
 async def main() -> None:

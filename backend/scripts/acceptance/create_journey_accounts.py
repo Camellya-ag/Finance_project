@@ -24,6 +24,8 @@ async def main() -> None:
     users = (
         ("zz_d9_journey_a", "旅程甲", "男", date(1979, 8, 15), "钻石"),
         ("zz_d9_journey_b", "旅程乙", "女", today.replace(year=today.year - 60), "普通"),
+        ("zz_d9_demo_a", "演示甲", "男", date(1979, 8, 15), "钻石"),
+        ("zz_d9_demo_b", "演示乙", "女", today.replace(year=today.year - 60), "普通"),
     )
     async with get_sessionmaker()() as db:
         role = (await db.execute(select(SysRole).where(SysRole.code == "customer"))).scalar_one()

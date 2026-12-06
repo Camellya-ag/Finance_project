@@ -1,0 +1,31 @@
+[
+  {
+    "method": "POST",
+    "path": "/api/risk/monitor",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "transaction_id": 3856,
+        "already_monitored": false,
+        "hits": [
+          {
+            "rule_id": "RW-017",
+            "rule_name": "新开户短期内大额交易",
+            "risk_level": "中高风险",
+            "detail": "开户后第 1 天，本笔 200,000.00 元，开户以来累计 400,000.00 元"
+          }
+        ],
+        "alert": {
+          "alert_id": 926,
+          "alert_no": "ALT20261206231037a3a7b0",
+          "alert_level": "yellow",
+          "confidence": 0.65,
+          "work_order_no": "WO202612062310374fd5c2"
+        }
+      },
+      "trace_id": "355657d180ca4dbea2892eed36eaa678"
+    }
+  }
+]

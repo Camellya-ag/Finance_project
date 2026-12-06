@@ -1,0 +1,330 @@
+[
+  {
+    "method": "GET",
+    "path": "/api/product/list",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "items": [
+          {
+            "id": 106,
+            "product_code": "F000045",
+            "product_name": "XX半导体先锋股票",
+            "product_type": "股票基金",
+            "risk_level": "R5",
+            "expected_return": "18.0000",
+            "min_amount": "10000.00",
+            "term_days": 0,
+            "fund_manager": "陈思睿",
+            "nav": "1.523401",
+            "nav_date": "2026-12-03",
+            "purchase_fee_rate": "0.1500",
+            "redeem_fee_rate": "0.5000",
+            "status": "在售",
+            "update_time": "2026-12-04T20:06:14+08:00"
+          },
+          {
+            "id": 107,
+            "product_code": "F000046",
+            "product_name": "XX创新药主题股票",
+            "product_type": "股票基金",
+            "risk_level": "R5",
+            "expected_return": "17.0000",
+            "min_amount": "10000.00",
+            "term_days": 0,
+            "fund_manager": "高慧敏",
+            "nav": "1.204567",
+            "nav_date": "2026-12-03",
+            "purchase_fee_rate": "0.1500",
+            "redeem_fee_rate": "0.5000",
+            "status": "在售",
+            "update_time": "2026-12-04T20:06:14+08:00"
+          },
+          {
+            "id": 108,
+            "product_code": "F000047",
+            "product_name": "XX商品趋势混合",
+            "product_type": "混合基金",
+            "risk_level": "R5",
+            "expected_return": "14.0000",
+            "min_amount": "10000.00",
+            "term_days": 0,
+            "fund_manager": "林子轩",
+            "nav": "1.098765",
+            "nav_date": "2026-12-03",
+            "purchase_fee_rate": "0.1500",
+            "redeem_fee_rate": "0.5000",
+            "status": "在售",
+            "update_time": "2026-12-04T20:06:14+08:00"
+          },
+          {
+            "id": 109,
+            "product_code": "F000048",
+            "product_name": "XX量化对冲精选集合信托",
+            "product_type": "信托产品",
+            "risk_level": "R5",
+            "expected_return": "12.0000",
+            "min_amount": "1000000.00",
+            "term_days": 730,
+            "fund_manager": null,
+            "nav": "1.000000",
+            "nav_date": "2026-12-03",
+            "purchase_fee_rate": "1.0000",
+            "redeem_fee_rate": "0.0000",
+            "status": "在售",
+            "update_time": "2026-12-04T20:06:14+08:00"
+          },
+          {
+            "id": 110,
+            "product_code": "F000049",
+            "product_name": "XX股权投资集合信托",
+            "product_type": "信托产品",
+            "risk_level": "R5",
+            "expected_return": "15.0000",
+            "min_amount": "1000000.00",
+            "term_days": 1825,
+            "fund_manager": null,
+            "nav": "1.000000",
+            "nav_date": "2026-12-03",
+            "purchase_fee_rate": "1.0000",
+            "redeem_fee_rate": "0.0000",
+            "status": "在售",
+            "update_time": "2026-12-04T20:06:14+08:00"
+          }
+        ],
+        "total": 5,
+        "page": 1,
+        "page_size": 100
+      },
+      "trace_id": "f11da2c5727a477aa223b3550e00777d"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/product/list",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "items": [
+          {
+            "id": 65,
+            "product_code": "F000004",
+            "product_name": "XX科技创新股票",
+            "product_type": "股票基金",
+            "risk_level": "R4",
+            "expected_return": "15.6000",
+            "min_amount": "10000.00",
+            "term_days": 0,
+            "fund_manager": "陈思睿",
+            "nav": "2.876543",
+            "nav_date": "2026-12-03",
+            "purchase_fee_rate": "0.1500",
+            "redeem_fee_rate": "0.5000",
+            "status": "在售",
+            "update_time": "2026-12-04T20:06:14+08:00"
+          },
+          {
+            "id": 66,
+            "product_code": "F000005",
+            "product_name": "XX全球精选QDII",
+            "product_type": "股票基金",
+            "risk_level": "R4",
+            "expected_return": "12.9000",
+            "min_amount": "50000.00",
+            "term_days": 0,
+            "fund_manager": "刘振宇",
+            "nav": "1.386210",
+            "nav_date": "2026-12-03",
+            "purchase_fee_rate": "0.1600",
+            "redeem_fee_rate": "0.5000",
+            "status": "在售",
+            "update_time": "2026-12-04T20:06:14+08:00"
+          },
+          {
+            "id": 98,
+            "product_code": "F000037",
+            "product_name": "XX消费升级股票",
+            "product_type": "股票基金",
+            "risk_level": "R4",
+            "expected_return": "11.0000",
+            "min_amount": "1000.00",
+            "term_days": 0,
+            "fund_manager": "许文涛",
+            "nav": "2.104536",
+            "nav_date": "2026-12-03",
+            "purchase_fee_rate": "0.1500",
+            "redeem_fee_rate": "0.5000",
+            "status": "在售",
+            "update_time": "2026-12-04T20:06:14+08:00"
+          },
+          {
+            "id": 99,
+            "product_code": "F000038",
+            "product_name": "XX医药健康混合",
+            "product_type": "混合基金",
+            "risk_level": "R4",
+            "expected_return": "10.5000",
+            "min_amount": "1000.00",
+            "term_days": 0,
+            "fund_manager": "高慧敏",
+            "nav": "1.954321",
+            "nav_date": "2026-12-03",
+            "purchase_fee_rate": "0.1500",
+            "redeem_fee_rate": "0.5000",
+            "status": "在售",
+            "update_time": "2026-12-04T20:06:14+08:00"
+          },
+          {
+            "id": 100,
+            "product_code": "F000039",
+            "product_name": "XX新能源产业股票",
+            "product_type": "股票基金",
+            "risk_level": "R4",
+            "expected_return": "13.2000",
+            "min_amount": "1000.00",
+            "term_days": 0,
+            "fund_manager": "林子轩",
+            "nav": "1.678902",
+            "nav_date": "2026-12-03",
+            "purchase_fee_rate": "0.1500",
+            "redeem_fee_rate": "0.5000",
+            "status": "在售",
+            "update_time": "2026-12-04T20:06:14+08:00"
+          },
+          {
+            "id": 101,
+            "product_code": "F000040",
+            "product_name": "XX成长先锋混合",
+            "product_type": "混合基金",
+            "risk_level": "R4",
+            "expected_return": "10.0000",
+            "min_amount": "1000.00",
+            "term_days": 0,
+            "fund_manager": "张海峰",
+            "nav": "3.012345",
+            "nav_date": "2026-12-03",
+            "purchase_fee_rate": "0.1500",
+            "redeem_fee_rate": "0.5000",
+            "status": "在售",
+            "update_time": "2026-12-04T20:06:14+08:00"
+          },
+          {
+            "id": 102,
+            "product_code": "F000041",
+            "product_name": "XX中证500指数增强",
+            "product_type": "股票基金",
+            "risk_level": "R4",
+            "expected_return": "9.5000",
+            "min_amount": "10.00",
+            "term_days": 0,
+            "fund_manager": "冯国栋",
+            "nav": "1.456789",
+            "nav_date": "2026-12-03",
+            "purchase_fee_rate": "0.1500",
+            "redeem_fee_rate": "0.5000",
+            "status": "在售",
+            "update_time": "2026-12-04T20:06:14+08:00"
+          },
+          {
+            "id": 103,
+            "product_code": "F000042",
+            "product_name": "XX港股通精选股票",
+            "product_type": "股票基金",
+            "risk_level": "R4",
+            "expected_return": "12.0000",
+            "min_amount": "1000.00",
+            "term_days": 0,
+            "fund_manager": "刘振宇",
+            "nav": "0.987654",
+            "nav_date": "2026-12-03",
+            "purchase_fee_rate": "0.1500",
+            "redeem_fee_rate": "0.5000",
+            "status": "在售",
+            "update_time": "2026-12-04T20:06:14+08:00"
+          },
+          {
+            "id": 104,
+            "product_code": "F000043",
+            "product_name": "XX城市更新集合信托",
+            "product_type": "信托产品",
+            "risk_level": "R4",
+            "expected_return": "7.5000",
+            "min_amount": "1000000.00",
+            "term_days": 730,
+            "fund_manager": null,
+            "nav": "1.000000",
+            "nav_date": "2026-12-03",
+            "purchase_fee_rate": "1.0000",
+            "redeem_fee_rate": "0.0000",
+            "status": "在售",
+            "update_time": "2026-12-04T20:06:14+08:00"
+          }
+        ],
+        "total": 9,
+        "page": 1,
+        "page_size": 100
+      },
+      "trace_id": "84889231aa694b6bb7ee5d042bc617b1"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/operation/purchase",
+    "http_status": 200,
+    "body": {
+      "code": 1005,
+      "message": "产品风险等级高于客户可购买的最高等级",
+      "data": {
+        "is_suitable": false,
+        "risk_level_match": {
+          "customer_level": "C4",
+          "max_allowed": "R4",
+          "product_level": "R5"
+        },
+        "need_disclosure": false,
+        "reason_code": "LEVEL_EXCEEDED",
+        "rule_version": "v1-requirement"
+      },
+      "trace_id": "7c5d0a03066542d49a456640c0f4527c"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/operation/purchase",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "status": "pending_confirm",
+        "pending_confirm": {
+          "confirm_token": "[已隐藏]",
+          "expires_at": "2026-12-06T23:13:36+08:00",
+          "summary": "为客户 旅** 申购 XX科技创新股票（F000004）200,000.00 元"
+        }
+      },
+      "trace_id": "edfa57b82aec43df9a5795efdec127b9"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/operation/confirm",
+    "http_status": 200,
+    "body": {
+      "code": 200,
+      "message": "success",
+      "data": {
+        "status": "accepted",
+        "transaction_no": "T20261206230836dba0d99b",
+        "transaction_status": "待确认",
+        "confirm_date": "2026-12-08",
+        "work_order_no": "WO***************0715b"
+      },
+      "trace_id": "3b11d42f81d541a6b3255ad35cada911"
+    }
+  }
+]
