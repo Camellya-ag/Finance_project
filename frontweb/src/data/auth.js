@@ -25,23 +25,24 @@ export const LIVE_ACCOUNTS = [
   { username: 'manager_sun', name: '孙浩然', title: '客户经理', initials: '孙' },
   { username: 'manager_wu', name: '吴静怡', title: '客户经理', initials: '吴' },
   { username: 'risk_qian', name: '钱志远', title: '风控专员', initials: '钱' },
+  { username: 'analyst_zhao', name: '赵思远', title: '内部员工 · 经营分析', initials: '赵' },
   { username: 'admin', name: '何建平', title: '管理员', initials: '何' },
 ]
 
 // 前端可访问的页面权限（与需求分析 §3 演示角色表 + API 权限矩阵对齐）
 export const ROUTE_ROLES = {
   dashboard: ['customer', 'advisor', 'manager', 'risk', 'analyst', 'admin'],
-  'customer-service': import.meta.env.VITE_USE_MOCK !== 'false' ? ['customer', 'advisor'] : ['customer', 'advisor', 'manager', 'risk', 'admin'],
+  'customer-service': import.meta.env.VITE_USE_MOCK !== 'false' ? ['customer', 'advisor'] : ['customer', 'advisor', 'manager', 'risk', 'analyst', 'admin'],
   advisor: ['advisor', 'risk', 'admin'],
   risk: ['risk', 'admin'],
-  analyst: import.meta.env.VITE_USE_MOCK !== 'false' ? ['analyst', 'advisor', 'risk', 'admin'] : ['advisor', 'manager', 'risk', 'admin'],
+  analyst: import.meta.env.VITE_USE_MOCK !== 'false' ? ['analyst', 'advisor', 'risk', 'admin'] : ['advisor', 'manager', 'risk', 'analyst', 'admin'],
   operator: ['advisor', 'manager'],
   profile: ['customer', 'advisor', 'manager', 'risk', 'admin'],
   assessment: ['customer', 'advisor'],
   workorders: ['advisor', 'manager', 'risk', 'admin'],
   knowledge: ['admin'],
   // 真实模式：graph.view 面向顾/风/管，graph.stats 另含客户经理，故客户经理也能进图谱页（页内只显示统计）
-  graph: import.meta.env.VITE_USE_MOCK !== 'false' ? ['advisor', 'analyst', 'risk', 'admin'] : ['advisor', 'manager', 'risk', 'admin'],
+  graph: import.meta.env.VITE_USE_MOCK !== 'false' ? ['advisor', 'analyst', 'risk', 'admin'] : ['advisor', 'manager', 'risk', 'analyst', 'admin'],
   products: ['customer', 'advisor', 'manager', 'risk', 'analyst', 'admin'],
 }
 

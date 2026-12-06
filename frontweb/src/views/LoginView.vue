@@ -27,12 +27,13 @@ const features = [
 
 // 快捷登录按角色分组：真实账号只有 title，Mock 账号有 role 字段；统一归纳成组名。
 // 匹配顺序固定：客户经理先于客户（客户经理头衔含「客户」二字），未知角色进「其他」。
-const ROLE_GROUP_ORDER = ['客户', '理财顾问', '客户经理', '风控', '管理员']
+const ROLE_GROUP_ORDER = ['客户', '理财顾问', '客户经理', '风控', '内部员工', '管理员']
 function groupOf(a) {
   const text = `${a.role || ''} ${a.title || ''}`
   if (/客户经理/.test(text)) return '客户经理'
   if (/理财顾问/.test(text) || a.role === 'advisor') return '理财顾问'
   if (/风控/.test(text) || a.role === 'risk') return '风控'
+  if (/内部员工|经营分析/.test(text) || a.role === 'analyst') return '内部员工'
   if (/管理员/.test(text) || a.role === 'admin') return '管理员'
   if (/客户/.test(text) || a.role === 'customer') return '客户'
   return '其他'

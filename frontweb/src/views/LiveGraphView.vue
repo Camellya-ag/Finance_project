@@ -4,8 +4,8 @@ import { Search, Share2 } from 'lucide-vue-next'
 import api from '../api/index.js'
 import { store } from '../store.js'
 
-// 统计：理财顾问、客户经理、风控专员、管理员（graph.stats）
-// 子图：理财顾问、风控专员、管理员（graph.view）；客户经理只有统计权限，不显示查询入口
+// 统计：理财顾问、客户经理、风控专员、内部员工、管理员（graph.stats）
+// 子图：理财顾问、风控专员、管理员（graph.view）；客户经理与内部员工只有统计权限，不显示查询入口
 const canVisualize = computed(() => ['advisor', 'risk', 'admin'].includes(store.role))
 
 const stats = ref(null)
@@ -177,7 +177,7 @@ onMounted(loadStats)
           </div>
         </template>
       </template>
-      <el-alert v-else type="info" :closable="false" show-icon title="当前角色只有图谱统计权限；客户子图查询（graph.view）面向理财顾问、风控专员和管理员。" />
+      <el-alert v-else type="info" :closable="false" show-icon title="当前角色（客户经理、内部员工）只有图谱统计权限；客户子图查询（graph.view）面向理财顾问、风控专员和管理员。" />
     </el-card>
 
     <el-card class="mt-16">
