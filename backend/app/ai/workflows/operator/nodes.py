@@ -162,7 +162,7 @@ async def extract(state: OperatorState, runtime: Runtime[AgentRun]) -> dict[str,
     base: dict[str, Any] = {k: saved.get(k) for k in FLOW_KEYS}
     base["params"] = dict(saved.get("params") or {})
 
-    if u.route in ("confirm", "unknown"):
+    if u.route in ("confirm", "cancel", "unknown"):
         return {**base, "route": u.route}
 
     if u.route == "select":
@@ -211,7 +211,7 @@ async def extract(state: OperatorState, runtime: Runtime[AgentRun]) -> dict[str,
 
 
 def route_after_extract(state: OperatorState) -> str:
-    return {"confirm": "confirm", "unknown": "clarify"}.get(state["route"], "authorize")
+    return {"confirm": "confirm", "cancel": "cancel", "unknown": "clarify"}.get(state["route"], "authorize")
 
 
 # ---------------------------------------------------------------------------
@@ -590,6 +590,25 @@ async def no_pending(state: OperatorState, runtime: Runtime[AgentRun]) -> dict[s
     return {"status": "need_more_info", "reply": prompts.NO_PENDING_CONFIRM, "persist": "keep"}
 
 
+async def cancel(state: OperatorState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    """说"取消"（2026-12-06 补）：作废本流程正在等确认的令牌和本会话最新令牌（只作废本人经办的），清空跨轮状态。
+
+    作废走 ConfirmStore.revoke，与确认一样先比对经办人；作废之后再说"确认"或点旧按钮都不会执行。
+    """
+    ctx = _ctx(runtime)
+    store = _confirm_store(ctx)
+    tokens = {state.get("confirm_token"), await store.latest_token(ctx.request.session_id)} - {None}
+    for token in tokens:
+        await store.revoke(token, ctx.principal.user_id)
+    had_flow = bool(state.get("flow_intent") and state.get("awaiting")) or bool(tokens)
+    return {
+        "status": "need_more_info",
+        "reply": prompts.CANCELLED_TEXT if had_flow else prompts.NOTHING_TO_CANCEL,
+        "candidates": [],
+        "persist": "clear",
+    }
+
+
 async def finish(state: OperatorState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
     """写回跨轮状态（Redis），产出骨架要的 state["result"]。"""
     ctx = _ctx(runtime)
@@ -605,6 +624,8 @@ async def finish(state: OperatorState, runtime: Runtime[AgentRun]) -> dict[str, 
     spec = SPEC_BY_INTENT.get(state.get("flow_intent") or "")
     if state.get("route") == "confirm":
         action: str | None = CONFIRM_ACTION
+    elif state.get("route") == "cancel":
+        action, spec = None, None  # 取消不对应任何业务接口，也不再回显参数
     else:
         action = spec.action if spec else None
     extras = {

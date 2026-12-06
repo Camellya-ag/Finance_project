@@ -3,6 +3,7 @@
     START → extract ─┬─ route=confirm → confirm ─┬─ accepted → accepted
                      │                           ├─ reject   → reject
                      │                           └─ 没有待确认 → no_pending
+                     ├─ route=cancel → cancel（作废本人经办的待确认令牌，清空跨轮状态）
                      ├─ route=unknown → clarify
                      └─ route=intent / select → authorize ─┬─ reject → reject
                                                            └─ resolve_customer ─┬─ ask → ask_more_info
@@ -37,6 +38,7 @@ OUTPUT_NODES = (
     "reject",
     "clarify",
     "no_pending",
+    "cancel",
 )
 
 
@@ -64,10 +66,11 @@ def build_operator_graph() -> StateGraph:
     g.add_node("reject", nodes.reject)
     g.add_node("clarify", nodes.clarify)
     g.add_node("no_pending", nodes.no_pending)
+    g.add_node("cancel", nodes.cancel)
     g.add_node("finish", nodes.finish)
 
     g.add_edge(START, "extract")
-    g.add_conditional_edges("extract", nodes.route_after_extract, ["confirm", "clarify", "authorize"])
+    g.add_conditional_edges("extract", nodes.route_after_extract, ["confirm", "cancel", "clarify", "authorize"])
     g.add_conditional_edges("confirm", nodes.route_after_confirm, ["accepted", "reject", "no_pending"])
     g.add_conditional_edges("authorize", _by_outcome({"reject": "reject"}, "resolve_customer"), ["reject", "resolve_customer"])
     g.add_conditional_edges(

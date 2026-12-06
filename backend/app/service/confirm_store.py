@@ -107,6 +107,30 @@ return {2, raw}
 """
 
 
+# 作废（用户说"取消"）：与 CONSUME 同样先比对经办人，一致才删除记录，并清掉会话元数据里指向它的字段
+# KEYS[1]=confirm:{token}  ARGV[1]=操作人 user_id  ARGV[2]=令牌  ARGV[3]=会话字段名
+# 返回 0=不存在  1=不是经办人（记录保留）  2=已删除
+_REVOKE_LUA = """
+local raw = redis.call('GET', KEYS[1])
+if not raw then
+  return 0
+end
+local rec = cjson.decode(raw)
+if tostring(rec['operator_id']) ~= ARGV[1] then
+  return 1
+end
+redis.call('DEL', KEYS[1])
+local sid = rec['session_id']
+if type(sid) == 'string' and sid ~= '' then
+  local mk = 'session:' .. sid .. ':meta'
+  if redis.call('HGET', mk, ARGV[3]) == ARGV[2] then
+    redis.call('HDEL', mk, ARGV[3])
+  end
+end
+return 2
+"""
+
+
 def new_token() -> str:
     """32 个 URL 安全字符（192 位随机数）。"""
     return secrets.token_urlsafe(24)
@@ -165,6 +189,12 @@ class ConfirmStore:
         if isinstance(raw, bytes):
             raw = raw.decode()
         return ConfirmRecord.model_validate(json.loads(raw))
+
+    async def revoke(self, token: str, operator_id: int) -> bool:
+        """作废待确认记录（2026-12-06 补：对话里说"取消"）。只有原经办人能作废；返回是否真的删掉了一条。"""
+        script = self.redis.register_script(_REVOKE_LUA)
+        res = await script(keys=[confirm_key(token)], args=[str(operator_id), token, SESSION_TOKEN_FIELD])
+        return int(res) == 2
 
     async def latest_token(self, session_id: str) -> str | None:
         """会话里最新的待确认令牌（对话里说"确认"时，Agent 先校验会话归属，再用它调用确认）。"""

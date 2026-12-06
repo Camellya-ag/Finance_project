@@ -115,6 +115,34 @@ async def test_confirm_without_pending_gives_hint(ow, chat, llm):
     assert await txn_count(ow, "cust1") == 0
 
 
+async def test_cancel_revokes_pending_then_confirm_does_nothing(ow, chat, llm):
+    """2026-12-06 补：说"取消"作废待确认令牌、清空状态；之后说"确认"或带旧令牌都不执行。"""
+    sid = new_sid()
+    pc = await _pending(chat, llm, ow, sid)
+    calls = len(llm.calls)
+    r = (await chat("advisor1", "取消", sid=sid)).to_data()
+    assert r["intent"] == "取消" and r["status"] == "need_more_info" and r["reply"] == "已取消，本次没有办理任何业务。"
+    assert r["action"] is None and r["pending_confirm"] is None
+    assert len(llm.calls) == calls  # "取消"不经过 LLM
+    assert not await ConfirmStore().exists(pc["confirm_token"])
+    assert await ConfirmStore().latest_token(sid) is None
+    r = (await chat("advisor1", "确认", sid=sid)).to_data()
+    assert r["status"] == "need_more_info" and "没有待确认" in r["reply"]
+    r = (await chat("advisor1", "确认", sid=sid, confirm_token=pc["confirm_token"])).to_data()
+    assert r["status"] == "rejected" and r["code"] == 400
+    assert await txn_count(ow, "cust1") == 0
+
+
+async def test_cancel_cannot_revoke_someone_elses_token(ow, world, chat, llm):
+    sid = new_sid()
+    pc = await _pending(chat, llm, ow, sid)
+    assert not await ConfirmStore().revoke(pc["confirm_token"], world.users["advisor2"].id)
+    assert await ConfirmStore().exists(pc["confirm_token"])  # 别人作废不了
+    r = (await chat("advisor2", "取消", sid=new_sid())).to_data()
+    assert r["reply"] == "当前没有正在办理的业务，不需要取消。"
+    assert await ConfirmStore().exists(pc["confirm_token"])
+
+
 async def test_expired_confirmation_is_not_executed(ow, chat, llm):
     sid = new_sid()
     pc = await _pending(chat, llm, ow, sid)

@@ -41,17 +41,26 @@ HISTORY_MESSAGES = 6  # 带进提示词的最近上文条数（3 轮）
 SELECTION_MAX_CHARS = 20  # 超过这个长度的回复不当作"选候选"，交给 LLM（避免把新指令里的数字误当尾号）
 
 _CONFIRM_RE = re.compile(r"^(?:我)?(?:确认|确定)(?:办理|提交|执行|无误)?(?:了|的)?[。.!！~～\s]*$")
+_CANCEL_RE = re.compile(
+    r"^(?:我)?(?:取消|撤销|不办了?|不要了|算了|放弃)(?:吧|了)?(?:办理|这笔|这个|操作|申请)?(?:吧|了)?[。.!！~～\s]*$"
+)
 _ORDINALS = {"一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
 _ORDINAL_RE = re.compile(r"第\s*([0-9]{1,2}|[一二两三四五六七八九十])\s*(?:个|位|款|项|条|号)?")
 _BARE_INDEX_RE = re.compile(r"^(?:选|要|就)?\s*([0-9]{1,2}|[一二两三四五六七八九十])\s*(?:个|位|款|号)?\s*(?:吧)?[。.!！\s]*$")
 _TAIL_RE = re.compile(r"(?<!\d)(\d{4})(?!\d)")
 
 CONFIRM_INTENT = "确认"
+CANCEL_INTENT = "取消"
 UNKNOWN_INTENT = "clarify"
 
 
 def is_confirm_text(text: str) -> bool:
     return bool(_CONFIRM_RE.match((text or "").strip()))
+
+
+def is_cancel_text(text: str) -> bool:
+    """整句只表达"取消"（取消、不办了、算了、撤销……），不经 LLM。夹带新指令的句子交给 LLM 理解。"""
+    return bool(_CANCEL_RE.match((text or "").strip()))
 
 
 def _ordinal(token: str) -> int:
@@ -168,7 +177,7 @@ async def call_tools(
 # ---------------------------------------------------------------------------
 @dataclass
 class Understanding:
-    route: str  # confirm / select / intent / unknown
+    route: str  # confirm / cancel / select / intent / unknown
     intent: str  # 本轮意图名：确认、clarify 或 8 种意图之一
     args: dict[str, Any] = field(default_factory=dict)  # route=intent：本轮抽到的参数
     picked: dict[str, Any] | None = None  # route=select：选中的候选
@@ -186,6 +195,8 @@ async def understand(
     confirm_token: str | None,
 ) -> Understanding:
     msg = (message or "").strip()
+    if not confirm_token and is_cancel_text(msg):
+        return Understanding("cancel", CANCEL_INTENT)
     if confirm_token or is_confirm_text(msg):
         return Understanding("confirm", CONFIRM_INTENT)
 

@@ -424,8 +424,8 @@ function pickCandidate(c) {
   else send(`选择第${c.index}个`)
 }
 
-// "确认"带 confirm_token 走对话入口（API 第五节）；"取消"只作废本地卡片，
-// 服务端令牌留在 Redis 里自然过期（没有取消接口）。
+// "确认"带 confirm_token 走对话入口（API 第五节）；"取消"作废本地卡片，并发一句"取消"，
+// 服务端据此作废本人经办的待确认令牌、清空本流程状态（2026-12-06 补）。卡片已过期时只作废本地卡片。
 function opConfirm(block) {
   if (block.acted || opExpired(block) || streaming.value) return
   block.acted = true
@@ -435,6 +435,7 @@ function opCancel(block) {
   if (block.acted || streaming.value) return
   block.acted = true
   emit('decline', block)
+  if (!opExpired(block)) send('取消')
 }
 
 defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send })

@@ -9,7 +9,7 @@ import pytest
 
 from app.ai.agents.operator import OperatorAgent
 from app.ai.workflows.operator import build_operator_graph
-from app.ai.workflows.operator.extract import is_confirm_text, pick_candidate, restore_placeholders
+from app.ai.workflows.operator.extract import is_cancel_text, is_confirm_text, pick_candidate, restore_placeholders
 from app.ai.workflows.operator.nodes import idempotency_key
 from app.ai.workflows.operator.tools import (
     INTENT_SPECS,
@@ -103,6 +103,15 @@ def test_confirm_text(text):
 @pytest.mark.parametrize("text", ["确认一下张三的手机号", "不确认", "先别确认", "", "好的"])
 def test_not_confirm_text(text):
     assert not is_confirm_text(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("取消", True), ("取消吧", True), ("不办了", True), ("算了", True), ("撤销这笔", True), ("我取消", True),
+     ("取消张三的申购，改成赎回", False), ("确认", False), ("", False)],
+)
+def test_cancel_text(text, expected):
+    assert is_cancel_text(text) is expected
 
 
 def test_pick_candidate():

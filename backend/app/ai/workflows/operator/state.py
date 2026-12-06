@@ -27,7 +27,7 @@ STATE_FIELD = "operator_state"
 
 # 等待用户的什么：补参数、选客户、选产品、二次确认
 Awaiting = Literal["slot", "customer", "product", "confirm"]
-Route = Literal["confirm", "select", "intent", "unknown"]
+Route = Literal["confirm", "cancel", "select", "intent", "unknown"]
 
 FLOW_KEYS: tuple[str, ...] = (
     "flow_intent",  # 正在办理的意图（中文，见 tools.INTENT_SPECS）
