@@ -20,7 +20,6 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5173,
     // 前后端同源：/api 代理到本地后端，不配 CORS。
-    // VITE_USE_MOCK=true 时不发请求，代理配置不影响 Mock 模式。
     proxy: {
       '/api': {
         target: backendTarget,

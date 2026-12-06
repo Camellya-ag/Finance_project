@@ -1,35 +1,17 @@
 # 智能财富管家 · Vue 3 前端
 
-高保真原型，同时可直接作为正式前端继续演进。所有页面只调用 `src/api/index.js`，通过 `VITE_USE_MOCK` 切换本地 Mock 与真实后端，**两种模式下页面代码完全相同**。
+所有页面只调用 `src/api/index.js`，直连真实后端；Mock 代码已在 D9 全部删除（OQ-36），构建产物只产出真实模式。
 
 ## 启动方式
 
-### 方式一：Mock 模式（默认，无需后端）
+### 开发（对接本地后端）
 
 ```bash
 npm install
 npm run dev
 ```
 
-访问 `http://127.0.0.1:5173/`。未设置 `VITE_USE_MOCK` 时按 `true` 处理，所有请求由 `src/api/mock/` 应答，返回结构与真实接口一致：`{ code, message, data, trace_id }`。
-
-### 方式二：对接真实后端
-
-在项目根目录创建 `.env.local`：
-
-```dotenv
-VITE_USE_MOCK=false
-VITE_API_BASE_URL=/api
-VITE_DEMO_SWITCH=false
-```
-
-启动后端（默认 `http://127.0.0.1:8010`），然后：
-
-```bash
-npm run dev
-```
-
-开发期 Vite 把 `/api` 代理到后端，前后端同源，不需要配置 CORS。代理目标可用 `VITE_BACKEND_TARGET` 覆盖：
+启动后端（默认 `http://127.0.0.1:8010`）后访问 `http://127.0.0.1:5173/`。开发期 Vite 把 `/api` 代理到后端，前后端同源，不需要配置 CORS。代理目标可用 `VITE_BACKEND_TARGET` 覆盖：
 
 ```dotenv
 VITE_BACKEND_TARGET=http://127.0.0.1:8010
@@ -37,9 +19,9 @@ VITE_BACKEND_TARGET=http://127.0.0.1:8010
 
 > Git Bash 下如果用命令行传 `VITE_API_BASE_URL=/api`，需要加 `MSYS_NO_PATHCONV=1`，否则 `/api` 会被转换成 Windows 路径。
 
-身份只取自后端登录响应：兼容 `access_token`/`token`、`employee_role`/`role`，不要求后端 Token 必须能被前端解析。Token 与最小会话信息存在 `sessionStorage`；401 统一清除，403 只提示。
+身份只取自后端登录响应：兼容 `access_token`/`token`、`employee_role`/`role`，不要求后端 Token 必须能被前端解析。Token 与最小会话信息存在 `sessionStorage`；401 统一清除，403 只提示。切换角色必须退出后重新登录，没有免密切换。
 
-### 方式三：生产构建（后端挂载 dist）
+### 生产构建（后端挂载 dist）
 
 ```bash
 npm run build
@@ -47,27 +29,24 @@ npm run build
 
 把生成的 `dist/` 交给后端作为静态目录挂载，页面与接口同端口。构建产物使用相对资源路径，不需要额外配置。
 
-## 演示账号
+## 测试账号
 
-统一初始密码：`Test@1234`
+真实后端种子账号（`backend/scripts/seed_data.py`），统一初始密码：`Test@1234`。登录页有按角色分组的快捷登录。
 
-| 账号 | 角色 | 说明 |
-| --- | --- | --- |
-| `wangjg` / `chenxl` | 客户 | 只能查看本人数据，金额不掩码 |
-| `linxiao` / `guming` | 理财顾问 | 名下客户、推荐、申购赎回、风评 |
-| `zhoumin` / `wuqian` | 客户经理 | 名下客户、转账、信息更新、工单 |
-| `xutao` | 风控专员 | 预警处置、图谱、投顾只读 |
-| `chenmo` | 经营分析 | NL2SQL、图谱 |
-| `admin` | 管理员 | 知识库、全部客户 |
+| 账号 | 角色 |
+| --- | --- |
+| `customer_a` / `customer_b` | 客户（只能查看本人数据） |
+| `advisor_li` / `advisor_zhou` | 理财顾问 |
+| `manager_sun` / `manager_wu` | 客户经理 |
+| `risk_qian` | 风控专员 |
+| `analyst_zhao` | 内部员工（经营分析） |
+| `admin` | 管理员 |
 
 ## 环境变量
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `VITE_USE_MOCK` | `true` | `true` 走本地 Mock；`false` 走真实后端 |
 | `VITE_API_BASE_URL` | `/api` | 接口前缀 |
-| `VITE_DEMO_SWITCH` | `false` | 仅 Mock 模式下允许免密切换身份；真实后端模式强制关闭 |
-| `VITE_DEMO_TODAY` | 系统日期 | 覆盖“今天”，用于演示风评过期等时间边界 |
 | `VITE_BACKEND_TARGET` | `http://127.0.0.1:8010` | 开发期 `/api` 代理目标 |
 
 ## 前端约定
@@ -96,21 +75,9 @@ npm run build
 
 ## 验证
 
-Mock 模式下的可重复验证：
-
 ```bash
+npm test
 npm run build
-node .verify-a.mjs
 ```
 
-`.verify-a.mjs` 覆盖提示词 A 的 45 个用例（预警分级 9、风评边界 4、金额阈值 6、中文数字解析、客户映射、预警数据自洽）。页面上另有可点击的验收按钮：风控分级用例、风评一键验收、业务操作阈值边界与客户映射、意图测试集、SQL 安全用例。
-
-真实后端模式可用项目外的极简假后端做端到端验证：
-
-```bash
-PORT=8010 node D:/document/jingrong/output/fake-backend/server.mjs
-MSYS_NO_PATHCONV=1 VITE_USE_MOCK=false VITE_API_BASE_URL=/api \
-  VITE_BACKEND_TARGET=http://127.0.0.1:8010 npm run dev -- --port 5175
-```
-
-验证项包括：登录（不透明 Token）、客户目录、各角色页面渲染、知识库上传、预警处置、工单流转、SSE 两段流式输出与 XSS 纯文本渲染。
+`tests/api.test.mjs` 覆盖请求封装的端到端行为：业务码透传与金额字符串原样、Token 续约、401 清会话、403 保留会话、multipart 上传、SSE 的 UTF-8 跨包/CRLF/半帧/缺少 [DONE] 中断判定，以及风评、画像、图谱、数据分析各接口的路径与方法。不依赖 Mock，全部针对真实请求封装。

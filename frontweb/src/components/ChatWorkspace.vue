@@ -3,7 +3,7 @@ import { ref, nextTick, defineProps, defineExpose, defineEmits, computed, onUnmo
 import {
   FileText, Send, RotateCcw, ShieldAlert, CheckCircle2, Copy, Bot,
 } from 'lucide-vue-next'
-import api, { USE_MOCK } from '../api/index.js'
+import api from '../api/index.js'
 import { store } from '../store.js'
 import EChart from './EChart.vue'
 
@@ -124,7 +124,7 @@ const props = defineProps({
   color: { type: String, default: '#2f6bff' },
   initialMessages: { type: Array, default: () => [] },
   suggestions: { type: Array, default: () => [] },
-  // 页面只声明 Agent 类型，业务判断全部由后端（或 Mock 实现）完成
+  // 页面只声明 Agent 类型，业务判断全部由后端完成
   agentType: { type: String, default: 'customer' },
   // 兼容旧页面：仍在传 responder 时忽略它，避免模板报警告
   responder: { type: Function, default: null },
@@ -136,8 +136,8 @@ const emit = defineEmits(['confirm', 'decline', 'session-change', 'final-data', 
 
 const MAX_ROUNDS = 20
 function newSessionId() { return crypto.randomUUID() }
-const storageKey = 'jr_chat_' + (USE_MOCK ? 'mock' : 'live') + '_' + (store.user?.id || store.user?.username) + '_' + props.agentType
-const savedSession = USE_MOCK ? null : sessionStorage.getItem(storageKey)
+const storageKey = 'jr_chat_live_' + (store.user?.id || store.user?.username) + '_' + props.agentType
+const savedSession = sessionStorage.getItem(storageKey)
 const sessionId = ref(savedSession || newSessionId())
 const messages = ref(structuredClone(props.initialMessages))
 let activeController = null
@@ -180,8 +180,8 @@ function pushAssistant(blocks, time) {
   scrollBottom()
 }
 
-// 读取真实 SSE（Mock 模式下由 mockChatStream 模拟同样的事件序列）。
-// delta 逐段累加实现打字机效果；final 里服务端下发的 display_blocks 直接按纯文本渲染。
+// 读取服务端 SSE 流。
+// delta 逐段累加实现打字机效果；final 里服务端下发的结构化字段按纯文本渲染。
 // extra.confirmToken 只在业务操作页点"确认"卡片时携带（API 第五节：对话入口的二次确认）。
 async function send(text, extra) {
   const query = (text ?? input.value).trim()
@@ -199,15 +199,14 @@ async function send(text, extra) {
   let fullText = ''
   const requestSession = sessionId.value
   activeController = new AbortController()
-  if (!USE_MOCK) sessionStorage.setItem(storageKey, requestSession)
+  sessionStorage.setItem(storageKey, requestSession)
 
   const liveCustomerId = props.customerId === '' || props.customerId == null ? null : Number(props.customerId)
   const payload = {
     agent_type: props.agentType,
     session_id: sessionId.value,
     message: query,
-    ...(USE_MOCK ? { customer_id: store.customerId, role: store.role, user_name: store.user?.name || '' } : {}),
-    ...(USE_MOCK || !Number.isFinite(liveCustomerId) ? {} : { customer_id: liveCustomerId }),
+    ...(Number.isFinite(liveCustomerId) ? { customer_id: liveCustomerId } : {}),
     ...(extra?.confirmToken ? { confirm_token: extra.confirmToken } : {}),
     context: { page: props.agentType },
   }
@@ -223,107 +222,103 @@ async function send(text, extra) {
         scrollBottom()
       } else if (evt.event === 'final') {
         emit('final-data', d)
-        if (USE_MOCK && Array.isArray(d.display_blocks) && d.display_blocks.length) {
-          msg.blocks = d.display_blocks
-        } else {
-          if (d.reply) fullText = d.reply
-          msg.blocks = fullText ? [{ type: 'text', content: fullText }] : []
-          const sources = d.fallback ? [] : (d.source_references || d.sources || [])
-          if (sources.length) msg.blocks.push({ type: 'sources', items: sources.map((r) => ({ ...r, name: r.title && r.source ? `${r.title} · ${r.source}` : (r.title || r.source || '知识来源') })) })
-          // 数据分析 Agent：final 带实际执行的 SQL 与查询结果，解读已在正文里流式输出
-          if (d.sql || d.query_result) {
-            const columns = d.query_result?.columns || []
-            const rows = d.query_result?.rows || []
-            const chartable = sqlChartable(columns, rows)
-            msg.blocks.push({
-              type: 'sql',
-              sql: d.sql || '',
-              columns,
-              rows,
-              rowCount: d.query_result?.total_rows ?? rows.length,
-              limited: Boolean(d.query_result?.truncated),
-              cacheHit: d.cached,
-              // 分类 + 数值、2–30 行时在表格上方加图表，柱状/饼图可切换，默认柱状
-              chartable: chartable || null,
-              chartType: chartable ? 'bar' : '',
-            })
-          }
-          // 客服 Agent：交易进度明细，字段同 API 2.7，金额、份额是字符串
-          if (Array.isArray(d.transactions) && d.transactions.length) {
-            msg.blocks.push({ type: 'transactions', items: d.transactions })
-          }
-          // 投顾 Agent 专有字段（FR-405/FR-803）：结构化结果全部由服务端算好，页面只展示
-          if (Array.isArray(d.recommendations)) {
-            msg.blocks.push({
-              type: 'recommend',
-              items: d.recommendations,
-              reasoning: d.reasoning || '',
-              riskAlertNotice: d.risk_alert_notice || '',
-              reasonCode: d.reason_code || '',
-              ruleVersion: d.rule_version || '',
-            })
-          }
-          if (Array.isArray(d.holdings)) {
-            msg.blocks.push({
-              type: 'holdings',
-              items: d.holdings,
-              industries: Array.isArray(d.industry_distribution) ? d.industry_distribution : [],
-              markets: Array.isArray(d.markets) ? d.markets : [],
-            })
-          }
-          if (d.allocation && d.allocation.ratios) {
-            msg.blocks.push({ type: 'allocation', riskLevelCode: d.allocation.risk_level_code || '', ratios: d.allocation.ratios })
-          }
-          if (d.entities) {
-            msg.blocks.push({
-              type: 'compareInfo',
-              entities: d.entities,
-              commonHoldings: Array.isArray(d.common_holdings) ? d.common_holdings : [],
-              graphFacts: d.graph_facts ?? 0,
-              vectorHits: d.vector_hits ?? 0,
-            })
-          }
-          // 业务操作 Agent 专有字段（API 2.2/第四节）：按 status 追加结构化块。
-          // need_more_info 的正文就是追问，不额外加块；rejected 的正文就是原因，红色块只补 code。
-          if (props.agentType === 'operator' && d.status === 'need_disambiguation' && Array.isArray(d.candidates) && d.candidates.length) {
-            msg.blocks.push({ type: 'opCandidates', items: d.candidates })
-          }
-          if (props.agentType === 'operator' && d.status === 'pending_confirm' && d.pending_confirm) {
-            msg.blocks.push({
-              type: 'opConfirm',
-              summary: d.pending_confirm.summary || '',
-              token: d.pending_confirm.confirm_token || '',
-              expiresAt: Date.parse(d.pending_confirm.expires_at || '') || 0,
-              params: opParamRows(d.params),
-              acted: false,
-            })
-          }
-          if (props.agentType === 'operator' && d.status === 'accepted' && d.result) {
-            msg.blocks.push({
-              type: 'opResult',
-              action: d.action || '',
-              transactionNo: d.result.transaction_no || '',
-              transactionStatus: d.result.transaction_status || '',
-              confirmDate: d.result.confirm_date || '',
-              workOrderNo: d.result.work_order_no || '',
-              params: opParamRows(d.params),
-            })
-          }
-          if (props.agentType === 'operator' && d.status === 'rejected') {
-            msg.blocks.push({ type: 'opRejected', reason: fullText, code: d.code })
-          }
-          // 风控 Agent 专有字段（API 2.8/D7）：alerts 是列表（数组）或详情（对象），handled 是处置结果。
-          // 列表行可点开详情（emit 给页面）；编号掩码以结构化字段为准。
-          if (props.agentType === 'risk' && d.alerts) {
-            msg.blocks.push({
-              type: 'riskAlerts',
-              detail: Array.isArray(d.alerts) ? null : d.alerts,
-              items: Array.isArray(d.alerts) ? d.alerts : [],
-            })
-          }
-          if (props.agentType === 'risk' && d.handled) {
-            msg.blocks.push({ type: 'riskHandled', result: d.handled })
-          }
+        if (d.reply) fullText = d.reply
+        msg.blocks = fullText ? [{ type: 'text', content: fullText }] : []
+        const sources = d.fallback ? [] : (d.source_references || d.sources || [])
+        if (sources.length) msg.blocks.push({ type: 'sources', items: sources.map((r) => ({ ...r, name: r.title && r.source ? `${r.title} · ${r.source}` : (r.title || r.source || '知识来源') })) })
+        // 数据分析 Agent：final 带实际执行的 SQL 与查询结果，解读已在正文里流式输出
+        if (d.sql || d.query_result) {
+          const columns = d.query_result?.columns || []
+          const rows = d.query_result?.rows || []
+          const chartable = sqlChartable(columns, rows)
+          msg.blocks.push({
+            type: 'sql',
+            sql: d.sql || '',
+            columns,
+            rows,
+            rowCount: d.query_result?.total_rows ?? rows.length,
+            limited: Boolean(d.query_result?.truncated),
+            cacheHit: d.cached,
+            // 分类 + 数值、2–30 行时在表格上方加图表，柱状/饼图可切换，默认柱状
+            chartable: chartable || null,
+            chartType: chartable ? 'bar' : '',
+          })
+        }
+        // 客服 Agent：交易进度明细，字段同 API 2.7，金额、份额是字符串
+        if (Array.isArray(d.transactions) && d.transactions.length) {
+          msg.blocks.push({ type: 'transactions', items: d.transactions })
+        }
+        // 投顾 Agent 专有字段（FR-405/FR-803）：结构化结果全部由服务端算好，页面只展示
+        if (Array.isArray(d.recommendations)) {
+          msg.blocks.push({
+            type: 'recommend',
+            items: d.recommendations,
+            reasoning: d.reasoning || '',
+            riskAlertNotice: d.risk_alert_notice || '',
+            reasonCode: d.reason_code || '',
+            ruleVersion: d.rule_version || '',
+          })
+        }
+        if (Array.isArray(d.holdings)) {
+          msg.blocks.push({
+            type: 'holdings',
+            items: d.holdings,
+            industries: Array.isArray(d.industry_distribution) ? d.industry_distribution : [],
+            markets: Array.isArray(d.markets) ? d.markets : [],
+          })
+        }
+        if (d.allocation && d.allocation.ratios) {
+          msg.blocks.push({ type: 'allocation', riskLevelCode: d.allocation.risk_level_code || '', ratios: d.allocation.ratios })
+        }
+        if (d.entities) {
+          msg.blocks.push({
+            type: 'compareInfo',
+            entities: d.entities,
+            commonHoldings: Array.isArray(d.common_holdings) ? d.common_holdings : [],
+            graphFacts: d.graph_facts ?? 0,
+            vectorHits: d.vector_hits ?? 0,
+          })
+        }
+        // 业务操作 Agent 专有字段（API 2.2/第四节）：按 status 追加结构化块。
+        // need_more_info 的正文就是追问，不额外加块；rejected 的正文就是原因，红色块只补 code。
+        if (props.agentType === 'operator' && d.status === 'need_disambiguation' && Array.isArray(d.candidates) && d.candidates.length) {
+          msg.blocks.push({ type: 'opCandidates', items: d.candidates })
+        }
+        if (props.agentType === 'operator' && d.status === 'pending_confirm' && d.pending_confirm) {
+          msg.blocks.push({
+            type: 'opConfirm',
+            summary: d.pending_confirm.summary || '',
+            token: d.pending_confirm.confirm_token || '',
+            expiresAt: Date.parse(d.pending_confirm.expires_at || '') || 0,
+            params: opParamRows(d.params),
+            acted: false,
+          })
+        }
+        if (props.agentType === 'operator' && d.status === 'accepted' && d.result) {
+          msg.blocks.push({
+            type: 'opResult',
+            action: d.action || '',
+            transactionNo: d.result.transaction_no || '',
+            transactionStatus: d.result.transaction_status || '',
+            confirmDate: d.result.confirm_date || '',
+            workOrderNo: d.result.work_order_no || '',
+            params: opParamRows(d.params),
+          })
+        }
+        if (props.agentType === 'operator' && d.status === 'rejected') {
+          msg.blocks.push({ type: 'opRejected', reason: fullText, code: d.code })
+        }
+        // 风控 Agent 专有字段（API 2.8/D7）：alerts 是列表（数组）或详情（对象），handled 是处置结果。
+        // 列表行可点开详情（emit 给页面）；编号掩码以结构化字段为准。
+        if (props.agentType === 'risk' && d.alerts) {
+          msg.blocks.push({
+            type: 'riskAlerts',
+            detail: Array.isArray(d.alerts) ? null : d.alerts,
+            items: Array.isArray(d.alerts) ? d.alerts : [],
+          })
+        }
+        if (props.agentType === 'risk' && d.handled) {
+          msg.blocks.push({ type: 'riskHandled', result: d.handled })
         }
       } else if (evt.event === 'error') {
         emit('stream-error', { code: d.code ?? 500, message: d.message || '请求失败', trace_id: d.trace_id || '' })
@@ -354,7 +349,7 @@ function clear() {
   streaming.value = false
   typing.value = false
   sessionId.value = newSessionId()
-  if (!USE_MOCK) sessionStorage.removeItem(storageKey)
+  sessionStorage.removeItem(storageKey)
   messages.value = []
   input.value = ''
   truncated.value = false
@@ -362,7 +357,7 @@ function clear() {
 }
 
 async function restoreHistory() {
-  if (USE_MOCK || streaming.value || restoring.value) return
+  if (streaming.value || restoring.value) return
   restoring.value = true
   const currentSession = sessionId.value
   try {
@@ -481,18 +476,18 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send }
           </div>
           <div>
             <div class="chat-agent-name">{{ agentName }}</div>
-            <div class="chat-agent-status"><el-badge is-dot type="success" class="status-dot"><span class="status-dot-anchor"></span></el-badge> {{ streaming ? 'SSE 流式输出中…' : '在线' }} · {{ agentSubtitle || (USE_MOCK ? 'Mock 推理服务已就绪' : '客服服务已连接') }}</div>
+            <div class="chat-agent-status"><el-badge is-dot type="success" class="status-dot"><span class="status-dot-anchor"></span></el-badge> {{ streaming ? 'SSE 流式输出中…' : '在线' }} · {{ agentSubtitle || '客服服务已连接' }}</div>
           </div>
         </div>
         <div class="row" style="gap:8px">
           <el-tag size="small" type="info" effect="plain" :title="sessionId" class="mono">会话 {{ sessionId.slice(-8) }}</el-tag>
-          <el-button v-if="!USE_MOCK" size="small" :loading="restoring" :disabled="streaming" @click="restoreHistory">{{ restoring ? '恢复中…' : '恢复历史' }}</el-button>
+          <el-button size="small" :loading="restoring" :disabled="streaming" @click="restoreHistory">{{ restoring ? '恢复中…' : '恢复历史' }}</el-button>
           <el-button size="small" :disabled="restoring" @click="clear"><RotateCcw :size="13" style="margin-right:3px" />新会话</el-button>
         </div>
       </div></template>
 
       <div ref="bodyEl" class="chat-body">
-        <p class="chat-date">{{ USE_MOCK ? '今天 · 演示会话（所有回答均为 Mock 数据，归档前已脱敏）' : '当前会话 · 回复及知识来源均由服务端返回' }}</p>
+        <p class="chat-date">当前会话 · 回复及知识来源均由服务端返回</p>
         <div v-if="truncated" class="tiny muted mb-12">已超过 20 轮上下文窗口，最早轮次已截掉（FR-808）。</div>
 
         <div v-for="msg in messages" :key="msg.id" class="msg" :class="msg.role">

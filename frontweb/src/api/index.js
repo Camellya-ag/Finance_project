@@ -1,8 +1,5 @@
-// 页面只调用此 API 层；Mock 与真实模式均返回 { code, message, data, trace_id }。
-import { mockRequest, mockChatStream } from './mock/index.js'
-
+// 页面只调用此 API 层；统一返回 { code, message, data, trace_id }。
 export const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
-export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false'
 export const TOKEN_KEY = 'jr_demo_token'
 const SESSION_KEY = 'jr_demo_session'
 const TIMEOUT_MS = 15000
@@ -43,11 +40,6 @@ function buildUrl(path, query) {
 
 export async function request(path, options = {}) {
   const { method = 'GET', body, query, headers = {}, idempotencyKey, multipart = false, timeoutMs = TIMEOUT_MS } = options
-  if (USE_MOCK) {
-    const result = await mockRequest(path, { method, body, query, idempotencyKey })
-    notifyAuth(result?.code)
-    return result
-  }
   const h = { ...headers }
   if (!multipart) h['Content-Type'] = 'application/json; charset=utf-8'
   if (getToken()) h.Authorization = `Bearer ${getToken()}`
@@ -87,7 +79,6 @@ export async function request(path, options = {}) {
 
 // POST + fetch 读流：兼容 CRLF、UTF-8 跨包和半帧，收到 [DONE] 才算正常结束。
 export async function chatStream(payload, onEvent, signal) {
-  if (USE_MOCK) return mockChatStream(payload, onEvent, signal)
   const headers = { 'Content-Type': 'application/json; charset=utf-8' }
   if (getToken()) headers.Authorization = `Bearer ${getToken()}`
   const controller = new AbortController()

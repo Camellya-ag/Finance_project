@@ -6,8 +6,7 @@ import {
   Sparkles, Database, Activity, KeyRound,
 } from 'lucide-vue-next'
 import { store } from '../store'
-import { USE_MOCK } from '../api/index.js'
-import { ACCOUNTS, LIVE_ACCOUNTS, DEFAULT_PASSWORD } from '../data/auth'
+import { LIVE_ACCOUNTS, DEFAULT_PASSWORD } from '../data/auth'
 
 const router = useRouter()
 const route = useRoute()
@@ -16,7 +15,7 @@ const username = ref('')
 const password = ref('')
 const loading = ref(false)
 const error = ref(null)
-const accounts = USE_MOCK ? ACCOUNTS : LIVE_ACCOUNTS
+const accounts = LIVE_ACCOUNTS
 
 const features = [
   { icon: Sparkles, title: '5 类智能 Agent', desc: '客服 · 投顾 · 风控 · 数据分析 · 业务操作' },
@@ -25,7 +24,7 @@ const features = [
   { icon: Activity, title: '三层记忆体系', desc: '短期会话 · 中期画像 · 长期知识图谱' },
 ]
 
-// 快捷登录按角色分组：真实账号只有 title，Mock 账号有 role 字段；统一归纳成组名。
+// 快捷登录按角色分组：按头衔文本归纳成组名。
 // 匹配顺序固定：客户经理先于客户（客户经理头衔含「客户」二字），未知角色进「其他」。
 const ROLE_GROUP_ORDER = ['客户', '理财顾问', '客户经理', '风控', '内部员工', '管理员']
 function groupOf(a) {
@@ -104,9 +103,9 @@ async function submit() {
       </div>
 
       <div class="brand-bottom">
-        <el-tag :type="USE_MOCK ? 'warning' : 'success'" effect="dark" size="small" class="login-env-tag">
+        <el-tag type="success" effect="dark" size="small" class="login-env-tag">
           <el-badge is-dot type="success" class="status-dot"><span class="status-dot-anchor"></span></el-badge>
-          {{ USE_MOCK ? 'Mock 环境 · 所有数据均为演示样例' : '已连接后端 · 请使用已分配的账号登录' }}
+          已连接后端 · 请使用已分配的账号登录
         </el-tag>
         <span>v1.0 · 2026</span>
       </div>
@@ -117,7 +116,7 @@ async function submit() {
         <div class="login-heading">
           <div class="login-icon"><KeyRound :size="22" /></div>
           <h2>登录工作台</h2>
-          <p>{{ USE_MOCK ? '使用演示账号进入系统，登录后身份决定可见页面与可执行操作' : '使用真实账号登录，切换角色请退出后重新登录' }}</p>
+          <p>使用真实账号登录，切换角色请退出后重新登录</p>
         </div>
 
         <el-form class="login-form" label-position="top" size="large" @submit.prevent="submit">
@@ -161,7 +160,7 @@ async function submit() {
           </el-button>
         </el-form>
 
-        <el-divider class="login-divider">{{ USE_MOCK ? "演示账号快速登录" : "测试账号快速登录" }}</el-divider>
+        <el-divider class="login-divider">测试账号快速登录</el-divider>
 
         <div v-for="g in accountGroups" :key="g.label" class="account-group">
           <div class="account-group-label">{{ g.label }}</div>
@@ -178,13 +177,12 @@ async function submit() {
 
         <el-alert class="login-tip" type="info" :closable="false" show-icon>
           <template #title>
-            <span v-if="USE_MOCK">初始密码统一为 <b>{{ DEFAULT_PASSWORD }}</b>；采用 Mock JWT（HS256 · 24h），无 Token 返回 401，越权返回 403。</span>
-            <span v-else>点击账号直接登录，测试账号初始密码统一为 <b>{{ DEFAULT_PASSWORD }}</b>；权限由服务端校验。</span>
+            <span>点击账号直接登录，测试账号初始密码统一为 <b>{{ DEFAULT_PASSWORD }}</b>；权限由服务端校验。</span>
           </template>
         </el-alert>
       </div>
 
-      <div class="login-footer">XX科技 · 教学演示系统 · {{ USE_MOCK ? '不涉及真实资金与真实认证' : '不涉及真实资金' }}</div>
+      <div class="login-footer">XX科技 · 教学演示系统 · 不涉及真实资金</div>
     </el-col>
   </el-row>
 </template>

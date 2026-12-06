@@ -6,11 +6,9 @@ import { createServer } from 'vite'
 let server
 let apiModule
 const nativeFetch = globalThis.fetch
-const previousMode = process.env.VITE_USE_MOCK
 const storage = new Map()
 const events = []
 before(async () => {
-  process.env.VITE_USE_MOCK = 'false'
   globalThis.sessionStorage = {
     getItem: (key) => storage.get(key) || null,
     setItem: (key, value) => storage.set(key, value),
@@ -25,8 +23,6 @@ after(async () => {
   globalThis.fetch = nativeFetch
   delete globalThis.sessionStorage
   delete globalThis.window
-  if (previousMode === undefined) delete process.env.VITE_USE_MOCK
-  else process.env.VITE_USE_MOCK = previousMode
   await server?.close()
 })
 beforeEach(() => { storage.clear(); events.length = 0 })

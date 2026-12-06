@@ -9,8 +9,8 @@ import {
   ChevronRight, Bot, ClipboardList, BookOpen, Network,
   LogOut, ClipboardCheck,
 } from 'lucide-vue-next'
-import { store, ROLES } from './store'
-import { USE_MOCK, api } from './api/index.js'
+import { store } from './store'
+import { api } from './api/index.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -61,7 +61,7 @@ const navGroups = [
     items: [
       { path: '/customer-service', name: 'customer-service', label: '智能客服 Agent', icon: Headset },
       { path: '/advisor', name: 'advisor', label: '投顾助手 Agent', icon: Sparkles },
-      { path: '/risk', name: 'risk', label: '风控监测 Agent', icon: ShieldAlert, badge: USE_MOCK ? '3' : '' },
+      { path: '/risk', name: 'risk', label: '风控监测 Agent', icon: ShieldAlert },
       { path: '/analyst', name: 'analyst', label: '数据分析 Agent', icon: Database },
       { path: '/operator', name: 'operator', label: '业务操作 Agent', icon: ArrowLeftRight },
     ],
@@ -69,7 +69,7 @@ const navGroups = [
   {
     label: '业务对象',
     items: [
-      ...(!USE_MOCK ? [{ path: '/products', name: 'products', label: '产品目录与适当性', icon: BookOpen }] : []),
+      { path: '/products', name: 'products', label: '产品目录与适当性', icon: BookOpen },
       { path: '/profile', name: 'profile', label: '客户画像', icon: UsersRound },
       { path: '/assessment', name: 'assessment', label: '风险测评问卷', icon: ClipboardCheck },
       { path: '/graph', name: 'graph', label: '知识图谱', icon: Network },
@@ -97,7 +97,7 @@ let sinceTime = ''
 let pollTimer = null
 // 风控类通知（risk_alert / suspicious_intent）的 ref_id 是预警 ID，仅风控专员与管理员可跳转打开
 const canOpenAlert = computed(() => ['risk', 'admin'].includes(store.role))
-const showBell = computed(() => !USE_MOCK && store.isLoggedIn && store.isStaff)
+const showBell = computed(() => store.isLoggedIn && store.isStaff)
 
 function fmtNotifTime(iso) {
   if (!iso) return ''
@@ -208,9 +208,9 @@ function logout() {
       </el-menu>
 
       <div class="sidebar-footer">
-        <el-tag :type="USE_MOCK ? 'warning' : 'success'" effect="dark" size="small" class="env-tag">
+        <el-tag type="success" effect="dark" size="small" class="env-tag">
           <el-badge is-dot type="success" class="env-dot"><span class="env-dot-anchor"></span></el-badge>
-          <span v-if="!menuCollapsed">{{ USE_MOCK ? 'Mock 环境 · v1.0 原型' : '已连接后端' }}</span>
+          <span v-if="!menuCollapsed">已连接后端</span>
         </el-tag>
       </div>
     </el-aside>
@@ -226,22 +226,7 @@ function logout() {
             <ChevronsLeft v-if="!menuCollapsed" :size="15" />
             <ChevronsRight v-else :size="15" />
           </el-button>
-          <div v-if="store.demoSwitch" class="role-switch" title="仅演示：默认关闭，配置 VITE_DEMO_SWITCH=true 才显示">
-            <label>仅演示身份</label>
-            <el-select
-              :model-value="store.role"
-              size="small"
-              style="width: 168px"
-              aria-label="仅演示身份切换"
-              @change="store.switchRole"
-            >
-              <el-option v-for="r in ROLES" :key="r.key" :value="r.key" :label="`${r.label} · ${r.user}`" />
-            </el-select>
-          </div>
-          <el-badge v-if="USE_MOCK" is-dot>
-            <el-button circle title="通知" aria-label="通知" @click="store.notify('当前有 3 条待处理预警')"><Bell :size="15" /></el-button>
-          </el-badge>
-          <!-- 真实模式：员工通知铃铛，15 秒轮询本人通知；点开清零未读 -->
+          <!-- 员工通知铃铛，15 秒轮询本人通知；点开清零未读 -->
           <el-popover v-if="showBell" v-model:visible="notifOpen" placement="bottom-end" :width="360" trigger="click" @show="openNotifPanel">
             <template #reference>
               <el-badge :value="unreadCount" :hidden="!unreadCount" :max="99">

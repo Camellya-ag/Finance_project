@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import { Search, ShieldCheck } from 'lucide-vue-next'
-import api, { USE_MOCK } from '../api/index.js'
+import api from '../api/index.js'
 import { store } from '../store.js'
 
 const items = ref([])
@@ -21,7 +21,7 @@ const customerId = ref(store.role === 'customer' ? store.customerId : '')
 // OQ-38：内部员工（analyst）的产品目录不做适当性检查，不显示检查入口；真正的权限判定仍在后端。
 const canCheckSuitability = computed(() => store.role !== 'analyst')
 const filters = ref({ keyword: '', product_type: '', risk_level: '', status: '' })
-const types = USE_MOCK ? ['货币型', '债券型', '混合型', '股票型', '现金管理', '国债', 'QDII'] : ['货币基金', '债券基金', '混合基金', '股票基金', '银行理财', '保险产品', '信托产品', '结构性存款']
+const types = ['货币基金', '债券基金', '混合基金', '股票基金', '银行理财', '保险产品', '信托产品', '结构性存款']
 const riskTagType = { R1: 'success', R2: 'primary', R3: 'warning', R4: 'danger', R5: 'danger' }
 const reasons = {
   LEVEL_EXCEEDED: '产品风险等级高于客户可购买的最高等级',
@@ -36,13 +36,6 @@ function formatError(res) {
 }
 function formatReturn(v) {
   return v == null ? '—' : `${v}${String(v).includes('%') ? '' : '%'}`
-}
-function normalize(p) {
-  return USE_MOCK ? {
-    ...p, id: p.code, product_code: p.code, product_name: p.name,
-    product_type: p.type, risk_level: p.risk, expected_return: p.return,
-    min_amount: p.min, status: p.status || '在售',
-  } : p
 }
 const detailRows = computed(() => {
   if (!detail.value) return []
@@ -61,12 +54,11 @@ async function load() {
   loading.value = true
   listError.value = ''
   const query = { ...filters.value, page: page.value, page_size: pageSize.value }
-  if (USE_MOCK) { query.risk = query.risk_level; query.type = query.product_type }
   const res = await api.products(query)
   if (current !== listRequest) return
   loading.value = false
   if (res.code !== 200) { listError.value = formatError(res); items.value = []; total.value = 0; return }
-  items.value = (res.data?.items || []).map(normalize)
+  items.value = res.data?.items || []
   total.value = res.data?.total || 0
 }
 function search() { page.value = 1; load() }
@@ -94,12 +86,12 @@ async function open(p) {
   if (current !== detailRequest) return
   detailLoading.value = false
   if (res.code !== 200) { checkError.value = formatError(res); return }
-  detail.value = normalize(res.data)
+  detail.value = res.data
 }
 async function check() {
   if (!detail.value || checking.value) return
-  const id = USE_MOCK ? customerId.value : Number(customerId.value)
-  if (!id || (!USE_MOCK && (!Number.isSafeInteger(id) || id < 1))) {
+  const id = Number(customerId.value)
+  if (!id || !Number.isSafeInteger(id) || id < 1) {
     checkError.value = '请输入有效的客户 ID；服务端将检查客户归属。'
     return
   }
