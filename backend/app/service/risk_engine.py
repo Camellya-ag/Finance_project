@@ -49,7 +49,8 @@ from app.rules.config import get_rules_config
 from app.rules.context import OUT, TRANSFER
 from app.service import events as event_bus
 from app.service import workorder_trace as trace
-from app.service.risk_grading import ALERT_LEVEL_TO_DB, DB_TO_ALERT_LEVEL, Grade, grade
+from app.model.enums import ALERT_LEVEL_TO_DB, DB_TO_ALERT_LEVEL
+from app.service.risk_grading import Grade, grade
 from app.service.workorder_states import ALERT_TYPE, flow_entry, new_work_order_no
 
 logger = logging.getLogger("app.risk")
