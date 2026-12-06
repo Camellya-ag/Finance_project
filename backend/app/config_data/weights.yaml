@@ -20,6 +20,16 @@ rank_products:
   alert_penalty: 0.15       # 客户有未结案预警时，风险等级越高扣得越多
   held_penalty: 0.10        # 已持有的产品扣分，避免重复推荐
 
+# 记忆召回重排权重 memory_rerank（FR-704，需求 §6.4 FinalConfidenceRank）：4 个场景各 5 个因子。
+# semantic 语义相似度、timeliness 时效（半年半衰期指数衰减）、accuracy 历史准确率、base 基础置信分，
+# conflict 冲突惩罚（减法项）；取值与需求文档的 SCENARIO_WEIGHTS 一致。未知场景按"知识检索"。
+# 产品推荐重语义，风险研判重时效，所以同一组记忆在两个场景排第一的不同（FR-704 验收）。
+memory_rerank:
+  产品推荐: {semantic: 0.3, timeliness: 0.2, accuracy: 0.25, base: 0.15, conflict: 0.1}
+  风险研判: {semantic: 0.15, timeliness: 0.3, accuracy: 0.25, base: 0.2, conflict: 0.1}
+  客户画像: {semantic: 0.2, timeliness: 0.25, accuracy: 0.2, base: 0.25, conflict: 0.1}
+  知识检索: {semantic: 0.35, timeliness: 0.15, accuracy: 0.2, base: 0.2, conflict: 0.1}
+
 # 资产配置建议（FR-408，简版）：按客户风险等级给出比例，合计 100。
 # C2 的比例取自需求分析 FR-408 的示例（保守型：货币 30、债券 50、股票 10、现金 10），其余等级为演示用的估计值。
 allocation:
