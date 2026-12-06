@@ -132,7 +132,7 @@ const props = defineProps({
   // 员工代客户咨询：真实模式下传 customer_id（投顾等场景），不传给本人提问
   customerId: { type: [Number, String], default: null },
 })
-const emit = defineEmits(['confirm', 'decline', 'session-change', 'final-data', 'stream-error'])
+const emit = defineEmits(['confirm', 'decline', 'session-change', 'final-data', 'stream-error', 'alert-open'])
 
 const MAX_ROUNDS = 20
 function newSessionId() { return crypto.randomUUID() }
@@ -312,6 +312,18 @@ async function send(text, extra) {
           if (props.agentType === 'operator' && d.status === 'rejected') {
             msg.blocks.push({ type: 'opRejected', reason: fullText, code: d.code })
           }
+          // 风控 Agent 专有字段（API 2.8/D7）：alerts 是列表（数组）或详情（对象），handled 是处置结果。
+          // 列表行可点开详情（emit 给页面）；编号掩码以结构化字段为准。
+          if (props.agentType === 'risk' && d.alerts) {
+            msg.blocks.push({
+              type: 'riskAlerts',
+              detail: Array.isArray(d.alerts) ? null : d.alerts,
+              items: Array.isArray(d.alerts) ? d.alerts : [],
+            })
+          }
+          if (props.agentType === 'risk' && d.handled) {
+            msg.blocks.push({ type: 'riskHandled', result: d.handled })
+          }
         }
       } else if (evt.event === 'error') {
         emit('stream-error', { code: d.code ?? 500, message: d.message || '请求失败', trace_id: d.trace_id || '' })
@@ -436,6 +448,23 @@ function opCancel(block) {
   block.acted = true
   emit('decline', block)
   if (!opExpired(block)) send('取消')
+}
+
+// ---------- 风控 Agent 块辅助：级别颜色与文字同时显示（不只靠颜色），金额按字符串原样展示 ----------
+const RISK_LEVEL_TAG = { red: 'danger', yellow: 'warning', blue: 'primary' }
+const RISK_LEVEL_LABEL = { red: '红', yellow: '黄', blue: '蓝' }
+const RISK_ACTION_LABEL = { start: '开始处理', confirm: '确认', dismiss: '排除', report: '模拟报送' }
+function riskLevelTag(level) { return RISK_LEVEL_TAG[level] || 'info' }
+function riskLevelLabel(level) { return `${RISK_LEVEL_LABEL[level] || level || '—'}色` }
+function riskActionLabel(action) { return RISK_ACTION_LABEL[action] || action || '—' }
+function fmtRiskTime(iso) {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString('zh-CN', { hour12: false })
+}
+function openAlertBlock(alert) {
+  const id = alert?.alert_id
+  if (Number.isInteger(id) && id >= 1) emit('alert-open', id)
 }
 
 defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send })
@@ -826,6 +855,71 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send }
                 </template>
                 <span style="font-size:12px">{{ block.reason }}</span>
               </el-alert>
+
+              <!-- 风控 Agent：预警列表（数组）渲染表格，行可点开详情；详情（对象）渲染描述列表（API 2.8/D7） -->
+              <el-card v-else-if="block.type === 'riskAlerts'" shadow="never" class="msg-block" style="border-left:3px solid #dc2626">
+                <template #header>
+                  <div class="row small strong" style="color:#991b1b">待核查线索 · 结构化结果（编号掩码以此为准）</div>
+                </template>
+                <el-table v-if="block.items.length" :data="block.items" size="small" style="width:100%" :row-style="{ cursor: 'pointer' }" @row-click="openAlertBlock">
+                  <el-table-column label="编号" min-width="160">
+                    <template #default="{ row }"><span class="mono tiny">{{ row.alert_no }}</span></template>
+                  </el-table-column>
+                  <el-table-column label="客户" width="90">
+                    <template #default="{ row }">{{ row.customer?.customer_name || '—' }}</template>
+                  </el-table-column>
+                  <el-table-column label="级别" width="72" align="center">
+                    <template #default="{ row }"><el-tag size="small" :type="riskLevelTag(row.alert_level)">{{ riskLevelLabel(row.alert_level) }}</el-tag></template>
+                  </el-table-column>
+                  <el-table-column label="状态" width="86" align="center">
+                    <template #default="{ row }"><el-tag size="small" :type="row.status === '未处理' ? 'danger' : row.status === '处理中' ? 'warning' : row.status === '已确认' ? 'success' : 'info'">{{ row.status }}</el-tag></template>
+                  </el-table-column>
+                  <el-table-column label="时间" width="140" align="right">
+                    <template #default="{ row }"><span class="tiny">{{ fmtRiskTime(row.create_time) }}</span></template>
+                  </el-table-column>
+                  <el-table-column width="72">
+                    <template #default="{ row }"><el-button size="small" text type="primary" @click.stop="openAlertBlock(row)">详情</el-button></template>
+                  </el-table-column>
+                </el-table>
+                <el-descriptions v-else-if="block.detail" :column="1" border size="small">
+                  <el-descriptions-item label="编号"><span class="mono tiny">{{ block.detail.alert_no }}</span></el-descriptions-item>
+                  <el-descriptions-item label="客户">{{ block.detail.customer?.customer_name || '—' }}</el-descriptions-item>
+                  <el-descriptions-item label="类型">{{ block.detail.alert_type || '—' }} · {{ block.detail.alert_source || '规则命中' }}</el-descriptions-item>
+                  <el-descriptions-item label="级别">
+                    <el-tag size="small" :type="riskLevelTag(block.detail.alert_level)">{{ riskLevelLabel(block.detail.alert_level) }}</el-tag>
+                    <span class="tiny muted" style="margin-left:8px">置信度 {{ block.detail.confidence != null ? Number(block.detail.confidence).toFixed(2) : '—' }}</span>
+                  </el-descriptions-item>
+                  <el-descriptions-item v-if="block.detail.rule_ids?.length" label="命中规则"><span class="mono tiny">{{ block.detail.rule_ids.join('、') }}</span></el-descriptions-item>
+                  <el-descriptions-item label="状态">{{ block.detail.status }} · {{ block.detail.report_status || '未上报' }}</el-descriptions-item>
+                  <el-descriptions-item v-if="block.detail.trigger_detail?.hits?.length" label="触发明细">
+                    <div v-for="h in block.detail.trigger_detail.hits" :key="h.rule_id" class="tiny" style="padding:2px 0">· <b class="mono">{{ h.rule_id }}</b> {{ h.rule_name }}：{{ h.detail }}</div>
+                  </el-descriptions-item>
+                  <el-descriptions-item label="时间">{{ fmtRiskTime(block.detail.create_time) }} · 规则版本 {{ block.detail.rule_version || '—' }}</el-descriptions-item>
+                  <el-descriptions-item v-if="block.detail.work_order" label="关联工单"><span class="mono tiny">{{ block.detail.work_order.work_order_no }}</span> · {{ block.detail.work_order.status }}</el-descriptions-item>
+                  <el-descriptions-item v-if="block.detail.handle_result" label="处置结论"><span style="white-space:pre-wrap">{{ block.detail.handle_result }}</span></el-descriptions-item>
+                </el-descriptions>
+                <el-button v-if="block.detail?.alert_id" size="small" type="danger" plain style="margin-top:8px" @click="openAlertBlock(block.detail)">在风控页打开</el-button>
+              </el-card>
+
+              <!-- 风控 Agent：处置结果卡片（handled；报送一律注明模拟，OQ-17） -->
+              <el-card v-else-if="block.type === 'riskHandled'" shadow="never" class="msg-block">
+                <div class="row" style="align-items:flex-start">
+                  <CheckCircle2 :size="17" color="#16a34a" style="flex:0 0 17px;margin-top:2px" />
+                  <div style="flex:1">
+                    <div class="strong" style="color:#166534">处置完成 · {{ riskActionLabel(block.result.action) }}</div>
+                    <el-descriptions :column="1" border size="small">
+                      <el-descriptions-item label="预警编号"><span class="mono tiny">{{ block.result.alert_no }}</span></el-descriptions-item>
+                      <el-descriptions-item label="状态">{{ block.result.status || '—' }}</el-descriptions-item>
+                      <el-descriptions-item label="报送状态">
+                        {{ block.result.report_status || '未上报' }}<span v-if="block.result.report_status === '模拟报送'" class="tiny muted">（仅记录状态，未对接真实监管渠道）</span>
+                      </el-descriptions-item>
+                      <el-descriptions-item v-if="block.result.handle_result" label="处置结论"><span style="white-space:pre-wrap">{{ block.result.handle_result }}</span></el-descriptions-item>
+                      <el-descriptions-item v-if="block.result.handle_time" label="处置时间">{{ fmtRiskTime(block.result.handle_time) }}</el-descriptions-item>
+                      <el-descriptions-item v-if="block.result.work_order_no" label="关联工单"><span class="mono tiny">{{ block.result.work_order_no }}</span> · {{ block.result.work_order_status }}</el-descriptions-item>
+                    </el-descriptions>
+                  </div>
+                </div>
+              </el-card>
             </template>
             <div class="msg-time">{{ msg.time }}<span v-if="msg.streamed"> · SSE 流式输出 {{ msg.streaming ? '…' : (msg.completed ? '· [DONE]' : '· 已中断') }}</span></div>
           </div>

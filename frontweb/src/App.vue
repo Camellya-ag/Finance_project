@@ -10,7 +10,7 @@ import {
   LogOut, ClipboardCheck,
 } from 'lucide-vue-next'
 import { store, ROLES } from './store'
-import { USE_MOCK } from './api/index.js'
+import { USE_MOCK, api } from './api/index.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -87,6 +87,80 @@ const navGroups = [
 const visibleGroups = computed(() => navGroups
   .map((g) => ({ ...g, items: g.items.filter((i) => store.can(i.name)) }))
   .filter((g) => g.items.length > 0))
+
+// ---------- 通知铃铛（API 2.12，FR-803）：员工每 15 秒增量轮询本人通知；客户不显示 ----------
+const NOTIF_POLL_MS = 15000
+const notifications = ref([])
+const unreadCount = ref(0)
+const notifOpen = ref(false)
+let sinceTime = ''
+let pollTimer = null
+// 风控类通知（risk_alert / suspicious_intent）的 ref_id 是预警 ID，仅风控专员与管理员可跳转打开
+const canOpenAlert = computed(() => ['risk', 'admin'].includes(store.role))
+const showBell = computed(() => !USE_MOCK && store.isLoggedIn && store.isStaff)
+
+function fmtNotifTime(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString('zh-CN', { hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+}
+
+async function pollNotifications() {
+  if (!store.isLoggedIn || !store.isStaff) return
+  const res = await api.notificationsSince(sinceTime)
+  if (res.code !== 200 || !Array.isArray(res.data)) return  // 失败静默：下一轮再试，不打断使用
+  if (!res.data.length) return
+  // 返回按时间升序/乱序都有可能：统一按时间排序后截取，since 取最大一条
+  const items = [...res.data].sort((a, b) => String(a.create_time).localeCompare(String(b.create_time)))
+  // 去重（类型 + 引用 + 时间）：同秒写入的通知在下一轮增量里会重复出现，按服务端字段识别为同一条
+  const notifKey = (n) => `${n.type}|${n.ref_id}|${n.create_time}`
+  const seen = new Set(notifications.value.map(notifKey))
+  const fresh = items.filter((n) => !seen.has(notifKey(n)))
+  if (!sinceTime) {
+    // 首轮全量回填：作为最近通知列表展示，不计未读
+    notifications.value = items.filter((n, i) => items.findIndex((m) => notifKey(m) === notifKey(n)) === i).slice(-50)
+  } else {
+    if (!fresh.length) {
+      sinceTime = items[items.length - 1].create_time || sinceTime
+      return
+    }
+    notifications.value = [...notifications.value, ...fresh].slice(-50)
+    unreadCount.value += fresh.length
+    const latest = fresh[fresh.length - 1]
+    store.notify(`${latest.title}：${latest.customer || '—'}`)
+  }
+  sinceTime = items[items.length - 1].create_time || sinceTime
+}
+
+function startPolling() {
+  if (pollTimer) return
+  notifications.value = []
+  unreadCount.value = 0
+  sinceTime = ''
+  pollNotifications()
+  pollTimer = setInterval(pollNotifications, NOTIF_POLL_MS)
+}
+function stopPolling() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
+  sinceTime = ''
+  unreadCount.value = 0
+  notifications.value = []
+}
+
+watch(showBell, (on) => { on ? startPolling() : stopPolling() }, { immediate: true })
+onUnmounted(stopPolling)
+
+function openNotifPanel() {
+  unreadCount.value = 0
+}
+
+function clickNotification(n) {
+  unreadCount.value = 0
+  if (['risk_alert', 'suspicious_intent'].includes(n.type) && canOpenAlert.value && n.ref_id) {
+    notifOpen.value = false
+    router.push({ path: '/risk', query: { alert: n.ref_id } })
+  }
+}
 
 const currentTitle = computed(() => route.meta.title || '工作台')
 const currentGroup = computed(() => route.meta.group || '总览')
@@ -167,6 +241,40 @@ function logout() {
           <el-badge v-if="USE_MOCK" is-dot>
             <el-button circle title="通知" aria-label="通知" @click="store.notify('当前有 3 条待处理预警')"><Bell :size="15" /></el-button>
           </el-badge>
+          <!-- 真实模式：员工通知铃铛，15 秒轮询本人通知；点开清零未读 -->
+          <el-popover v-if="showBell" v-model:visible="notifOpen" placement="bottom-end" :width="360" trigger="click" @show="openNotifPanel">
+            <template #reference>
+              <el-badge :value="unreadCount" :hidden="!unreadCount" :max="99">
+                <el-button circle title="通知" aria-label="通知"><Bell :size="15" /></el-button>
+              </el-badge>
+            </template>
+            <div class="notif-panel">
+              <div class="row between" style="margin-bottom:8px">
+                <b class="small">通知 · 最近 {{ notifications.length }} 条</b>
+                <span class="tiny muted">每 15 秒轮询</span>
+              </div>
+              <el-empty v-if="!notifications.length" :image-size="48" description="暂无通知" />
+              <div
+                v-for="(n, i) in [...notifications].reverse()"
+                :key="i"
+                class="notif-item"
+                :class="{ clickable: ['risk_alert', 'suspicious_intent'].includes(n.type) && canOpenAlert && n.ref_id }"
+                @click="clickNotification(n)"
+              >
+                <div class="row between">
+                  <el-tag size="small" :type="n.type === 'risk_alert' ? 'danger' : n.type === 'suspicious_intent' ? 'warning' : 'info'" effect="plain">{{ n.title }}</el-tag>
+                  <span class="tiny muted">{{ fmtNotifTime(n.create_time) }}</span>
+                </div>
+                <div class="tiny mt-8" style="margin-top:5px">
+                  客户 {{ n.customer || '—' }}
+                  <template v-if="['risk_alert', 'suspicious_intent'].includes(n.type)">
+                    · 预警 #{{ n.ref_id }}<span v-if="canOpenAlert" class="muted">（点击打开）</span>
+                  </template>
+                  <template v-else-if="n.type === 'work_order_change'">· 工单 #{{ n.ref_id }}</template>
+                </div>
+              </div>
+            </div>
+          </el-popover>
           <div class="reduce-switch" title="开启后全站玻璃效果改为实底，刷新后保持">
             <label for="reduce-transparency-switch">减弱透明</label>
             <el-switch
@@ -205,6 +313,10 @@ function logout() {
 .env-tag { border: none; background: rgba(255,255,255,.08); color: rgba(255,255,255,.72); display: inline-flex; align-items: center; gap: 2px; }
 .env-dot :deep(.el-badge__content) { position: static; transform: none; border: none; box-shadow: 0 0 0 3px rgba(52,211,153,.18); }
 .env-dot-anchor { display: inline-block; width: 0; height: 10px; }
+.notif-panel { max-height: 420px; overflow-y: auto; }
+.notif-item { padding: 8px 6px; border-bottom: 1px dashed var(--border); border-radius: 6px; }
+.notif-item.clickable { cursor: pointer; }
+.notif-item.clickable:hover { background: var(--glass-content-bg); }
 .crumb-current { color: var(--navy-800); font-weight: 600; font-size: 14px; }
 .wealth-breadcrumb { font-size: 12.5px; }
 @media (max-width: 1180px) { .user-meta { display: none; } }
