@@ -625,6 +625,20 @@ FR-501 的 8 种意图，各自落到一个接口（OQ-07：后 4 种归到已�
 - "风评重做"生成工单并提示客户重新答题，真正的风评由客户本人或顾问提交问卷完成。
 - "可疑上报"需要指明是哪条预警，没指明时 Agent 追问。
 
+D6 实现时定的细节（`app/ai/agents/operator.py`、`app/ai/workflows/operator/`）：
+- **入口**：`/api/chat/operator` 是 `agent_type=operator` 的别名（2026-12-06 补上）。管理员和客户没有 `chat.operator`，在路由层就返回 403。
+- **工具参数**：工具参数里客户、产品用 `customer_name`、`product_name`，LLM 不知道编号，由服务端解析成 ID。投诉建议工单的 `biz_content` 由 `description` 拼成 `{"description", "source": "业务操作对话"}`。其余参数名与业务接口的请求模型一致。
+- **授权**：骨架只判 `chat.operator`，各意图的业务权限在子图里用 `policy.authorize` 判定，不通过时返回 `status=rejected`、`code=403`，HTTP 状态仍是 200。
+- **产品查询权限**：暂借 `order.purchase`，只有理财顾问有，集中在 `tools.PRODUCT_QUERY_PERMISSION` 一处，待新增 `product.query` 后替换。
+- **不编造参数**：金额、份额必须能在用户原话里找到出处（阿拉伯数字或中文数字，带"万""千"都算），找不到就视为编造、丢弃并追问。
+- **跨轮状态**：存在 `session:{id}:meta` 的 `operator_state` 字段（JSON），包括正在办理的意图、已抽到的参数、正在追问的槽位、候选、本流程的确认令牌和 `user_id`；读出时 `user_id` 与当前用户不一致就当没有。
+- **同名消歧**：同名客户最多取 20 人，逐个授权后列出前 10 位，候选显示掩码姓名和手机号后 4 位。查到但都不在名下时直接 403，不列候选。
+- **幂等键**：对话里直接受理时，幂等键是 `op:{session_id}:{turn_no}`，超过 64 位时用会话 ID 的哈希。
+- **可疑上报**：权限通过后返回 `status=rejected`、`code=null`，回复带上抽到的预警编号，说明风控模块上线后才能办理。
+- **专有字段**：`action`、`params`（按字段掩码）、`status`、`pending_confirm`、`result`、`candidates`、`code` 总是齐全，不适用的为空。
+- **流式输出**：SSE 的 `final` 事件会带上业务操作的 `pending_confirm`；其他 Agent 没有这个字段时为 null。
+- **占位符还原**：真实评测中 DeepSeek 常把 `<CUST_2>` 写成 `CUST_2`，业务操作在还原前先补齐尖括号。转账收款方的户名不在客户表里，目前送 LLM 时是明文。
+
 ---
 
 ## 五、二次确认的两种入口
