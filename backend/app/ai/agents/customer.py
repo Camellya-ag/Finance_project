@@ -32,6 +32,7 @@ from app.ai.agents.base import (
     history_as_messages,
 )
 from app.ai.agents.registry import register_agent
+from app.ai.memory.short_term import meta_key
 from app.ai.prompts import customer as prompts
 from app.ai.workflows.customer_graph import (
     ALL_LABELS,
@@ -42,9 +43,13 @@ from app.ai.workflows.customer_graph import (
     KNOWLEDGE_INTENTS,
     NEED_CUSTOMER_TEXT,
     WRITE_INTENT,
+    _checked_target,
     build_customer_handler_graph,
+    suspicious_topic,
 )
 from app.core.security.policy import CustomerResource
+from app.model.events import SuspiciousIntentPayload
+from app.service.risk_engine import RiskEngine
 
 __all__ = [
     "ALL_LABELS",
@@ -124,6 +129,28 @@ class CustomerAgent(AgentBase):
     def get_handler(self, intent: str) -> Handler:
         raise NotImplementedError("客服 Agent 的处理由 build_handler_graph() 的子图完成，不走 get_handler")
 
+    async def _record_suspicious(self, ctx: AgentContext) -> None:
+        from app.ai.workflows import customer_graph
+
+        topic = suspicious_topic(ctx.message)
+        customer_id = _checked_target(ctx)
+        if not topic or customer_id is None:
+            return
+        redis = ctx.agent.memory.redis
+        key = meta_key(ctx.request.session_id)
+        count = await redis.hincrby(key, "suspicious_intent_count", 1)
+        if count == 3:
+            try:
+                alert = await RiskEngine(ctx.db).record_suspicious_intent(customer_id, ctx.request.session_id, topic)
+                await customer_graph.publish_event("suspicious_intent", "customer", SuspiciousIntentPayload(
+                    alert_id=alert.id, customer_id=customer_id, session_id=ctx.request.session_id,
+                    topic=topic, count=count,
+                ))
+            except Exception:  # noqa: BLE001 - 留待下一次重试
+                await ctx.db.rollback()
+                await redis.hincrby(key, "suspicious_intent_count", -1)
+                logger.exception("可疑意图记录失败")
+
     # -- 意图分类 ----------------------------------------------------------------
     async def classify_intent(self, ctx: AgentContext) -> IntentResult:
         parser = PydanticOutputParser(pydantic_object=IntentOutput)
@@ -146,7 +173,11 @@ class CustomerAgent(AgentBase):
             )
         except OutputParserException:  # JSON 解析或字段校验失败：不猜，按低置信度追问
             logger.warning("意图分类输出无法解析为 JSON")
-            return IntentResult(name="未知", confidence=0.0)
+            out = IntentOutput()
+        try:
+            await self._record_suspicious(ctx)
+        except Exception:  # noqa: BLE001 - 留痕失败不阻断客服回复
+            logger.exception("可疑意图计数失败")
         if out.intent not in ALL_LABELS:
             return IntentResult(name="未知", confidence=0.0, clarify_question=out.clarify_question or None)
         return IntentResult(

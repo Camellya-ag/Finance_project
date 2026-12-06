@@ -316,9 +316,16 @@ async def test_list_scope(client, world, login_as, make_order):
 
     async def visible_ids(key: str, **params) -> set[int]:
         h = await login_as(key)
-        resp = await client.get("/api/workorder/list", params=params, headers=h)
-        assert resp.status_code == 200, resp.text
-        return {item["id"] for item in resp.json()["data"]["items"]}
+        ids = set()
+        page = 1
+        while True:
+            resp = await client.get("/api/workorder/list", params={**params, "page": page, "page_size": 100}, headers=h)
+            assert resp.status_code == 200, resp.text
+            data = resp.json()["data"]
+            ids.update(item["id"] for item in data["items"])
+            if page * 100 >= data["total"] or not data["items"]:
+                return ids
+            page += 1
 
     ids_a1 = await visible_ids("advisor1")
     assert o1.id in ids_a1 and o4.id in ids_a1  # 名下客户的工单
@@ -333,7 +340,7 @@ async def test_list_scope(client, world, login_as, make_order):
     assert o1.id in ids_m1 and o3.id not in ids_m1
 
     ids_risk = await visible_ids("risk")
-    assert ids_risk == {o4.id}  # 风控专员只看可疑交易上报
+    assert ids_risk & {o1.id, o2.id, o3.id, o4.id} == {o4.id}  # 风控专员只看可疑交易上报
 
     ids_admin = await visible_ids("admin")
     assert {o1.id, o2.id, o3.id, o4.id} <= ids_admin  # 管理员看全部

@@ -47,7 +47,6 @@ CANCELLED_TEXT = "已取消，本次没有办理任何业务。"
 NOTHING_TO_CANCEL = "当前没有正在办理的业务，不需要取消。"
 CONFIRM_EXPIRED = "确认已失效，请重新发起。"
 REJECTED_TEXT = "未受理：{reason}"
-SUSPICIOUS_REPORT_UNAVAILABLE = "可疑上报将在风控模块上线后可用。本次未执行上报（预警编号 {alert_id}）。"
 
 PRODUCT_QUERY_TEXT = "找到 {total} 款产品，列出前 {n} 款。"
 PRODUCT_QUERY_EMPTY = "没有找到符合条件的产品。"

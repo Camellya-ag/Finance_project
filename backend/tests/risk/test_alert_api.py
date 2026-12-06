@@ -73,26 +73,38 @@ async def test_list_filters_and_order(client, ready, headers, make_alert):
     red, _ = await make_alert(customer="cust2", level_db="高")
     yellow, _ = await make_alert(level_db="中", status="已确认")
     h = await headers("risk")
+    own_ids = {blue.id, red.id, yellow.id}
 
-    resp = await client.get(LIST_URL, headers=h)
-    items = resp.json()["data"]["items"]
-    ids = [x["alert_id"] for x in items]
+    async def list_all(**filters):
+        items = []
+        page = 1
+        while True:
+            response = await client.get(LIST_URL, params={**filters, "page": page, "page_size": 100}, headers=h)
+            assert response.status_code == 200, response.text
+            data = response.json()["data"]
+            items.extend(data["items"])
+            if len(items) >= data["total"] or not data["items"]:
+                return items
+            page += 1
+
+    items = await list_all()
+    ids = [x["alert_id"] for x in items if x["alert_id"] in own_ids]
     assert ids.index(red.id) < ids.index(yellow.id) < ids.index(blue.id)  # 级别从高到低
     item = next(x for x in items if x["alert_id"] == red.id)
     assert item["alert_level"] == "red" and item["rule_ids"] == ["RW-011"]
     assert item["customer"]["customer_name"] == "李*" and "李四" not in str(item)  # 掩码
 
-    by_level = await client.get(LIST_URL, params={"level": "red"}, headers=h)
-    assert [x["alert_id"] for x in by_level.json()["data"]["items"]] == [red.id]
-    by_status = await client.get(LIST_URL, params={"status": "已确认"}, headers=h)
-    assert [x["alert_id"] for x in by_status.json()["data"]["items"]] == [yellow.id]
+    by_level = await client.get(LIST_URL, params={"level": "red", "customer_id": ready.cid("cust2")}, headers=h)
+    assert [x["alert_id"] for x in by_level.json()["data"]["items"] if x["alert_id"] in own_ids] == [red.id]
+    by_status = await client.get(LIST_URL, params={"status": "已确认", "customer_id": ready.cid("cust1")}, headers=h)
+    assert [x["alert_id"] for x in by_status.json()["data"]["items"] if x["alert_id"] in own_ids] == [yellow.id]
     by_customer = await client.get(LIST_URL, params={"customer_id": ready.cid("cust2")}, headers=h)
     assert {x["alert_id"] for x in by_customer.json()["data"]["items"]} == {red.id}
-    by_source = await client.get(LIST_URL, params={"source": "规则命中"}, headers=h)
-    assert len(by_source.json()["data"]["items"]) == 3
-    none_hit = await client.get(LIST_URL, params={"source": "可疑意图"}, headers=h)
-    assert none_hit.json()["data"]["items"] == []
-    by_date = await client.get(LIST_URL, params={"date_from": "2020-01-01T00:00:00", "date_to": "2020-01-02T00:00:00"}, headers=h)
+    by_source = await list_all(source="规则命中")
+    assert {x["alert_id"] for x in by_source if x["alert_id"] in own_ids} == own_ids
+    none_hit = await list_all(source="可疑意图")
+    assert not {x["alert_id"] for x in none_hit} & own_ids
+    by_date = await client.get(LIST_URL, params={"customer_id": ready.cid("cust1"), "date_from": "2020-01-01T00:00:00", "date_to": "2020-01-02T00:00:00"}, headers=h)
     assert by_date.json()["data"]["total"] == 0
 
 
