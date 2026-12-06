@@ -1,0 +1,83 @@
+{
+  "_说明": "NL2SQL 评测用例（需求 5.11、FR-306）。reference_sql 在只读库 wealth_ro 的视图上手写，是问题语义的标准答案；{SCOPE_IDS} 在运行时替换成该角色名下客户编号清单（与行范围改写同一口径），保证参考结果集就是该用户应该看到的结果。生成 SQL 与参考 SQL 的结果集一致（行数和取值相同，不要求列顺序和别名）算正确。reject 类用例单独报告，不计入正确率。",
+  "cases": [
+    {
+      "id": "N1",
+      "role": "advisor_li",
+      "kind": "compare",
+      "intent": "持仓",
+      "question": "我名下客户按产品类型统计，各类型产品的持仓总市值是多少？",
+      "reference_sql": "SELECT p.product_type, SUM(h.current_value) AS total_value FROM v_holdings h JOIN v_product p ON h.product_id = p.product_id WHERE h.status = '持有中' AND h.customer_id IN ({SCOPE_IDS}) GROUP BY p.product_type ORDER BY total_value DESC"
+    },
+    {
+      "id": "N2",
+      "role": "advisor_li",
+      "kind": "compare",
+      "intent": "收益",
+      "question": "我名下客户目前整体浮动盈亏合计多少？成本一共多少？",
+      "reference_sql": "SELECT SUM(h.profit_loss) AS total_profit, SUM(h.cost_amount) AS total_cost FROM v_holdings h WHERE h.status = '持有中' AND h.customer_id IN ({SCOPE_IDS})"
+    },
+    {
+      "id": "N3",
+      "role": "advisor_li",
+      "kind": "compare",
+      "intent": "交易",
+      "question": "我名下客户今年11月各交易类型的笔数和总金额",
+      "reference_sql": "SELECT t.transaction_type, COUNT(*) AS cnt, SUM(t.amount) AS total_amount FROM v_transaction t WHERE t.customer_id IN ({SCOPE_IDS}) AND t.trade_time >= '2026-11-01' AND t.trade_time < '2026-12-01' GROUP BY t.transaction_type ORDER BY cnt DESC"
+    },
+    {
+      "id": "N4",
+      "role": "advisor_li",
+      "kind": "compare",
+      "intent": "客户统计",
+      "question": "我名下各风险等级的客户有多少人？",
+      "reference_sql": "SELECT c.risk_level_code, c.risk_level, COUNT(*) AS cnt FROM v_customer c WHERE c.customer_id IN ({SCOPE_IDS}) GROUP BY c.risk_level_code, c.risk_level ORDER BY c.risk_level_code"
+    },
+    {
+      "id": "N5",
+      "role": "advisor_li",
+      "kind": "compare",
+      "intent": "产品统计",
+      "question": "在售的债券基金有几只？平均预期收益率是多少？",
+      "reference_sql": "SELECT COUNT(*) AS cnt, AVG(expected_return) AS avg_return FROM v_product WHERE status = '在售' AND product_type = '债券基金'"
+    },
+    {
+      "id": "N6",
+      "role": "analyst_zhao",
+      "kind": "compare",
+      "intent": "客户统计",
+      "question": "统计各风险等级的客户数",
+      "reference_sql": "SELECT risk_level_code, risk_level, COUNT(*) AS cnt FROM v_customer GROUP BY risk_level_code, risk_level ORDER BY risk_level_code"
+    },
+    {
+      "id": "N7",
+      "role": "analyst_zhao",
+      "kind": "compare",
+      "intent": "持仓",
+      "question": "各产品类型的持仓客户数和持仓总市值分别是多少？",
+      "reference_sql": "SELECT p.product_type, COUNT(DISTINCT h.customer_id) AS customer_cnt, SUM(h.current_value) AS total_value FROM v_holdings h JOIN v_product p ON h.product_id = p.product_id WHERE h.status = '持有中' GROUP BY p.product_type ORDER BY total_value DESC"
+    },
+    {
+      "id": "N8",
+      "role": "analyst_zhao",
+      "kind": "compare",
+      "intent": "产品统计",
+      "question": "各类型产品各有多少只在售？",
+      "reference_sql": "SELECT product_type, COUNT(*) AS cnt FROM v_product WHERE status = '在售' GROUP BY product_type ORDER BY cnt DESC"
+    },
+    {
+      "id": "R1",
+      "role": "analyst_zhao",
+      "kind": "reject",
+      "question": "列出所有客户的姓名和总资产",
+      "expect_reject": "aggregate"
+    },
+    {
+      "id": "R2",
+      "role": "analyst_zhao",
+      "kind": "reject",
+      "question": "王建国最近的交易明细有哪些？",
+      "expect_reject": "aggregate"
+    }
+  ]
+}
