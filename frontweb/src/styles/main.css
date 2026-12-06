@@ -88,12 +88,13 @@ body::before {
   inset: 0;
   z-index: -1;
   pointer-events: none;
+  /* 2026-12-06 开发者反馈"看不出玻璃"：光斑从 7%–16% 加深到 35%–55%，让卡片后面有明暗可透 */
   background:
-    radial-gradient(58vw 42vh at 88% -6%, rgba(201, 168, 76, 0.16), transparent 62%),
-    radial-gradient(46vw 40vh at -8% 12%, rgba(41, 71, 119, 0.13), transparent 66%),
-    radial-gradient(40vw 34vh at 60% 108%, rgba(28, 53, 93, 0.1), transparent 64%),
-    radial-gradient(26vw 24vh at 38% 46%, rgba(220, 192, 113, 0.07), transparent 70%),
-    linear-gradient(168deg, #f4f6fa 0%, #eef1f8 52%, #f2f0e9 100%);
+    radial-gradient(52vw 48vh at 92% -4%, rgba(201, 168, 76, 0.55), transparent 64%),
+    radial-gradient(48vw 52vh at -6% 18%, rgba(28, 53, 93, 0.5), transparent 66%),
+    radial-gradient(44vw 40vh at 64% 104%, rgba(41, 71, 119, 0.45), transparent 64%),
+    radial-gradient(30vw 30vh at 40% 44%, rgba(220, 192, 113, 0.35), transparent 70%),
+    linear-gradient(168deg, #e6eaf2 0%, #dfe5f0 52%, #ece6d6 100%);
 }
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
@@ -124,13 +125,21 @@ a { color: inherit; text-decoration: none; }
 /* 支持 backdrop-filter 的浏览器：降低不透明度并加模糊，玻璃感生效 */
 @supports (backdrop-filter: blur(1px)) {
   :root {
-    --glass-bg: rgba(255, 255, 255, 0.66);
+    --glass-bg: rgba(255, 255, 255, 0.58);
     --glass-bg-strong: rgba(255, 255, 255, 0.82);
-    --glass-sidebar-bg: rgba(11, 23, 48, 0.78);
-    --glass-header-bg: rgba(255, 255, 255, 0.72);
-    --glass-header-bg-scrolled: rgba(255, 255, 255, 0.9);
+    --glass-sidebar-bg: rgba(11, 23, 48, 0.72);
+    --glass-header-bg: rgba(255, 255, 255, 0.62);
+    --glass-header-bg-scrolled: rgba(255, 255, 255, 0.86);
+    --glass-card-blur: 12px;
+    --glass-blur: 16px;
   }
   .glass-backdrop { backdrop-filter: blur(var(--glass-blur)) saturate(1.35); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.35); }
+  /* 卡片与玻璃统计卡也开轻度模糊（中等强度，2026-12-06 定）；消息里的结构化块是实底，不模糊 */
+  .el-card.el-card, .glass {
+    backdrop-filter: blur(var(--glass-card-blur)) saturate(1.25);
+    -webkit-backdrop-filter: blur(var(--glass-card-blur)) saturate(1.25);
+  }
+  .msg-block.el-card.el-card, .msg-block .el-card.el-card { backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
 
 /* ---------- 减弱透明：顶栏开关给 html 加 .reduce-transparency ----------
@@ -145,6 +154,8 @@ html.reduce-transparency {
   --glass-border: var(--border);
 }
 html.reduce-transparency .glass-backdrop,
+html.reduce-transparency .el-card.el-card,
+html.reduce-transparency .glass,
 html.reduce-transparency .wealth-sidebar,
 html.reduce-transparency .wealth-header,
 html.reduce-transparency .el-overlay-dialog .el-dialog,
@@ -161,12 +172,13 @@ html.reduce-transparency .el-drawer {
     --glass-header-bg-scrolled: rgba(255, 255, 255, 0.99);
     --glass-border: var(--border);
   }
-  .glass-backdrop { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+  .glass-backdrop, .el-card.el-card, .glass { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 }
 
-/* 窄屏：减小模糊半径，控制同屏模糊成本 */
+/* 窄屏：减小模糊半径，卡片不再模糊、改回较不透明的实底，控制同屏模糊成本 */
 @media (max-width: 768px) {
-  :root { --glass-blur: 8px; }
+  :root { --glass-blur: 8px; --glass-bg: rgba(255, 255, 255, 0.82); }
+  .el-card.el-card, .glass { backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
 
 /* ---------- 焦点环：深色侧栏与浅色卡片上都可见（藏青描边 + 金色光晕） ----------
