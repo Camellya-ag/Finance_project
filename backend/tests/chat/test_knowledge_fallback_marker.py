@@ -15,9 +15,15 @@ from tests.conftest import World, _add_user, login
 
 
 @pytest.mark.parametrize("stream", [False, True])
-@pytest.mark.parametrize("fallback", [False, True])
-async def test_knowledge_fallback_marker(llm, stream, fallback):
-    text = f"  {FALLBACK_MARKER}\n" if fallback else "根据资料，起投金额为1000元。"
+@pytest.mark.parametrize(
+    ("text", "fallback"),
+    [
+        ("根据资料，起投金额为1000元。", False),
+        (f"  {FALLBACK_MARKER}\n", True),
+        (f"资料不足 {FALLBACK_MARKER} 建议拨打热线", True),
+    ],
+)
+async def test_knowledge_fallback_marker(llm, stream, text, fallback):
     llm.main.answer = lambda _messages: text
     llm.main.stream_chunks = [text[:7], text[7:15], text[15:]]
     ctx = SimpleNamespace(llm=llm.client, masker=PlaceholderMasker(), stream=stream, add_degraded=lambda _: None)

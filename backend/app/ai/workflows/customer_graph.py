@@ -179,7 +179,7 @@ async def _generate(
     else:
         chain = prompt | model | _note_backup(ctx) | StrOutputParser()
         text = await chain.ainvoke(variables)
-    if check_fallback and text.strip() == prompts.FALLBACK_MARKER:
+    if check_fallback and prompts.FALLBACK_MARKER in text:
         return HandlerResult(text=FALLBACK_TEXT, extras={"fallback": True, "sources": []})
     return HandlerResult(text=text.strip() + suffix, source_references=refs, suggestions=suggestions, extras=extras)
 
