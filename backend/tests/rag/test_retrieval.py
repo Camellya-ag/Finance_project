@@ -79,12 +79,16 @@ async def test_faq_hit_fields_and_score(service, retriever):
     assert top.content.startswith("问：基金申购后多久确认?\n答：")
 
 
-async def test_short_question_ranks_matching_faq_first(service, retriever):
+@pytest.mark.parametrize("hybrid_enabled", [False, True], ids=["仅向量", "混合"])
+async def test_short_question_ranks_matching_faq_first(service, retriever, hybrid_enabled):
+    retriever._hybrid_enabled = hybrid_enabled
     await put_faq(service)
     out = await retriever.retrieve("基金申购后多久确认", collection="faq", min_score=0.1)
-    assert out.hits[0].chunk_index == 0
-    assert all(h.score is not None for h in out.hits)
-    assert [h.score for h in out.hits] == sorted((h.score for h in out.hits), reverse=True)
+    assert any(h.chunk_index == 0 for h in out.hits[:3])
+    if not hybrid_enabled:
+        assert out.hits[0].chunk_index == 0
+        assert all(h.score is not None for h in out.hits)
+        assert [h.score for h in out.hits] == sorted((h.score for h in out.hits), reverse=True)
 
 
 async def test_below_threshold_when_nothing_passes(service, retriever):
@@ -112,7 +116,20 @@ async def test_top_k_defaults_and_override(service, retriever):
     assert len((await retriever.retrieve("基金", collection="product", top_k=2, min_score=0.0)).hits) == 2
 
 
-async def test_all_collections_merged_and_sorted_by_score(service, retriever):
+@pytest.mark.parametrize("hybrid_enabled", [False, True], ids=["仅向量", "混合"])
+async def test_all_collections_merged_and_sorted_by_score(service, retriever, hybrid_enabled, monkeypatch):
+    import app.ai.rag.retrieval.retriever as retrieval_module
+
+    retriever._hybrid_enabled = hybrid_enabled
+    fused = []
+    original_fuse = retrieval_module.rrf_fuse
+
+    def record_fusion(*args, **kwargs):
+        result = original_fuse(*args, **kwargs)
+        fused[:] = result
+        return result
+
+    monkeypatch.setattr(retrieval_module, "rrf_fuse", record_fusion)
     await put_faq(service)
     await put(service, sections("产品"), ktype="产品说明")
     pol = await put(
@@ -121,8 +138,16 @@ async def test_all_collections_merged_and_sorted_by_score(service, retriever):
     q = "适当性\n产品风险等级必须小于或等于客户风险承受能力，否则需要二次确认。"
     out = await retriever.retrieve(q, min_score=0.0)
     assert out.hits[0].source_id == pol.id and out.hits[0].collection == "policy"
-    scores = [h.score for h in out.hits]
-    assert scores == sorted(scores, reverse=True)
+    if hybrid_enabled:
+        assert out.hits == fused[:5]
+        vector_sources = {h.source_id for h in out.hits if h.chunk_index is not None}
+        assert not any(h.source_id in vector_sources for h in out.hits if h.chunk_index is None)
+        assert len({(h.source_id, h.chunk_index) for h in out.hits if h.chunk_index is not None}) == sum(
+            h.chunk_index is not None for h in out.hits
+        )
+    else:
+        scores = [h.score for h in out.hits]
+        assert scores == sorted(scores, reverse=True)
     assert len({h.collection for h in out.hits}) >= 2  # 不同集合的命中合并在一起
     assert len(out.hits) <= 5
     assert len((await retriever.retrieve(q, min_score=0.0, top_k=2)).hits) == 2
@@ -147,7 +172,9 @@ async def test_default_scope_is_public_only(service, retriever):
 
 
 # ---------------------------------------------------------------- 版本切换
-async def test_version_switch_hides_old_chunks(service, retriever, db_session, redis_knowledge):
+@pytest.mark.parametrize("hybrid_enabled", [False, True], ids=["仅向量", "混合"])
+async def test_version_switch_hides_old_chunks(service, retriever, db_session, redis_knowledge, hybrid_enabled):
+    retriever._hybrid_enabled = hybrid_enabled
     key = new_key()
     old_text = "## 条款\n旧版规定：单笔转账限额五万元，超过需要书面申请。"
     new_text = "## 条款\n新版规定：单笔转账限额二十万元，超过需要双人复核。"
