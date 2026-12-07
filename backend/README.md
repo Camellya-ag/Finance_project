@@ -67,7 +67,7 @@ cd backend
 - 写库的测试都在一个外层事务里执行，结束时回滚，不留数据（自增 id 会跳号，属正常现象）。
 - 测试用 Redis 的 15 号库（`TEST_REDIS_URL` 可改），只清理自己写的 `perm:*` 键。
 - `test_entities_schema.py` 把 ORM 的每一列和 `information_schema` 对照；`test_seed_and_integrity.py`
-  执行 `sql/03_integrity_check.sql`，30 行都应为 0。
+  执行 `sql/03_integrity_check.sql`，33 行都应为 0。
 
 ## 配置
 

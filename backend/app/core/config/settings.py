@@ -17,8 +17,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # backend/app/core/config/settings.py → parents[4] 是仓库根
 REPO_ROOT = Path(__file__).resolve().parents[4]
 BACKEND_ROOT = REPO_ROOT / "backend"
-# 默认读仓库根的 .env。在 git worktree 里开发时，worktree 根目录没有 .env，
-# 用环境变量 WEALTH_ENV_FILE 指向主检出的 .env（开发计划 5.3）
+# 默认读仓库根的 .env。需要从别的目录读取时（例如 git worktree 里没有 .env），
+# 用环境变量 WEALTH_ENV_FILE 指向它
 ENV_FILE = Path(os.environ.get("WEALTH_ENV_FILE") or REPO_ROOT / ".env")
 
 

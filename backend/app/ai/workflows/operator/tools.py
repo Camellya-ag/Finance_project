@@ -23,7 +23,7 @@ _QUOTES = "\"'“”‘’「」『』"
 
 # 产品查询没有单独的权限码：permissions.yaml 里产品列表归 chat.customer（全部角色），而 FR-503、API 第四节规定
 # 业务操作里的"产品查询"归理财顾问。先借用只授予理财顾问的 order.purchase（产品查询是为申购选产品），
-# 待主会话新增 product.query（只授予理财顾问）后替换这一处即可。
+# 以后新增 product.query 权限码（只授予理财顾问）时替换这一处即可。
 PRODUCT_QUERY_PERMISSION = "order.purchase"
 
 PRIORITIES = ("普通", "紧急", "特急")

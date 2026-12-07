@@ -1,6 +1,6 @@
 """OQ-39：langchain_adapter 把 BaseTool 包装成 LangChain StructuredTool，内部仍走 BaseTool.run。
 
-验证主会话审查的四组要求：
+验证代码审查提出的四组要求：
 1. access_scopes 不出现在给 LLM 的 schema，LLM 传入也无效；
 2. bound_params 覆盖 LLM 同名字段并从 schema 移除；before_call 授权失败原样上抛、工具不执行；
 3. 结果统一 {"status", "result", "degraded_reasons"}，超时/错误不抛异常；call_records 追加留痕；

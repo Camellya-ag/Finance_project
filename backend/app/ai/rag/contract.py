@@ -1,4 +1,4 @@
-"""RAG 检索的对外接口（D2 主会话定义，RAG 与客服 Agent 两边按此对接）。
+"""RAG 检索的对外接口（D2 定义，RAG 与客服 Agent 两边按此对接）。
 
 客服 Agent 只依赖本文件的类型和 Retriever 协议，不直接调用 Milvus、Embedding 或 MySQL。
 RAG 一侧在 app/ai/rag/ 下实现 Retriever，并通过 set_retriever() 注册实例。
