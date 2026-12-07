@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { ArrowLeftRight, ShieldCheck, ClipboardCheck, TimerReset } from 'lucide-vue-next'
 import ChatWorkspace from '../components/ChatWorkspace.vue'
 import { store } from '../store'
@@ -21,12 +21,19 @@ const intents = [
 
 // OQ-42：欢迎语在空会话时与示例问题一起展示（不再作为预置消息）
 const welcome = '您好，我是业务操作助手。支持申购、赎回、转账、信息更新、风评重做、产品查询、可疑上报与工单创建 8 类意图。写操作会经过参数抽取、归属与权限校验、适当性检查和必要的二次确认，全部由服务端完成。'
-const suggestions = [
-  '帮测试甲申购XX稳健增利债券A',
-  '帮测试甲更新手机号',
-  '为测试甲创建投诉建议工单',
+// 示例问题按角色区分：风控专员只能做产品查询和可疑上报（申购、转账后端会拒绝），
+// 不给他看申购/转账示例；代客户示例用演示甲（不碰测试甲的数据）。
+const isRiskOfficer = computed(() => store.role === 'risk')
+const suggestions = computed(() => isRiskOfficer.value ? [
+  '查一下低风险的产品有哪些',
+  '上报一笔可疑交易',
   '查询XX稳健增利债券A的起投金额',
-]
+] : [
+  '帮演示甲申购XX稳健增利债券A',
+  '帮演示甲更新手机号',
+  '为演示甲创建投诉建议工单',
+  '查询XX稳健增利债券A的起投金额',
+])
 
 // SSE 错误只提示一次：同一次请求产生的 error 事件只 notify 一回（聊天气泡里另有详文）。
 let lastErrorKey = ''

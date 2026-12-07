@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { Search } from 'lucide-vue-next'
 import api from '../api/index.js'
+import CustomerSelect from '../components/CustomerSelect.vue'
 import { store } from '../store.js'
 
 const isCustomer = computed(() => store.role === 'customer')
@@ -56,7 +57,7 @@ async function loadHistory() {
 }
 
 async function applyCustomer() {
-  const id = isCustomer.value ? store.customerId : inputId.value.trim()
+  const id = isCustomer.value ? store.customerId : String(inputId.value ?? '').trim()
   if (!id || !/^\d+$/.test(String(id))) {
     hError.value = '请输入有效的客户 ID（数字）；服务端将检查客户归属。'
     return
@@ -109,15 +110,8 @@ onMounted(async () => {
     </el-page-header>
 
     <el-card shadow="never" class="mb-16" v-if="!isCustomer">
-      <el-form class="row" inline @submit.prevent="applyCustomer">
-        <el-input
-          v-model="inputId"
-          placeholder="输入客户 ID（数字）"
-          aria-label="风评客户ID"
-          style="width: 220px"
-          clearable
-          @keyup.enter="applyCustomer"
-        />
+      <el-form class="row" inline style="align-items:flex-start" @submit.prevent="applyCustomer">
+        <CustomerSelect v-model="inputId" width="260px" placeholder="输入客户 ID（数字）" @keyup.enter="applyCustomer" />
         <el-button type="primary" native-type="submit">
           <Search :size="14" style="margin-right:4px" />确定测评对象
         </el-button>

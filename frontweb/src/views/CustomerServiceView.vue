@@ -1,78 +1,12 @@
 <script setup>
 import { ref } from 'vue'
 import {
-  Headset, BrainCircuit, ShieldCheck, Wallet, Radio,
+  Headset, ShieldCheck, Wallet,
 } from 'lucide-vue-next'
 import ChatWorkspace from '../components/ChatWorkspace.vue'
-import api from '../api/index.js'
 import { store } from '../store'
 
 const chatRef = ref(null)
-const lastRoute = ref(null)
-const apiError = ref(null)
-const routeIndex = ref(0)
-
-// 意图路由验收测试集：只用后端返回的 intent / confidence / code 展示结论。
-const ROUTE_CASES = [
-  { text: '查询我的持仓和交易进度', threshold: 0.6 },
-  { text: '基金申购后多久确认？', threshold: 0.75 },
-  { text: 'XX稳健增利债券A 的风险等级和起投金额？', threshold: 0.7 },
-  { text: '适当性管理要求是什么？', threshold: 0.7 },
-  { text: '我想转人工客服', threshold: 0.6 },
-  { text: 'asdfghjkl 无意义内容', threshold: 0.7 },
-]
-
-const CODE_TEXT = {
-  400: '参数错误或状态流转非法',
-  401: '登录状态已失效',
-  403: '您无权执行该操作',
-  404: '资源不存在',
-  500: '服务异常，请稍后重试',
-  1001: '模型调用失败，已按降级策略返回兜底结果',
-  1002: '检索无结果，请调整问题后重试',
-  1003: '查询执行失败，请检查查询条件',
-  1004: '触发风控规则，已进入核查流程',
-  1005: '适当性不匹配，当前操作已被拦截',
-}
-
-// 统一响应检查：非 200 显示 message + trace_id；网络异常单独提示；401 由 API 层统一处理，这里不跳页。
-function fail(res) {
-  if (res && res.code === 200) return false
-  const code = res?.code ?? 500
-  const network = Boolean(res?.network_error)
-  const message = res?.message || CODE_TEXT[code] || '请求失败'
-  const trace_id = res?.trace_id || ''
-  apiError.value = { code, message, trace_id, network }
-  const suffix = trace_id ? ` · trace_id: ${trace_id}` : ''
-  store.notify(network ? `网络异常，请稍后重试${suffix}` : `【${code}】${message}${suffix}`, 'error')
-  return true
-}
-
-// 意图路由 / 低分兜底验收：结论完全取自后端返回的 code / intent / confidence。
-async function runRouteAcceptance() {
-  const item = ROUTE_CASES[routeIndex.value % ROUTE_CASES.length]
-  routeIndex.value += 1
-  const res = await api.chat({
-    agent_type: 'customer',
-    session_id: crypto.randomUUID(),
-    message: item.text,
-  })
-  const d = res?.data || {}
-  const code = res?.code ?? 500
-  fail(res) // 1002 低分兜底也属业务返回，提示后照常展示路由结果
-  const conclusion = code === 200 ? '命中并执行'
-    : code === 1002 ? '低分兜底'
-      : code === 1001 ? '模型降级兜底'
-        : `【${code}】${res?.message || CODE_TEXT[code] || '请求失败'}`
-  lastRoute.value = {
-    label: d.intent || '未识别',
-    confidence: Number(d.confidence) || 0,
-    threshold: item.threshold,
-    conclusion,
-    query: item.text,
-    trace_id: res?.trace_id || '',
-  }
-}
 
 // OQ-42：欢迎语在空会话时与示例问题一起展示（不再作为预置消息）
 const welcome = '您好，我是 XX 科技智能财富管家。我可以为您解答产品信息、申购流程、监管政策等常见问题，引用知识库时会附上来源。请问有什么可以帮您？'
@@ -88,10 +22,6 @@ const suggestions = [
 
 <template>
   <div>
-    <el-alert v-if="apiError" class="mb-16" type="error" :closable="false" show-icon>
-      <template #title>【{{ apiError.code }}】{{ apiError.message }}<template v-if="apiError.trace_id"> · trace_id: {{ apiError.trace_id }}</template></template>
-    </el-alert>
-
     <el-page-header class="page-header" @back="() => {}">
       <template #content><span class="page-title-text">智能客服 Agent</span></template>
       <template #extra>
@@ -112,23 +42,6 @@ const suggestions = [
       placeholder="输入产品、政策或流程问题…"
     >
       <template #context>
-        <el-card>
-          <template #header><div class="row between wrap"><h3 class="row small strong"><BrainCircuit :size="15" /> 意图路由结果</h3><el-tag size="small" type="info" effect="plain">后端返回</el-tag></div></template>
-          <div>
-            <template v-if="lastRoute">
-              <el-descriptions :column="1" border size="small"><el-descriptions-item><template #label>识别意图</template>{{ lastRoute.label }}</el-descriptions-item>
-<el-descriptions-item><template #label>置信度</template>{{ lastRoute.confidence.toFixed(2) }}</el-descriptions-item>
-<el-descriptions-item><template #label>验收阈值</template>{{ lastRoute.threshold }}</el-descriptions-item>
-<el-descriptions-item><template #label>路由结论</template>{{ lastRoute.conclusion }}</el-descriptions-item></el-descriptions>
-              <div class="tiny muted mt-12 mono">trace_id: {{ lastRoute.trace_id }}</div>
-            </template>
-            <div v-else class="tiny muted">运行下方验收按钮后，在此展示后端返回的意图路由与置信度。</div>
-            <el-button class="mt-12" size="small" style="width:100%" @click="runRouteAcceptance">
-              <Radio :size="13" style="margin-right:3px" />运行意图路由验收
-            </el-button>
-          </div>
-        </el-card>
-
         <el-card v-if="store.role === 'customer'">
           <template #header><div class="row between wrap"><h3 class="row small strong"><Wallet :size="15" /> 本人业务（只读）</h3><el-tag size="small" type="success">Token 身份</el-tag></div></template>
           <div>

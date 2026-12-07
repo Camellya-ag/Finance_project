@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { Search, Share2 } from 'lucide-vue-next'
 import api from '../api/index.js'
+import CustomerSelect from '../components/CustomerSelect.vue'
 import { store } from '../store.js'
 
 // 统计：理财顾问、客户经理、风控专员、内部员工、管理员（graph.stats）
@@ -53,7 +54,7 @@ const relRows = computed(() => REL_TYPES.map((name) => ({ name, label: REL_LABEL
 
 let vizRequest = 0
 async function visualize() {
-  const id = inputId.value.trim()
+  const id = String(inputId.value ?? '').trim()
   if (!/^\d+$/.test(id)) {
     vizError.value = '请输入有效的客户 ID（数字）；服务端将检查客户归属。'
     return
@@ -139,21 +140,14 @@ onMounted(loadStats)
     <el-card>
       <template #header><h2 class="row small strong">客户四层子图</h2></template>
       <template v-if="canVisualize">
-        <el-form class="row mb-16" inline @submit.prevent="visualize">
-          <el-input
-            v-model="inputId"
-            placeholder="输入客户 ID（数字）"
-            aria-label="图谱客户ID"
-            style="width: 220px"
-            clearable
-            @keyup.enter="visualize"
-          />
+        <el-form class="row mb-16" inline style="align-items:flex-start" @submit.prevent="visualize">
+          <CustomerSelect v-model="inputId" width="260px" placeholder="输入客户 ID（数字）" @keyup.enter="visualize" />
           <el-button type="primary" native-type="submit" :loading="vizLoading">
             <Search v-if="!vizLoading" :size="14" style="margin-right:4px" />查询子图
           </el-button>
         </el-form>
         <el-alert v-if="vizError" class="mb-16" type="error" :title="vizError" :closable="false" show-icon />
-        <el-empty v-if="!viz && !vizError && !vizLoading" description="输入客户 ID 后绘制子图" :image-size="64" />
+        <el-empty v-if="!viz && !vizError && !vizLoading" description="选择或输入客户后绘制子图" :image-size="64" />
         <template v-if="layout">
           <div class="tiny muted mb-12">客户 {{ queriedId }} 的四层子图：{{ viz.nodes.length }} 个节点 · {{ viz.edges.length }} 条关系；边上的数字为产品属于行业的权重。</div>
           <div class="graph-scroll">

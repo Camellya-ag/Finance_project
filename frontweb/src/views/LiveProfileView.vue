@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { Search, Pencil, Plus, ShieldAlert } from 'lucide-vue-next'
 import api from '../api/index.js'
+import CustomerSelect from '../components/CustomerSelect.vue'
 import { store } from '../store.js'
 
 const isCustomer = computed(() => store.role === 'customer')
@@ -42,7 +43,7 @@ function fail(res) {
 
 let loadRequest = 0
 async function load() {
-  const id = isCustomer.value ? store.customerId : inputId.value.trim()
+  const id = isCustomer.value ? store.customerId : String(inputId.value ?? '').trim()
   if (!id || !/^\d+$/.test(String(id))) {
     error.value = '请输入有效的客户 ID（数字）；服务端将检查客户归属。'
     return
@@ -173,15 +174,8 @@ onMounted(() => { if (isCustomer.value && store.customerId) load() })
     </el-page-header>
 
     <el-card shadow="never" class="mb-16" v-if="!isCustomer">
-      <el-form class="row" inline @submit.prevent="load">
-        <el-input
-          v-model="inputId"
-          placeholder="输入客户 ID（数字）"
-          aria-label="画像客户ID"
-          style="width: 220px"
-          clearable
-          @keyup.enter="load"
-        />
+      <el-form class="row" inline style="align-items:flex-start" @submit.prevent="load">
+        <CustomerSelect v-model="inputId" width="260px" placeholder="输入客户 ID（数字）" @keyup.enter="load" />
         <el-button type="primary" native-type="submit" :loading="loading">
           <Search v-if="!loading" :size="14" style="margin-right:4px" />查询画像
         </el-button>
@@ -190,7 +184,7 @@ onMounted(() => { if (isCustomer.value && store.customerId) load() })
 
     <el-alert v-if="error" class="mb-16" :type="emptyProfile ? 'warning' : 'error'" :title="error" :closable="false" show-icon />
 
-    <el-empty v-if="!profile && !error" description="输入客户 ID 后查询画像" :image-size="72" />
+    <el-empty v-if="!profile && !error" description="选择或输入客户后查询画像" :image-size="72" />
 
     <el-card v-if="emptyProfile" class="mb-16">
       <div class="row between wrap">

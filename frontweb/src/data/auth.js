@@ -22,11 +22,13 @@ export const ROUTE_ROLES = {
   advisor: ['advisor', 'risk', 'admin'],
   risk: ['risk', 'admin'],
   analyst: ['advisor', 'manager', 'risk', 'analyst', 'admin'],
-  operator: ['advisor', 'manager'],
+  // 风控专员也能进业务操作页（台账核对）：页面只做产品查询与可疑上报，申购转账后端会拒
+  operator: ['advisor', 'manager', 'risk'],
   profile: ['customer', 'advisor', 'manager', 'risk', 'admin'],
   assessment: ['customer', 'advisor'],
   workorders: ['advisor', 'manager', 'risk', 'admin'],
   knowledge: ['admin'],
+  'system-users': ['admin'],
   // graph.view 面向顾/风/管，graph.stats 另含客户经理，故客户经理也能进图谱页（页内只显示统计）
   graph: ['advisor', 'manager', 'risk', 'analyst', 'admin'],
   products: ['customer', 'advisor', 'manager', 'risk', 'analyst', 'admin'],

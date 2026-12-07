@@ -70,6 +70,12 @@ const routes = [
     component: () => import('../views/LiveKnowledgeView.vue'),
     meta: { title: '知识库管理', group: '运营管理', roles: ROUTE_ROLES.knowledge },
   },
+  {
+    path: '/system/users',
+    name: 'system-users',
+    component: () => import('../views/SystemUsersView.vue'),
+    meta: { title: '用户与角色', group: '运营管理', roles: ROUTE_ROLES['system-users'] },
+  },
   { path: '/products', name: 'products', component: () => import('../views/ProductsView.vue'), meta: { title: '产品目录与适当性检查', group: '业务对象', roles: ROUTE_ROLES.products } },
   { path: '/:pathMatch(.*)*', redirect: '/dashboard' },
 ]
