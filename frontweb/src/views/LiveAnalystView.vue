@@ -38,14 +38,6 @@ const views = [
       </template>
     </el-page-header>
     <div class="mb-16"><el-text type="info" size="small">NL2SQL · 服务端只读白名单校验与行范围改写 · 结果最多 100 行、解读仅取前 10 行</el-text></div>
-    <el-alert
-      v-if="isInternalAnalyst"
-      class="mb-16"
-      type="warning"
-      :closable="false"
-      show-icon
-      title="内部员工只能查询汇总统计（计数、合计、占比），不能查看单个客户明细"
-    />
     <ChatWorkspace
       agent-name="数据分析"
       agent-subtitle="SQL 生成 · 只读执行 · 解读"
@@ -57,6 +49,11 @@ const views = [
       placeholder="用自然语言描述要查询的数据…"
     >
       <template #context>
+        <!-- 汇总口径提示挪进右侧栏顶部（台账 5）：一行标签加说明，不再整行警告条占满对话上方 -->
+        <div v-if="isInternalAnalyst" class="analyst-scope-note">
+          <el-tag size="small" type="warning" effect="light">汇总口径</el-tag>
+          <span class="tiny" style="color:var(--text-secondary)">内部员工只能查询计数、合计、占比类汇总统计，不能查看单个客户明细。</span>
+        </div>
         <el-card shadow="never">
           <template #header><h3 class="row small strong" style="margin:0"><Table2 :size="15" /> 可查询的只读视图</h3></template>
           <div v-for="v in views" :key="v[0]" class="row between" style="padding:6px 0;border-bottom:1px dashed var(--border)">
@@ -82,3 +79,15 @@ const views = [
     </ChatWorkspace>
   </div>
 </template>
+
+<style scoped>
+/* 汇总口径提示：标签 + 一行说明，比整行 el-alert 轻（台账 5） */
+.analyst-scope-note {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  background: var(--glass-content-bg);
+  line-height: 1.6;
+}
+</style>

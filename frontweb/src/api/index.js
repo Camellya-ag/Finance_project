@@ -209,5 +209,13 @@ export const api = {
   notifications: () => request('/notifications'),
   // 追加（D7 前端轮询）：带 since 增量拉取本人通知（API 2.12）
   notificationsSince: (since) => request('/notifications', { query: since ? { since } : {} }),
+  // 用户与角色管理（API 2.13，仅管理员）
+  adminUsers: (query) => request('/admin/users', { query }),
+  adminUserRoles: (userId, roleIds) => request(`/admin/users/${encodeURIComponent(userId)}/roles`, { method: 'PUT', body: { role_ids: roleIds } }),
+  adminRoles: () => request('/admin/roles'),
+  adminRoleCreate: (payload) => request('/admin/roles', { method: 'POST', body: payload }),
+  adminRoleUpdate: (roleId, payload) => request(`/admin/roles/${encodeURIComponent(roleId)}`, { method: 'PATCH', body: payload }),
+  adminRolePermissions: (roleId, permissionIds) => request(`/admin/roles/${encodeURIComponent(roleId)}/permissions`, { method: 'PUT', body: { permission_ids: permissionIds } }),
+  adminPermissions: () => request('/admin/permissions'),
 }
 export default api

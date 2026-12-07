@@ -3,6 +3,7 @@ import { ROUTE_ROLES } from './data/auth'
 import {
   authApi, getToken, setToken, saveSession, loadSession, clearSession,
 } from './api/index.js'
+import { resolveSelfName } from './utils/chat.js'
 
 export const ROLES = [
   { key: 'customer', label: '客户', user: '王建国' },
@@ -72,9 +73,12 @@ export const store = reactive({
     const raw = res.data.user
     this.role = String(raw?.user_type).toUpperCase() === 'CUSTOMER'
       ? 'customer' : normalizeRole(raw?.employee_role || raw?.role)
+    // 本人姓名取 real_name > display_name > username（API 1.5，台账 1）：
+    // 顶栏、工作台欢迎语、头像首字、登录提示全部走这一个字段。
+    const selfName = resolveSelfName(raw)
     this.user = {
-      ...raw, name: raw.display_name || raw.username,
-      title: raw.role || '客户', initials: (raw.display_name || raw.username || '').slice(0, 1),
+      ...raw, name: selfName,
+      title: raw.role || '客户', initials: selfName.slice(0, 1),
     }
     this.customerId = this.role === 'customer' ? raw.id : ''
     setToken(this.token)

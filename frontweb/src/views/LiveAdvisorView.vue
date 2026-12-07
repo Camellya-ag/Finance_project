@@ -2,6 +2,7 @@
 import { ref, computed } from 'vue'
 import { Sparkles, UsersRound, ShieldCheck, KeyRound } from 'lucide-vue-next'
 import ChatWorkspace from '../components/ChatWorkspace.vue'
+import CustomerSelect from '../components/CustomerSelect.vue'
 import { store } from '../store'
 
 // 投顾 Agent（FR-405 至 FR-408）：4 类意图 —— 产品推荐、持仓分析、资产配置、对比分析。
@@ -9,17 +10,8 @@ import { store } from '../store'
 const chatRef = ref(null)
 
 // 员工代客户咨询：customer_id 传参走对象级授权（顾问只能问名下客户，越权服务端返回 403）。
-// 本机种子数据（backend/scripts/seed_data.py）：快捷选项只减少手输，服务端仍逐个校验归属。
+// 客户选择走 CustomerSelect：服务端客户列表可用时下拉选择，不可用时退回手输编号。
 const customerInput = ref(null)
-const demoCustomers = [
-  { id: 1189, name: '张晓明', advisor: 'advisor_li' },
-  { id: 1190, name: '王建国（样例）', advisor: 'advisor_li' },
-  { id: 1191, name: '陈秀兰（样例）', advisor: 'advisor_zhou' },
-  { id: 1192, name: '李伟', advisor: 'advisor_zhou' },
-  { id: 1193, name: '赵鹏', advisor: 'advisor_li' },
-  { id: 1194, name: '王建国（客户A）', advisor: 'advisor_zhou' },
-  { id: 1195, name: '陈秀兰（客户B）', advisor: 'advisor_li' },
-]
 const customerId = computed(() => {
   const v = customerInput.value
   if (v === '' || v == null) return null
@@ -86,19 +78,7 @@ const suggestions = [
               <el-tag size="small" type="info" effect="plain">员工代客户咨询</el-tag>
             </div>
           </template>
-          <el-select
-            v-model="customerInput"
-            filterable
-            allow-create
-            clearable
-            placeholder="输入或选择客户编号"
-            style="width:100%"
-          >
-            <el-option v-for="c in demoCustomers" :key="c.id" :value="c.id" :label="`${c.id} · ${c.name}`">
-              <span>{{ c.id }} · {{ c.name }}</span>
-              <span class="tiny muted" style="float:right">{{ c.advisor }}</span>
-            </el-option>
-          </el-select>
+          <CustomerSelect v-model="customerInput" width="100%" placeholder="输入或选择客户编号" />
           <el-alert
             v-if="!customerId"
             class="mt-12"
@@ -115,7 +95,7 @@ const suggestions = [
             show-icon
             :title="`当前以客户编号 ${customerId} 发起咨询，服务端校验归属，非名下客户返回 403。`"
           />
-          <div class="tiny muted mt-12">客户编号为 sys_user 自增 ID（重新播种会变）；下拉项仅为本机当前种子数据的快捷输入，也可直接键入任意编号。归属校验在服务端，投顾只能咨询名下客户。</div>
+          <div class="tiny muted mt-12">下拉列出当前身份有权查看的客户（接口未上线时退回手输编号）。归属校验在服务端，投顾只能咨询名下客户。</div>
         </el-card>
 
         <el-card shadow="never">

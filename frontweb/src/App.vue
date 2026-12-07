@@ -80,6 +80,7 @@ const navGroups = [
     items: [
       { path: '/workorders', name: 'workorders', label: '工单中心', icon: ClipboardList },
       { path: '/knowledge', name: 'knowledge', label: '知识库管理', icon: BookOpen },
+      { path: '/system/users', name: 'system-users', label: '用户与角色', icon: UsersRound },
     ],
   },
 ]

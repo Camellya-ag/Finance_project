@@ -5,8 +5,7 @@ import {
 } from 'lucide-vue-next'
 import { store } from '../store.js'
 
-// 工作台统计卡：只展示前端可推导的真实信息（可用菜单数、当前身份、平台事实），
-// 不编造业务 KPI——业务统计后端尚未上线（见下方提示条）。
+// 工作台统计卡：只展示前端可推导的真实信息（可用菜单数、当前身份、平台事实），不编造业务 KPI。
 const MENU_KEYS = ['customer-service', 'advisor', 'analyst', 'operator', 'products', 'profile', 'assessment', 'graph', 'workorders', 'knowledge']
 const availableCount = computed(() => MENU_KEYS.filter((k) => store.can(k)).length)
 const stats = computed(() => [
@@ -24,18 +23,19 @@ const stats = computed(() => [
       <template #extra><el-text type="info" size="small">{{ store.currentRole.label }} · 已连接后端</el-text></template>
     </el-page-header>
 
-    <!-- KPI 统计卡：数字大字号、说明小字号、图标在左；窄屏自动换行（xs 一行一张 / sm 两张 / lg 四张） -->
-    <el-row :gutter="16" class="mb-16">
-      <el-col v-for="s in stats" :key="s.label" :xs="24" :sm="12" :lg="6">
-        <div class="kpi-card glass">
-          <div class="kpi-icon" :class="`kpi-${s.tone}`"><component :is="s.icon" :size="19" /></div>
-          <div class="kpi-text">
-            <div class="kpi-value">{{ s.value }}</div>
+    <!-- KPI 统计卡：数字大字号、说明小字号、图标在左；CSS Grid 统一等高，
+         宽屏四列 / 中屏两列 / 窄屏一列；说明文字单行省略，悬停 el-tooltip 显示全文 -->
+    <div class="kpi-grid mb-16">
+      <div v-for="s in stats" :key="s.label" class="kpi-card glass">
+        <div class="kpi-icon" :class="`kpi-${s.tone}`"><component :is="s.icon" :size="19" /></div>
+        <div class="kpi-text">
+          <div class="kpi-value">{{ s.value }}</div>
+          <el-tooltip :content="s.label" placement="top" :show-after="200">
             <div class="kpi-label">{{ s.label }}</div>
-          </div>
+          </el-tooltip>
         </div>
-      </el-col>
-    </el-row>
+      </div>
+    </div>
 
     <el-card>
       <template #header><h2 class="row small strong">可用功能</h2></template>
@@ -48,20 +48,25 @@ const stats = computed(() => [
         <el-button v-if="store.can('knowledge')" @click="$router.push('/knowledge')">知识库管理</el-button>
       </div>
     </el-card>
-    <el-alert class="mt-16" type="warning" :closable="false" show-icon
-      title="投顾、风控、工单及业务操作：该功能后端尚未上线。" />
   </div>
 </template>
 
 <style scoped>
-/* 玻璃统计卡：浅色雾面外框（.glass 工具类），内部数字实色高对比 */
+/* 玻璃统计卡：浅色雾面外框（.glass 工具类），内部数字实色高对比。
+   Grid 同列卡片天然等高（stretch），flex 内容垂直居中。 */
+.kpi-grid { display: grid; gap: 16px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .kpi-grid { grid-template-columns: minmax(0, 1fr); } }
 .kpi-card { display: flex; align-items: center; gap: 13px; padding: 16px 18px; border-radius: var(--radius); min-height: 78px; }
 .kpi-icon { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 11px; display: grid; place-items: center; }
 .kpi-navy { background: rgba(18, 36, 68, 0.09); color: var(--navy-800); }
 .kpi-gold { background: rgba(201, 168, 76, 0.16); color: #8a6b1f; }
 .kpi-green { background: var(--green-soft); color: var(--green); }
 .kpi-purple { background: var(--purple-soft); color: var(--purple); }
-.kpi-text { min-width: 0; }
+.kpi-text { min-width: 0; flex: 1; }
 .kpi-value { font-size: 21px; font-weight: 700; color: var(--navy-900); letter-spacing: -.3px; line-height: 1.25; }
-.kpi-label { font-size: 11.5px; color: var(--text-secondary); margin-top: 3px; line-height: 1.45; }
+.kpi-label {
+  font-size: 11.5px; color: var(--text-secondary); margin-top: 3px; line-height: 1.45;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 </style>

@@ -11,6 +11,7 @@ import EChart from './EChart.vue'
 import SessionSidebar from './chat/SessionSidebar.vue'
 import TraceDrawer from './chat/TraceDrawer.vue'
 import { renderMarkdown, isMarkdownCopyTarget, markdownCopyText } from '../utils/markdown.js'
+import { showStandaloneTypingRow, showTypingInMessage } from '../utils/chat.js'
 
 // ---------- 图表辅助：金额按字符串展示，只有画图时才转数字 ----------
 function num(v) {
@@ -683,6 +684,9 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send }
                   </div>
                 </template>
                 <div class="msg-content">
+                  <!-- 等待首个 delta 的转圈动画画在这条占位消息里（台账 3：不再用独立行，
+                       保证每次提问只有一条助手消息） -->
+                  <div v-if="msg.role === 'assistant' && showTypingInMessage(msg)" class="bubble typing typing-inline"><span></span><span></span><span></span></div>
                   <template v-for="(block, index) in msg.blocks" :key="index">
                     <!-- 正文：Markdown 安全渲染（src/utils/markdown.js，全项目唯一的 v-html 使用点，OQ-42 ②） -->
                     <!-- eslint-disable-next-line vue/no-v-html -->
@@ -1112,8 +1116,9 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send }
                     </el-card>
                   </template>
 
-                  <!-- 助手消息操作行（OQ-42）：复制、查看链路、耗时、意图、降级 -->
-                  <div v-if="msg.role === 'assistant'" class="msg-actions">
+                  <!-- 助手消息操作行（OQ-42）：复制、查看链路、耗时、意图、降级；
+                       流式输出中不显示（此时正文未完成，操作行会是"空的第二条回复"观感来源） -->
+                  <div v-if="msg.role === 'assistant' && !msg.streaming" class="msg-actions">
                     <button type="button" class="msg-action-btn" title="复制正文" @click="copyMessageText(msg)">
                       <Copy :size="13" />
                     </button>
@@ -1134,7 +1139,8 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send }
                 </div>
               </div>
 
-              <div v-if="typing" class="msg assistant">
+              <!-- 独立转圈行仅在没有助手占位消息时出现（例如异常场景），正常流程不会渲染 -->
+              <div v-if="typing && showStandaloneTypingRow(messages)" class="msg assistant">
                 <div class="msg-avatar" :style="{ background: color }">
                   <component :is="icon" :size="15" />
                 </div>
@@ -1197,7 +1203,13 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send }
 </template>
 
 <style scoped>
-.cw { display: flex; gap: 16px; align-items: stretch; }
+/* 高度与对话壳对齐（100vh - 190px 预留页头与页面边距）：三栏都不会超出视口，
+   右侧栏内容超出时在栏内滚动（台账 5：1440×900 不被截断） */
+.cw {
+  display: flex; gap: 16px; align-items: stretch;
+  height: calc(100vh - 190px);
+  min-height: 580px;
+}
 .cw-shell {
   flex: 1;
   min-width: 0;
@@ -1279,6 +1291,8 @@ html.reduce-transparency .cw-suggestion-chip { background: #fff; }
 .msg-time { font-size: 10px; color: var(--text-secondary); margin-top: 5px; }
 .msg.user .msg-time { text-align: right; }
 .bubble.typing { padding: 13px 15px; }
+/* 画在占位消息正文区的转圈：无气泡底色，与后续正文同一位置 */
+.bubble.typing-inline { padding: 4px 2px 0; }
 .typing span { display: inline-block; width: 5px; height: 5px; margin: 0 2px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite; }
 .typing span:nth-child(2) { animation-delay: .18s; }.typing span:nth-child(3) { animation-delay: .36s; }
 @keyframes blink { 0%, 60%, 100% { opacity: .25; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
@@ -1347,8 +1361,10 @@ html.reduce-transparency .msg-chip { background: #f1f5f9; }
 .cw-send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .cw-send-btn.is-stop { background: var(--red); color: #fff; }
 
-/* 右侧 context 列：宽屏并排独立滚动，窄屏堆到对话下面 */
-.cw-context { width: 340px; flex: 0 0 340px; overflow-y: auto; max-height: calc(100vh - 190px); }
+/* 右侧 context 列：宽屏并排独立滚动（高度取对话壳，内容超出在栏内滚动，不被截断）；
+   内嵌一层留出卡片阴影空间，避免滚动容器裁剪 */
+.cw-context { width: 340px; flex: 0 0 340px; overflow-y: auto; height: 100%; }
+.cw-context > .el-space { padding: 2px 2px 10px; }
 .cw-context.is-below { display: none; }
 
 /* 来源引用折叠块 */
@@ -1358,8 +1374,8 @@ html.reduce-transparency .msg-chip { background: #f1f5f9; }
 .sources-collapse.el-collapse { border-top: none; border-bottom: none; }
 
 @media (max-width: 1249px) {
-  .cw { flex-direction: column; }
-  .cw-context.is-below { display: block; width: 100%; flex: none; max-height: none; overflow: visible; }
+  .cw { flex-direction: column; height: auto; min-height: 0; }
+  .cw-context.is-below { display: block; width: 100%; flex: none; height: auto; overflow: visible; }
 }
 @media (max-width: 900px) {
   .cw-shell { height: calc(100vh - 170px); min-height: 480px; }
