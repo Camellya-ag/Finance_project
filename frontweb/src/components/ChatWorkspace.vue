@@ -219,6 +219,17 @@ onUnmounted(() => {
 })
 
 const now = () => new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+// 历史消息的 create_time 是 ISO 字符串，统一格式化为 HH:mm（当天）或 MM-dd HH:mm（跨天）
+function fmtHistoryTime(raw) {
+  if (!raw) return ''
+  const d = new Date(raw)
+  if (isNaN(d.getTime())) return String(raw).slice(0, 16)
+  const hm = d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+  const today = new Date()
+  const sameDay = d.toDateString() === today.toDateString()
+  if (sameDay) return hm
+  return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${hm}`
+}
 let seq = 100
 const nextId = () => `m${++seq}`
 
@@ -493,7 +504,7 @@ async function restoreHistory() {
     messages.value = rows.map((r) => ({
       id: nextId(),
       role: r.role,
-      time: r.create_time || '',
+      time: fmtHistoryTime(r.create_time),
       blocks: [makeTextBlock(r.content)],
       // API 2.14：助手消息带 trace_id，据此可打开对应一轮的链路
       meta: r.role === 'assistant' ? {

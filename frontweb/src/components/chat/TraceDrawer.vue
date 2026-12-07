@@ -99,6 +99,9 @@ function fmtMs(ms) {
   if (ms == null) return '—'
   return ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${Math.round(ms)} ms`
 }
+function hasAttrs(span) {
+  return Boolean(span.attrs) && Object.keys(span.attrs).length > 0
+}
 function fmtAttrs(span) {
   return JSON.stringify(span.attrs ?? {}, null, 2)
 }
@@ -166,7 +169,8 @@ function fmtAttrs(span) {
                 <button type="button" class="trace-icon-btn" title="复制 attrs" @click.stop="copyAttrs(span)"><Copy :size="11" /></button>
               </div>
               <pre v-if="span.kind === 'sql' && span.attrs?.sql" class="trace-sql mono">{{ span.attrs.sql }}</pre>
-              <pre class="trace-attrs-json mono">{{ fmtAttrs(span) }}</pre>
+              <pre v-if="hasAttrs(span)" class="trace-attrs-json mono">{{ fmtAttrs(span) }}</pre>
+              <div v-else class="tiny muted">该节点无附加属性</div>
             </div>
           </div>
           <div v-if="!rows.length" class="trace-state tiny muted">链路中没有任何节点</div>
