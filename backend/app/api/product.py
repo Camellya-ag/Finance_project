@@ -1,4 +1,5 @@
-"""产品接口（API 2.6）：GET /api/product/list、GET /api/product/{id}，权限 chat.customer（全部角色）。
+"""产品接口（API 2.6）：GET /api/product/list、GET /api/product/{id}，权限 chat.customer（全部角色）；
+POST /api/product/recommend 推荐，权限 product.recommend（顾名下；风、管只读，不能据此下单）。
 
 金额、净值、收益率、费率在响应里一律是字符串（API 1.1）。
 本路由挂在 app.api.suitability.router 上导出，不单独在 router_registry 注册。
@@ -6,21 +7,26 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Query
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.tools.neo4j_tool import Neo4jClient, get_neo4j
 from app.core.database import get_db
 from app.core.responses.responses import ApiResponse, PageData, PageParams, ok
-from app.core.security.policy import require_permission
+from app.core.security.policy import CustomerResource, authorize, require_permission
 from app.core.security.principal import Principal
 from app.model.entities import FinProduct
 from app.model.schemas import BjDatetime
 from app.service.product import ProductService
+from app.service.recommendation import recommend
+
+logger = logging.getLogger("app.api.product")
 
 router = APIRouter(prefix="/api/product", tags=["产品"])
 
@@ -104,3 +110,34 @@ async def get_product(
     db: AsyncSession = Depends(get_db),
 ):
     return ok(product_out(await ProductService(db).get_product(product_id)))
+
+
+# ---------------------------------------------------------------------------
+# 推荐（API 2.6，FR-405、FR-406、FR-209）
+# ---------------------------------------------------------------------------
+class RecommendIn(BaseModel):
+    customer_id: int = Field(ge=1)
+    count: int | None = Field(default=None, ge=1, le=10)  # 不传按 weights.yaml 的默认 3 款
+
+
+def _neo4j_or_none() -> Neo4jClient | None:
+    """与投顾对话同一来源（get_neo4j 进程内单例，图谱工具层会用它兜底）。
+    客户端构造失败时传 None，推荐服务降级为不评估行业分散度，不报 500。"""
+    try:
+        return get_neo4j()
+    except Exception:  # noqa: BLE001 - 图库配置异常按降级处理，不能 500
+        logger.warning("Neo4j 客户端不可用，推荐将降级（不评估行业分散度）")
+        return None
+
+
+@router.post("/recommend", response_model=ApiResponse[dict], summary="产品推荐（顾名下；风、管只读）")
+async def recommend_products(
+    body: RecommendIn,
+    principal: Principal = Depends(require_permission("product.recommend")),
+    db: AsyncSession = Depends(get_db),
+):
+    """授权顺序：require_permission 角色级 → authorize 对象级（顾问限名下客户，风控专员、管理员全部）。
+    风评过期或缺失时 recommend 抛的 1005 原样返回，data.reason_code 说明原因（FR-209）。"""
+    await authorize(principal, "product.recommend", CustomerResource(body.customer_id), db=db)
+    result = await recommend(db, body.customer_id, body.count, client=_neo4j_or_none())
+    return ok(result.to_dict())
