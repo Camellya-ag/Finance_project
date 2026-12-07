@@ -39,7 +39,9 @@ function buildUrl(path, query) {
 }
 
 export async function request(path, options = {}) {
-  const { method = 'GET', body, query, headers = {}, idempotencyKey, multipart = false, timeoutMs = TIMEOUT_MS } = options
+  const { method = 'GET', body, query, headers = {}, idempotencyKey, multipart = false, timeoutMs = TIMEOUT_MS, silent403 = false } = options
+  // silent403：调用方自己消化 403（如客户列表接口按契约静默降级），不触发全局"无权操作"弹窗
+  const authNotify = (code) => { if (!(silent403 && code === 403)) notifyAuth(code) }
   const h = { ...headers }
   if (!multipart) h['Content-Type'] = 'application/json; charset=utf-8'
   if (getToken()) h.Authorization = `Bearer ${getToken()}`
@@ -56,7 +58,7 @@ export async function request(path, options = {}) {
     if (renewed) setToken(renewed)
     const serverTrace = response.headers.get('X-Trace-Id')
     // 代理返回非 JSON 时也处理认证状态；403 始终保留登录态。
-    if (response.status === 401 || response.status === 403) notifyAuth(response.status)
+    if (response.status === 401 || response.status === 403) authNotify(response.status)
     let result
     try { result = await response.json() } catch (err) {
       if (controller.signal.aborted) throw err
@@ -67,7 +69,7 @@ export async function request(path, options = {}) {
     }
     result.trace_id = result.trace_id || serverTrace || localTrace()
     if (response.status === 401 || response.status === 403) result.code = response.status
-    else notifyAuth(result.code)
+    else authNotify(result.code)
     return result
   } catch (err) {
     return {
@@ -179,7 +181,7 @@ export const api = {
   knowledgeUpload: (formData) => request('/knowledge/upload', { method: 'POST', body: formData, multipart: true, timeoutMs: 120000 }),
   knowledgeDelete: (id) => request(`/knowledge/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   knowledgeSearch: ({ query, collection, top_k } = {}) => request('/knowledge/search', { method: 'POST', body: { query, collection, top_k } }),
-  customers: (query) => request('/customer/list', { query }),
+  customers: (query) => request('/customer/list', { query, silent403: true }),
   profileCreate: (payload) => request('/profile/create', { method: 'POST', body: payload }),
   profile: (customerId, query) => request(`/profile/${encodeURIComponent(customerId)}`, { query }),
   profileUpdate: (customerId, payload) => request(`/profile/${encodeURIComponent(customerId)}`, { method: 'PUT', body: payload }),

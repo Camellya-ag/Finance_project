@@ -54,8 +54,20 @@ function onSearch(keyword) {
 }
 
 function onInput(v) {
-  // 手工键入的值透传，由调用方按数字校验；下拉选中的是编号本身
-  emit('update:modelValue', v)
+  // 手工键入的数字编号透传，由调用方按数字校验；下拉选中的是编号本身。
+  // allow-create 对非数字输入会生成"伪选项"：若与某个客户姓名完全一致则映射为该客户编号，
+  // 否则不透传——把姓名文本当客户编号会让调用方报"请输入有效的客户 ID"。
+  if (v === '' || v == null) {
+    emit('update:modelValue', v)
+    return
+  }
+  const s = String(v).trim()
+  if (/^\d+$/.test(s)) {
+    emit('update:modelValue', s)
+    return
+  }
+  const hit = customers.value.find((c) => c.name === s)
+  if (hit) emit('update:modelValue', String(hit.id))
 }
 </script>
 
