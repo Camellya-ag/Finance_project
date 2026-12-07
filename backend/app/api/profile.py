@@ -12,12 +12,15 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Path
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.exceptions import NotFoundError
 from app.core.responses.responses import ApiResponse, ok
-from app.core.security.policy import CustomerResource, authorize, require_permission
+from app.core.security.policy import CustomerResource, authorize, get_permission_codes, require_permission
 from app.core.security.principal import Principal
+from app.model.entities import FinCustomerProfile, SysUser
 from app.model.enums import RoleCode
 from app.service import assessment as assessment_svc
 from app.service import profile as profile_svc
@@ -168,6 +171,17 @@ async def get_profile(
     principal: Principal = Depends(require_permission("profile.view")),
     db: AsyncSession = Depends(get_db),
 ) -> ApiResponse[dict]:
+    if principal.role in (RoleCode.ADVISOR, RoleCode.MANAGER):
+        if "profile.edit" in await get_permission_codes(principal.user_id, db):
+            profile_id = await db.scalar(
+                select(FinCustomerProfile.id).where(FinCustomerProfile.customer_id == customer_id)
+            )
+            if profile_id is None:
+                # 创建接口允许有编辑权限的员工给无画像客户建档；有画像时仍按归属授权。
+                customer = await db.get(SysUser, customer_id)
+                if customer is None or customer.user_type != "CUSTOMER":
+                    raise NotFoundError("客户不存在")
+                raise NotFoundError("该客户还没有画像，请先创建")
     await authorize(principal, "profile.view", CustomerResource(customer_id), db=db)
     is_self = principal.is_customer and principal.role == RoleCode.CUSTOMER
     data = await profile_svc.get_profile_cached(db, customer_id, include_staff_fields=not is_self)

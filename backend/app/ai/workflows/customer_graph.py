@@ -161,19 +161,26 @@ async def _generate(
     suffix: str,
     refs: list[dict[str, Any]],
     intent: str,
+    check_fallback: bool = False,
 ) -> HandlerResult:
     model = ctx.llm.chat_model(masker=ctx.masker)  # 主备切换、1/2/4 秒重试、占位符脱敏与还原都在这里面
     extras = {"fallback": False, "sources": refs}
     suggestions = SUGGESTIONS.get(intent, [])
-    if ctx.stream:
+    if ctx.stream and not check_fallback:
         return HandlerResult(
             stream=_stream_with_suffix(ctx, prompt | model, variables, suffix),
             source_references=refs,
             suggestions=suggestions,
             extras=extras,
         )
-    chain = prompt | model | _note_backup(ctx) | StrOutputParser()
-    text = await chain.ainvoke(variables)
+    if ctx.stream:
+        # 知识回答先完整缓冲再判定，避免标记分块泄露；骨架随后按句发送正文。
+        text = "".join([chunk async for chunk in _stream_with_suffix(ctx, prompt | model, variables, "")])
+    else:
+        chain = prompt | model | _note_backup(ctx) | StrOutputParser()
+        text = await chain.ainvoke(variables)
+    if check_fallback and text.strip() == prompts.FALLBACK_MARKER:
+        return HandlerResult(text=FALLBACK_TEXT, extras={"fallback": True, "sources": []})
     return HandlerResult(text=text.strip() + suffix, source_references=refs, suggestions=suggestions, extras=extras)
 
 
@@ -206,7 +213,9 @@ async def _answer_knowledge(ctx: AgentContext, collection: CollectionName) -> Ha
         "history": history_as_messages(ctx.history),
         "question": ctx.message,
     }
-    return await _generate(ctx, prompts.KNOWLEDGE_PROMPT, variables, suffix=suffix, refs=refs, intent=ctx.intent.name)
+    return await _generate(
+        ctx, prompts.KNOWLEDGE_PROMPT, variables, suffix=suffix, refs=refs, intent=ctx.intent.name, check_fallback=True
+    )
 
 
 def _knowledge_node(collection: CollectionName):  # noqa: ANN202 - 返回 LangGraph 节点函数
