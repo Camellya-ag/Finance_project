@@ -89,6 +89,7 @@ HTTP 状态码只表示协议层的结果；业务结果看 `code`。
 | 场景 | 处理 | 依据 |
 | --- | --- | --- |
 | 客户查看本人数据 | 金额不掩码；证件号、手机号、银行卡仍按规则掩码 | OQ-16 |
+| 登录者看本人姓名 | 登录响应的 `user.real_name` 给全名，界面顶栏和欢迎语显示全名；其他人的姓名照旧按规则处理 | OQ-44 |
 | 员工通过 REST 接口查看客户 | 证件号、手机号、银行卡掩码，姓名显示全名 | OQ-16 |
 | 对话回复、SSE 输出 | 证件号、手机号、银行卡掩码，姓名只留姓 | FR-006 |
 | 同名消歧时 | 候选客户显示"姓 + 手机尾号"，如 `王** 尾号 1234` | FR-507 |
@@ -124,8 +125,11 @@ HTTP 状态码只表示协议层的结果；业务结果看 `code`。
 {"username": "advisor_li", "password": "Test@1234"}
 // data
 {"access_token": "eyJ...", "token_type": "Bearer", "expires_in": 86400,
- "user": {"id": 1, "username": "advisor_li", "user_type": "EMPLOYEE", "role": "理财顾问", "display_name": "李**"}}
+ "user": {"id": 1, "username": "advisor_li", "user_type": "EMPLOYEE", "role": "理财顾问", "display_name": "李**",
+          "real_name": "李明"}}
 ```
+
+- `real_name` 是登录者本人的全名（2026-12-07 加，OQ-44），只用于本人界面的顶栏和欢迎语；`display_name` 仍是掩码后的姓名，服务端日志、审计和其他地方继续用掩码值。
 
 ### 2.2 对话
 
