@@ -13,6 +13,7 @@ import time
 from collections.abc import Callable
 from collections.abc import Collection as _Collection
 from contextlib import AbstractAsyncContextManager
+from dataclasses import replace
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,8 +26,11 @@ from app.ai.rag.contract import (
     RetrievalResult,
 )
 from app.ai.rag.embeddings.base import Embedder
+from app.ai.rag.retrieval import config as hybrid_config
 from app.ai.rag.retrieval.config import ALL_COLLECTIONS, MERGED_DEFAULT_TOP_K, SPECS
+from app.ai.rag.retrieval.hybrid import rrf_fuse
 from app.ai.rag.retrieval.keyword import keyword_search
+from app.ai.rag.retrieval.reranker import DashScopeReranker, Reranker
 from app.ai.rag.retrieval.vector_store import VectorHit, VectorStore
 from app.ai.tracing import trace_span
 from app.core.config import Settings, get_settings
@@ -52,11 +56,18 @@ class RagRetriever:
         store: VectorStore,
         session_factory: SessionFactory = _default_session_factory,
         settings: Settings | None = None,
+        *,
+        reranker: Reranker | None = None,
+        hybrid_enabled: bool | None = None,
+        rerank_enabled: bool | None = None,
     ) -> None:
         self._embedder = embedder
         self._store = store
         self._session = session_factory
         self._s = settings or get_settings()
+        self._reranker = reranker or DashScopeReranker(self._s)
+        self._hybrid_enabled = hybrid_config.HYBRID_ENABLED if hybrid_enabled is None else hybrid_enabled
+        self._rerank_enabled = hybrid_config.RERANK_ENABLED if rerank_enabled is None else rerank_enabled
 
     async def retrieve(
         self,
@@ -75,7 +86,7 @@ class RagRetriever:
         }) as attrs:
             result = await self._retrieve(query, collection=collection, top_k=top_k,
                                           min_score=min_score, access_scopes=access_scopes)
-            attrs["keyword_fallback"] = bool(result.degraded)
+            attrs["keyword_fallback"] = any(reason in ("embedding", "milvus") for reason in result.degraded)
             attrs["hits"] = [{"title": mask_name(hit.title), "score": hit.score, "source_id": hit.source_id}
                              for hit in result.hits]
             return result
@@ -95,6 +106,8 @@ class RagRetriever:
             return RetrievalResult(hits=[], below_threshold=True, elapsed_ms=_ms(started))
 
         masked = PlaceholderMasker().mask(query.strip())
+        if self._hybrid_enabled:
+            return await self._retrieve_hybrid(masked, collections, top_k, min_score, scopes, started)
 
         try:
             vector = await asyncio.wait_for(
@@ -122,6 +135,107 @@ class RagRetriever:
         if collection is None:
             hits = hits[: top_k or MERGED_DEFAULT_TOP_K]
         return RetrievalResult(hits=hits, below_threshold=not hits, elapsed_ms=_ms(started))
+
+    async def _retrieve_hybrid(
+        self, query: str, collections: tuple[CollectionName, ...], top_k: int | None,
+        min_score: float | None, scopes: list[str], started: float,
+    ) -> RetrievalResult:
+        degraded: list[str] = []
+        vector_hits: list[RetrievalHit] = []
+        vector_failed = False
+        try:
+            vector = await asyncio.wait_for(
+                self._embedder.embed_query(query), timeout=self._s.EMBEDDING_TIMEOUT_SECONDS
+            )
+        except Exception as exc:  # noqa: BLE001 - 外部服务失败须降级
+            degraded.append("embedding")
+            vector_failed = True
+            logger.warning("RAG 检索降级 degraded=embedding cause=%s", type(exc).__name__)
+        if not vector_failed:
+            try:
+                parts = await asyncio.wait_for(
+                    asyncio.gather(*[
+                        self._store.search(
+                            collection, vector, limit=hybrid_config.VECTOR_CANDIDATES_PER_COLLECTION,
+                            access_scopes=scopes, timeout_s=self._s.MILVUS_TIMEOUT_SECONDS,
+                        ) for collection in collections
+                    ]),
+                    timeout=self._s.MILVUS_TIMEOUT_SECONDS,
+                )
+            except Exception as exc:  # noqa: BLE001 - 外部服务失败须降级
+                degraded.append("milvus")
+                vector_failed = True
+                logger.warning("RAG 检索降级 degraded=milvus cause=%s", type(exc).__name__)
+            else:
+                raw = [
+                    (collection, hit)
+                    for collection, part in zip(collections, parts, strict=True)
+                    for hit in part
+                    if hit.access_scope in scopes and (min_score is None or hit.score >= min_score)
+                ]
+                active = await self._active_sources({hit.source_id for _, hit in raw}) if raw else {}
+                vector_hits = [self._to_hit(hit, collection, active[hit.source_id])
+                               for collection, hit in raw if hit.source_id in active]
+                vector_hits.sort(key=lambda hit: -(hit.score if hit.score is not None else 0.0))
+
+        keyword_hits: list[RetrievalHit] = []
+        with trace_span("关键词召回", "retrieval", {"degraded": vector_failed}) as attrs:
+            try:
+                async with self._session() as db:
+                    keyword_hits = await keyword_search(
+                        db, query, collections=collections, top_k=hybrid_config.KEYWORD_CANDIDATES,
+                        access_scopes=scopes,
+                    )
+                active = await self._active_sources({hit.source_id for hit in keyword_hits}) if keyword_hits else {}
+                keyword_hits = [hit for hit in keyword_hits if hit.source_id in active]
+            except Exception as exc:  # noqa: BLE001 - 关键词故障不影响向量结果
+                logger.warning("关键词召回失败 cause=%s", type(exc).__name__)
+                attrs["status"] = "error"
+            attrs["candidate_count"] = len(keyword_hits)
+
+        with trace_span("融合", "retrieval", {"degraded": vector_failed}) as attrs:
+            fused = rrf_fuse(vector_hits, keyword_hits, k=hybrid_config.RRF_K)
+            attrs["candidate_count"] = len(fused)
+            attrs["source_ids"] = [{"source_id": hit.source_id} for hit in fused[:3]]
+        limit = top_k or (SPECS[collections[0]].top_k if len(collections) == 1 else MERGED_DEFAULT_TOP_K)
+        if not fused:
+            return RetrievalResult(hits=[], below_threshold=True, degraded=degraded, elapsed_ms=_ms(started))
+
+        fallback_ok = bool(keyword_hits) if vector_failed else any(
+            hit.score is not None
+            and hit.score >= (min_score if min_score is not None else SPECS[hit.collection].min_score)
+            for hit in vector_hits
+        )
+        if not self._rerank_enabled:
+            return RetrievalResult(hits=fused[:limit] if fallback_ok else [], below_threshold=not fallback_ok,
+                                   degraded=degraded, elapsed_ms=_ms(started))
+
+        candidates = fused[:hybrid_config.RERANK_MAX_CANDIDATES]
+        with trace_span("重排", "retrieval", {
+            "candidate_count": len(candidates),
+            "before": [{"source_id": hit.source_id} for hit in candidates[:3]],
+        }) as attrs:
+            try:
+                scores = await asyncio.wait_for(
+                    self._reranker.rerank(query, [hit.content for hit in candidates]),
+                    timeout=hybrid_config.RERANK_TIMEOUT_SECONDS,
+                )
+                if len(scores) != len(candidates):
+                    raise ValueError("重排结果数量不符")
+                ranked = [replace(hit, rerank_score=score) for hit, score in zip(candidates, scores, strict=True)]
+                ranked.sort(key=lambda hit: -(hit.rerank_score if hit.rerank_score is not None else 0.0))
+                attrs["after"] = [{"source_id": hit.source_id} for hit in ranked[:3]]
+                attrs["degraded"] = False
+            except Exception as exc:  # noqa: BLE001 - 重排故障退回 RRF
+                logger.warning("重排降级 cause=%s", type(exc).__name__)
+                attrs["status"] = "error"
+                attrs["degraded"] = True
+                degraded.append("rerank")
+                return RetrievalResult(hits=fused[:limit] if fallback_ok else [], below_threshold=not fallback_ok,
+                                       degraded=degraded, elapsed_ms=_ms(started))
+        passed = ranked[0].rerank_score is not None and ranked[0].rerank_score >= hybrid_config.RERANK_SCORE_THRESHOLD
+        return RetrievalResult(hits=ranked[:limit] if passed else [], below_threshold=not passed,
+                               degraded=degraded, elapsed_ms=_ms(started))
 
     # ------------------------------------------------------------ 内部
     async def _search_one(

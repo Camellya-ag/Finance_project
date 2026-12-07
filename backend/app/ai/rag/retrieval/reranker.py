@@ -33,7 +33,14 @@ class DashScopeReranker:
     ) -> None:
         self._s = settings or get_settings()
         self._client = client
+        self._owns_client = client is None
         self._timeout_s = timeout_s
+
+    async def aclose(self) -> None:
+        """关闭自身创建的连接池；注入的客户端由调用方管理。"""
+        if self._owns_client and self._client is not None:
+            await self._client.aclose()
+            self._client = None
 
     async def rerank(self, query: str, documents: list[str]) -> list[float]:
         if not documents:
@@ -50,10 +57,8 @@ class DashScopeReranker:
         try:
             async with asyncio.timeout(self._timeout_s):
                 if self._client is None:
-                    async with httpx.AsyncClient(timeout=self._timeout_s) as client:
-                        response = await client.post(RERANK_URL, headers=headers, json=body)
-                else:
-                    response = await self._client.post(RERANK_URL, headers=headers, json=body, timeout=self._timeout_s)
+                    self._client = httpx.AsyncClient(timeout=self._timeout_s)
+                response = await self._client.post(RERANK_URL, headers=headers, json=body, timeout=self._timeout_s)
                 response.raise_for_status()
                 results = response.json()["output"]["results"]
                 scores: list[float | None] = [None] * len(documents)

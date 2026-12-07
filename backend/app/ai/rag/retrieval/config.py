@@ -41,6 +41,8 @@ MERGED_DEFAULT_TOP_K = 5
 
 # 混合检索与重排参数（OQ-43）；阈值是暂定值，接入后须用真实评测校准。
 HYBRID_ENABLED = True
+# 本机网络下 13 题中 12 题重排超过 1 秒，默认关闭（2026-12-07 开发者定）。
+RERANK_ENABLED = False
 VECTOR_CANDIDATES_PER_COLLECTION = 20
 KEYWORD_CANDIDATES = 20
 RRF_K = 60
