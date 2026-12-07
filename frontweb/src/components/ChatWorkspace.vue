@@ -256,6 +256,116 @@ function pushAssistant(blocks, time) {
   scrollBottom()
 }
 
+// 把 final 事件/历史归档的结构化数据还原成块列表。live 流式与刷新后的历史恢复共用同一份构造逻辑；
+// restored=true 时二次确认卡片视为已失效（一次性令牌不落库，卡片只读展示）。
+function buildPayloadBlocks(d, fullText, { restored = false } = {}) {
+  const blocks = fullText ? [makeTextBlock(fullText)] : []
+  const sources = d.fallback ? [] : (d.source_references || d.sources || [])
+  if (sources.length) blocks.push({ type: 'sources', items: sources.map((r) => ({ ...r, name: r.title && r.source ? `${r.title} · ${r.source}` : (r.title || r.source || '知识来源') })) })
+  // 数据分析 Agent：实际执行的 SQL 与查询结果，解读已在正文里
+  if (d.sql || d.query_result) {
+    const columns = d.query_result?.columns || []
+    const rows = d.query_result?.rows || []
+    const chartable = sqlChartable(columns, rows)
+    blocks.push({
+      type: 'sql',
+      sql: d.sql || '',
+      columns,
+      rows,
+      rowCount: d.query_result?.total_rows ?? rows.length,
+      limited: Boolean(d.query_result?.truncated),
+      cacheHit: d.cached,
+      // 分类 + 数值、2–30 行时在表格上方加图表，柱状/饼图可切换，默认柱状
+      chartable: chartable || null,
+      chartType: chartable ? 'bar' : '',
+    })
+  }
+  // 客服 Agent：交易进度明细，字段同 API 2.7，金额、份额是字符串
+  if (Array.isArray(d.transactions) && d.transactions.length) {
+    blocks.push({ type: 'transactions', items: d.transactions })
+  }
+  // 客服 Agent：可购产品清单，服务端已按风评等级过滤并标记已持有
+  if (Array.isArray(d.purchasable) && d.purchasable.length) {
+    blocks.push({ type: 'purchasable', items: d.purchasable })
+  }
+  // 投顾 Agent 专有字段（FR-405/FR-803）：结构化结果全部由服务端算好，页面只展示
+  if (Array.isArray(d.recommendations)) {
+    blocks.push({
+      type: 'recommend',
+      items: d.recommendations,
+      reasoning: d.reasoning || '',
+      riskAlertNotice: d.risk_alert_notice || '',
+      reasonCode: d.reason_code || '',
+      ruleVersion: d.rule_version || '',
+    })
+  }
+  if (Array.isArray(d.holdings)) {
+    blocks.push({
+      type: 'holdings',
+      items: d.holdings,
+      industries: Array.isArray(d.industry_distribution) ? d.industry_distribution : [],
+      markets: Array.isArray(d.markets) ? d.markets : [],
+    })
+  }
+  if (d.allocation && d.allocation.ratios) {
+    blocks.push({ type: 'allocation', riskLevelCode: d.allocation.risk_level_code || '', ratios: d.allocation.ratios })
+  }
+  if (d.entities) {
+    blocks.push({
+      type: 'compareInfo',
+      entities: d.entities,
+      commonHoldings: Array.isArray(d.common_holdings) ? d.common_holdings : [],
+      graphFacts: d.graph_facts ?? 0,
+      vectorHits: d.vector_hits ?? 0,
+    })
+  }
+  // 业务操作 Agent 专有字段（API 2.2/第四节）：按 status 追加结构化块。
+  // need_more_info 的正文就是追问，不额外加块；rejected 的正文就是原因，红色块只补 code。
+  if (props.agentType === 'operator' && d.status === 'need_disambiguation' && Array.isArray(d.candidates) && d.candidates.length) {
+    blocks.push({ type: 'opCandidates', items: d.candidates })
+  }
+  if (props.agentType === 'operator' && d.status === 'pending_confirm' && d.pending_confirm) {
+    blocks.push({
+      type: 'opConfirm',
+      summary: d.pending_confirm.summary || '',
+      token: d.pending_confirm.confirm_token || '',
+      expiresAt: Date.parse(d.pending_confirm.expires_at || '') || 0,
+      params: opParamRows(d.params),
+      acted: restored ? true : false,
+    })
+  }
+  if (props.agentType === 'operator' && d.status === 'accepted' && d.result) {
+    blocks.push({
+      type: 'opResult',
+      action: d.action || '',
+      transactionNo: d.result.transaction_no || '',
+      transactionStatus: d.result.transaction_status || '',
+      confirmDate: d.result.confirm_date || '',
+      workOrderNo: d.result.work_order_no || '',
+      params: opParamRows(d.params),
+    })
+  }
+  if (props.agentType === 'operator' && d.status === 'rejected') {
+    blocks.push({ type: 'opRejected', reason: fullText, code: d.code })
+  }
+  // 风控 Agent 专有字段（API 2.8/D7）：alerts 是列表（数组）或详情（对象），handled 是处置结果。
+  // 列表行可点开详情（emit 给页面）；编号掩码以结构化字段为准。
+  if (props.agentType === 'risk' && d.alerts) {
+    blocks.push({
+      type: 'riskAlerts',
+      detail: Array.isArray(d.alerts) ? null : d.alerts,
+      items: Array.isArray(d.alerts) ? d.alerts : [],
+    })
+  }
+  if (props.agentType === 'risk' && d.handled) {
+    blocks.push({ type: 'riskHandled', result: d.handled })
+  }
+  for (const block of blocks) {
+    if (block?.type === 'text' && block.html == null) renderBlockNow(block)
+  }
+  return blocks
+}
+
 // 读取服务端 SSE 流。
 // delta 逐段累加实现打字机效果；final 里服务端下发的结构化字段按纯文本渲染。
 // extra.confirmToken 只在业务操作页点"确认"卡片时携带（API 第五节：对话入口的二次确认）。
@@ -319,103 +429,7 @@ async function send(text, extra) {
         if (d.confidence != null) msg.meta.confidence = d.confidence
         if (Array.isArray(d.degraded)) msg.meta.degraded = d.degraded
         if (d.reply) fullText = d.reply
-        msg.blocks = fullText ? [makeTextBlock(fullText)] : []
-        const sources = d.fallback ? [] : (d.source_references || d.sources || [])
-        if (sources.length) msg.blocks.push({ type: 'sources', items: sources.map((r) => ({ ...r, name: r.title && r.source ? `${r.title} · ${r.source}` : (r.title || r.source || '知识来源') })) })
-        // 数据分析 Agent：final 带实际执行的 SQL 与查询结果，解读已在正文里流式输出
-        if (d.sql || d.query_result) {
-          const columns = d.query_result?.columns || []
-          const rows = d.query_result?.rows || []
-          const chartable = sqlChartable(columns, rows)
-          msg.blocks.push({
-            type: 'sql',
-            sql: d.sql || '',
-            columns,
-            rows,
-            rowCount: d.query_result?.total_rows ?? rows.length,
-            limited: Boolean(d.query_result?.truncated),
-            cacheHit: d.cached,
-            // 分类 + 数值、2–30 行时在表格上方加图表，柱状/饼图可切换，默认柱状
-            chartable: chartable || null,
-            chartType: chartable ? 'bar' : '',
-          })
-        }
-        // 客服 Agent：交易进度明细，字段同 API 2.7，金额、份额是字符串
-        if (Array.isArray(d.transactions) && d.transactions.length) {
-          msg.blocks.push({ type: 'transactions', items: d.transactions })
-        }
-        // 投顾 Agent 专有字段（FR-405/FR-803）：结构化结果全部由服务端算好，页面只展示
-        if (Array.isArray(d.recommendations)) {
-          msg.blocks.push({
-            type: 'recommend',
-            items: d.recommendations,
-            reasoning: d.reasoning || '',
-            riskAlertNotice: d.risk_alert_notice || '',
-            reasonCode: d.reason_code || '',
-            ruleVersion: d.rule_version || '',
-          })
-        }
-        if (Array.isArray(d.holdings)) {
-          msg.blocks.push({
-            type: 'holdings',
-            items: d.holdings,
-            industries: Array.isArray(d.industry_distribution) ? d.industry_distribution : [],
-            markets: Array.isArray(d.markets) ? d.markets : [],
-          })
-        }
-        if (d.allocation && d.allocation.ratios) {
-          msg.blocks.push({ type: 'allocation', riskLevelCode: d.allocation.risk_level_code || '', ratios: d.allocation.ratios })
-        }
-        if (d.entities) {
-          msg.blocks.push({
-            type: 'compareInfo',
-            entities: d.entities,
-            commonHoldings: Array.isArray(d.common_holdings) ? d.common_holdings : [],
-            graphFacts: d.graph_facts ?? 0,
-            vectorHits: d.vector_hits ?? 0,
-          })
-        }
-        // 业务操作 Agent 专有字段（API 2.2/第四节）：按 status 追加结构化块。
-        // need_more_info 的正文就是追问，不额外加块；rejected 的正文就是原因，红色块只补 code。
-        if (props.agentType === 'operator' && d.status === 'need_disambiguation' && Array.isArray(d.candidates) && d.candidates.length) {
-          msg.blocks.push({ type: 'opCandidates', items: d.candidates })
-        }
-        if (props.agentType === 'operator' && d.status === 'pending_confirm' && d.pending_confirm) {
-          msg.blocks.push({
-            type: 'opConfirm',
-            summary: d.pending_confirm.summary || '',
-            token: d.pending_confirm.confirm_token || '',
-            expiresAt: Date.parse(d.pending_confirm.expires_at || '') || 0,
-            params: opParamRows(d.params),
-            acted: false,
-          })
-        }
-        if (props.agentType === 'operator' && d.status === 'accepted' && d.result) {
-          msg.blocks.push({
-            type: 'opResult',
-            action: d.action || '',
-            transactionNo: d.result.transaction_no || '',
-            transactionStatus: d.result.transaction_status || '',
-            confirmDate: d.result.confirm_date || '',
-            workOrderNo: d.result.work_order_no || '',
-            params: opParamRows(d.params),
-          })
-        }
-        if (props.agentType === 'operator' && d.status === 'rejected') {
-          msg.blocks.push({ type: 'opRejected', reason: fullText, code: d.code })
-        }
-        // 风控 Agent 专有字段（API 2.8/D7）：alerts 是列表（数组）或详情（对象），handled 是处置结果。
-        // 列表行可点开详情（emit 给页面）；编号掩码以结构化字段为准。
-        if (props.agentType === 'risk' && d.alerts) {
-          msg.blocks.push({
-            type: 'riskAlerts',
-            detail: Array.isArray(d.alerts) ? null : d.alerts,
-            items: Array.isArray(d.alerts) ? d.alerts : [],
-          })
-        }
-        if (props.agentType === 'risk' && d.handled) {
-          msg.blocks.push({ type: 'riskHandled', result: d.handled })
-        }
+        msg.blocks = buildPayloadBlocks(d, fullText)
       } else if (evt.event === 'error') {
         // 用户主动停止（499 已取消）：保留已流出的正文，不出红色错误块
         if (d.code === 499 && d.message === '已取消') {
@@ -502,16 +516,29 @@ async function restoreHistory() {
       rows = pages.flatMap((p) => p.data?.items || [])
     }
     if (disposed || currentSession !== sessionId.value) return
-    messages.value = rows.map((r) => ({
-      id: nextId(),
-      role: r.role,
-      time: fmtHistoryTime(r.create_time),
-      blocks: [makeTextBlock(r.content)],
-      // API 2.14：助手消息带 trace_id，据此可打开对应一轮的链路
-      meta: r.role === 'assistant' ? {
-        traceId: r.trace_id || '', intent: r.intent || '', confidence: null, degraded: [], elapsedMs: null,
-      } : undefined,
-    }))
+    messages.value = rows.map((r) => {
+      // 助手消息带归档的 final 结构化数据（API 2.14）：表格、图表、推荐等按原样还原渲染；
+      // 老归档行没有 payload 时退回纯文本块。恢复的二次确认卡片令牌不落库，按已失效只读展示。
+      let blocks
+      if (r.role === 'assistant' && r.payload && typeof r.payload === 'object') {
+        const restoredText = r.payload.reply || r.content || ''
+        blocks = buildPayloadBlocks(r.payload, restoredText, { restored: true })
+        if (!blocks.length) blocks = [makeTextBlock(r.content)]
+      } else {
+        blocks = [makeTextBlock(r.content)]
+      }
+      return {
+        id: nextId(),
+        role: r.role,
+        time: fmtHistoryTime(r.create_time),
+        blocks,
+        // API 2.14：助手消息带 trace_id，据此可打开对应一轮的链路
+        meta: r.role === 'assistant' ? {
+          traceId: r.trace_id || '', intent: r.intent || '',
+          confidence: r.payload?.confidence ?? null, degraded: Array.isArray(r.payload?.degraded) ? r.payload.degraded : [], elapsedMs: null,
+        } : undefined,
+      }
+    })
     enforceLimit()
     scrollBottom()
   } finally { restoring.value = false }
@@ -869,6 +896,38 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send }
                           <div class="tiny" style="white-space:pre-wrap;color:var(--text-secondary)">{{ block.reasoning }}</div>
                         </el-collapse-item>
                       </el-collapse>
+                    </el-card>
+
+                    <el-card v-else-if="block.type === 'purchasable'" shadow="never" class="msg-block">
+                      <template #header>
+                        <div class="row small strong">可购买产品（服务端按风评等级筛选，按风险从低到高排列）</div>
+                      </template>
+                      <el-table :data="block.items" size="small" style="width:100%">
+                        <el-table-column prop="product_name" label="产品" min-width="150" show-overflow-tooltip>
+                          <template #default="{ row }">
+                            <span>{{ row.product_name }}</span>
+                            <el-tag v-if="row.held" size="small" type="success" effect="plain" style="margin-left:6px">已持有</el-tag>
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="类型" width="96">
+                          <template #default="{ row }">{{ row.product_type || '—' }}</template>
+                        </el-table-column>
+                        <el-table-column label="风险" width="64" align="center">
+                          <template #default="{ row }">
+                            <el-tag v-if="row.risk_level" size="small" :type="row.risk_level === 'R1' ? 'success' : row.risk_level === 'R2' ? 'primary' : row.risk_level === 'R3' ? 'warning' : 'danger'">{{ row.risk_level }}</el-tag>
+                            <span v-else>—</span>
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="起投（元）" width="110" align="right">
+                          <template #default="{ row }">{{ row.min_amount ?? '—' }}</template>
+                        </el-table-column>
+                        <el-table-column label="期限" width="90" align="right">
+                          <template #default="{ row }">{{ row.term_days ? row.term_days + ' 天' : '开放式' }}</template>
+                        </el-table-column>
+                        <el-table-column label="申购费率" width="96" align="right">
+                          <template #default="{ row }">{{ row.purchase_fee_rate ?? '—' }}</template>
+                        </el-table-column>
+                      </el-table>
                     </el-card>
 
                     <el-card v-else-if="block.type === 'holdings'" shadow="never" class="msg-block">

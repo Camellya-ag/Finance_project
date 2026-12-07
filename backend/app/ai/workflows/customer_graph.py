@@ -40,7 +40,7 @@ from app.ai.rag.retrieval.langchain_retriever import KnowledgeRetriever
 from app.ai.tools.base import BaseTool, Degraded, ToolRequest
 from app.ai.workflows.base_graph import AgentGraphState, AgentRun
 from app.core.exceptions import ForbiddenError
-from app.model.entities import FinHoldings, FinProduct, FinTransaction
+from app.model.entities import FinCustomerProfile, FinHoldings, FinProduct, FinTransaction
 from app.service.events import publish_event  # noqa: F401 - 供旧事件测试替换发布端
 
 FALLBACK_TEXT = "抱歉，我暂时无法回答这个问题。建议您拨打客服热线 400-XXX-XXXX 咨询人工客服。"
@@ -49,7 +49,7 @@ NEED_CUSTOMER_TEXT = "请先指定要查询的客户（请求里带上 customer_
 
 KNOWLEDGE_INTENTS: dict[str, CollectionName] = {"产品咨询": "product", "政策解读": "policy", "FAQ": "faq"}
 CUSTOMER_INTENTS = ("产品咨询", "政策解读", "FAQ", "闲聊", "转人工")  # FR-104 的 5 类
-DATA_INTENTS = ("持仓查询", "交易进度")
+DATA_INTENTS = ("持仓查询", "交易进度", "可购产品")
 WRITE_INTENT = "业务办理"
 ALL_LABELS = (*CUSTOMER_INTENTS, *DATA_INTENTS, WRITE_INTENT)
 
@@ -62,6 +62,7 @@ INTENT_NODES = {
     "转人工": "handoff",
     "持仓查询": "holdings",
     "交易进度": "transactions",
+    "可购产品": "purchasable",
     WRITE_INTENT: "business",
 }
 
@@ -73,6 +74,7 @@ SUGGESTIONS = {
     "转人工": [],
     "持仓查询": ["我的交易进度怎么样？"],
     "交易进度": ["我现在持有哪些产品？"],
+    "可购产品": ["我现在持有哪些产品？", "这款产品风险高吗？"],
 }
 
 _MAX_REF_CHARS = 800
@@ -361,6 +363,94 @@ async def transactions(state: AgentGraphState, runtime: Runtime[AgentRun]) -> di
     }
 
 
+async def purchasable(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    """可购产品：按客户风评等级过滤在售产品，已持有的打标。不走知识库，产品名、数字全部由服务端算出。
+
+    适当性判定只调 SuitabilityService（filter_suitable 内部逐只走同一个 check，没有第二份等级比较）；
+    风评缺失/过期、年龄熔断时所有产品都过不了，统一按风评口径提示，不列任何产品。
+    """
+    from app.service.suitability import SuitabilityService, today_bj
+
+    ctx = runtime.context.ctx
+    target = _checked_target(ctx)
+    if target is None:
+        return {"result": HandlerResult(text=NEED_CUSTOMER_TEXT, extras={"fallback": False, "sources": []})}
+
+    products = (
+        await ctx.db.scalars(
+            select(FinProduct).where(FinProduct.status == "在售").order_by(FinProduct.risk_level, FinProduct.id)
+        )
+    ).all()
+    suitable_ids = set(await SuitabilityService.filter_suitable(target, [p.id for p in products], ctx.db))
+    # 风评缺失/过期或年龄熔断时 filter_suitable 全部不过；此时给口径提示而不是空列表
+    if products and not suitable_ids:
+        profile = (
+            await ctx.db.execute(select(FinCustomerProfile).where(FinCustomerProfile.customer_id == target))
+        ).scalar_one_or_none()
+        no_valid = (
+            profile is None
+            or not profile.risk_level_code
+            or profile.assessment_valid_until is None
+        )
+        expired = (
+            not no_valid
+            and profile.assessment_valid_until is not None
+            and profile.assessment_valid_until < today_bj()
+        )
+        if no_valid:
+            text = "您还没有完成风险测评，暂时无法列出可购买的产品。请先完成风险测评，我会根据您的风险等级筛选。"
+        elif expired:
+            text = "您的风险测评已过期，暂时无法列出可购买的产品。请重新完成风险测评后再查询。"
+        else:
+            text = "根据您当前的风险测评结果和适当性规则，暂无可购买的在售产品。您可以联系客户经理了解详情。"
+        return {
+            "result": HandlerResult(
+                text=text,
+                suggestions=SUGGESTIONS["可购产品"],
+                extras={"fallback": False, "sources": [], "purchasable": []},
+            )
+        }
+
+    # 已持有标记：只看"持有中"的持仓
+    held_ids = set(
+        (await ctx.db.scalars(
+            select(FinHoldings.product_id).where(FinHoldings.customer_id == target, FinHoldings.status == "持有中")
+        )).all()
+    )
+    items = [
+        {
+            "product_id": p.id,
+            "product_code": p.product_code,
+            "product_name": p.product_name,
+            "product_type": p.product_type,
+            "risk_level": p.risk_level,
+            "min_amount": str(p.min_amount),
+            "term_days": p.term_days,
+            "purchase_fee_rate": str(p.purchase_fee_rate),
+            "expected_return": None if p.expected_return is None else str(p.expected_return),
+            "held": p.id in held_ids,
+        }
+        for p in products
+        if p.id in suitable_ids
+    ]
+    held_count = sum(1 for item in items if item["held"])
+    levels = sorted({item["risk_level"] for item in items})
+    text = (
+        f"根据您的风险测评结果，您当前可购买的在售产品共 {len(items)} 只"
+        f"（{levels[0]} 至 {levels[-1]}），按风险等级从低到高排列，明细见下表。"
+    )
+    if held_count:
+        text += f"其中 {held_count} 只您已持有，已在表中标注。"
+    text += "如需办理申购，请联系您的理财顾问或客户经理。"
+    return {
+        "result": HandlerResult(
+            text=text,
+            suggestions=SUGGESTIONS["可购产品"],
+            extras={"fallback": False, "sources": [], "purchasable": items},
+        )
+    }
+
+
 # ---------------------------------------------------------------------------
 # 组装
 # ---------------------------------------------------------------------------
@@ -398,6 +488,7 @@ def build_customer_handler_graph() -> StateGraph:
     g.add_node("handoff", handoff)
     g.add_node("holdings", holdings)
     g.add_node("transactions", transactions)
+    g.add_node("purchasable", purchasable)
     g.add_node("business", reject)
     g.add_node("reject", reject)
     nodes = [*INTENT_NODES.values(), "reject"]

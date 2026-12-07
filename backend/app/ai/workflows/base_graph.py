@@ -152,6 +152,14 @@ async def archive_assistant(run: AgentRun, text: str | None) -> None:
         return
     ctx = run.ctx
     req = ctx.request
+    payload: dict[str, Any] | None = None
+    if run.reply is not None:
+        # final 事件的结构化数据（表格、图表、推荐、处置结果等）一并归档，
+        # 历史接口据此回传，前端刷新后还原渲染；一次性确认令牌不落库。
+        payload = run.reply.to_data()
+        pending = payload.get("pending_confirm")
+        if isinstance(pending, dict):
+            pending.pop("confirm_token", None)
     await write_archive_row(
         ctx.db,
         session_id=req.session_id,
@@ -163,6 +171,7 @@ async def archive_assistant(run: AgentRun, text: str | None) -> None:
         customer_id=run.archive_customer_id,
         intent=run.intent_name,
         tool_calls=ctx.tool_calls,
+        payload=payload,
         trace_id=req.trace_id,
     )
     await run.agent.memory.append(req.session_id, "assistant", text, turn_no=ctx.turn_no, intent=run.intent_name)

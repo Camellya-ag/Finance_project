@@ -6,6 +6,7 @@
 # ruff: noqa: E501  测试里的长断言行不折行，保持可读
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import datetime
 from decimal import Decimal
@@ -23,7 +24,7 @@ from app.core.exceptions import ForbiddenError
 from app.core.security import policy as policy_mod
 from app.core.security.policy import CustomerResource, authorize
 from app.core.security.principal import principal_from_user
-from app.model.entities import ConversationArchive, FinHoldings, FinProduct, FinTransaction
+from app.model.entities import ConversationArchive, FinCustomerProfile, FinHoldings, FinProduct, FinTransaction
 from tests.chat.conftest import PRODUCT, make_hit, new_sid
 
 pytestmark = pytest.mark.db
@@ -240,7 +241,9 @@ async def test_archive_has_user_and_assistant_rows_masked_with_tool_calls(db_ses
     assert "13812345678" not in reply.reply
     assert asst_row.intent == "产品咨询" and asst_row.agent_type == "客服"
     assert asst_row.user_id == world.users["cust1"].id == asst_row.customer_id
-    assert asst_row.tool_calls[0]["tool"] == "rag_search"
+    # 有 payload 时 tool_calls 列存 {"tool_calls": [...], "payload": {...}} 包
+    assert asst_row.tool_calls["tool_calls"][0]["tool"] == "rag_search"
+    assert "13812345678" not in json.dumps(asst_row.tool_calls["payload"], ensure_ascii=False)
     assert asst_row.trace_id == "trace-t"
     # 手机号没有原样发给 LLM
     sent = " ".join(m["content"] for call in llm.main.classify_calls + llm.main.generate_calls for m in call)
@@ -365,6 +368,100 @@ async def test_staff_must_pass_object_level_authorize_for_customer_id(db_session
     llm.script({"起投": ("产品咨询", 0.9)})
     with pytest.raises(ForbiddenError):
         await ask(world, db_session, "advisor1", "起投", customer_id=c2.id)
+
+
+# -- 可购产品（OQ-46）：按风评等级过滤在售产品，已持有打标 ----------------------
+async def _set_profile(db, customer, *, level="C3", valid_days=365, income="200000", assets="500000"):
+    from datetime import date, timedelta
+
+    from sqlalchemy import update
+
+    customer.birth_date = date(1990, 1, 1)
+    await db.execute(
+        update(FinCustomerProfile)
+        .where(FinCustomerProfile.customer_id == customer.id)
+        .values(
+            risk_level={"C1": "保守型", "C2": "稳健型", "C3": "平衡型", "C4": "进取型", "C5": "激进型"}[level],
+            risk_level_code=level,
+            assessment_valid_until=date.today() + timedelta(days=valid_days),
+            annual_income=Decimal(income),
+            total_assets=Decimal(assets),
+        )
+    )
+    await db.flush()
+
+
+async def _seed_products(db):
+    prods = []
+    for level, name in (("R5", "测试进取股票"), ("R1", "测试货币基金"), ("R3", "测试平衡混合"), ("R2", "测试纯债基金")):
+        p = FinProduct(
+            product_code=f"P{uuid.uuid4().hex[:8]}", product_name=name, product_type="债券基金",
+            risk_level=level, min_amount=Decimal("1000"), status="在售",
+        )
+        db.add(p)
+        prods.append(p)
+    await db.flush()
+    return prods
+
+
+async def test_purchasable_lists_only_suitable_sorted_by_risk_with_held_marks(db_session, world, llm, retriever):
+    llm.script({"我能购买": ("可购产品", 0.95)})
+    c1 = world.users["cust1"]
+    await _set_profile(db_session, c1, level="C3")
+    prods = await _seed_products(db_session)
+    # 已持有一只 R2：列表里要打"已持有"标记
+    r2 = next(p for p in prods if p.risk_level == "R2")
+    db_session.add(
+        FinHoldings(customer_id=c1.id, product_id=r2.id, shares=Decimal("100"),
+                    cost_amount=Decimal("100"), current_value=Decimal("100"), profit_loss=Decimal("0"), status="持有中")
+    )
+    await db_session.flush()
+    reply = await ask(world, db_session, "cust1", "我能购买那些产品?")
+    assert reply.intent == "可购产品"
+    items = reply.extras["purchasable"]
+    # C3 不出现 R4/R5；整体按风险升序（含库里的种子产品）
+    assert all(i["risk_level"] in ("R1", "R2", "R3") for i in items)
+    assert [i["risk_level"] for i in items] == sorted(i["risk_level"] for i in items)
+    # 测试自造的三只都在，R2 那只打了已持有
+    mine = {i["product_name"]: i["held"] for i in items if i["product_name"].startswith("测试")}
+    assert mine == {"测试货币基金": False, "测试纯债基金": True, "测试平衡混合": False}
+    assert "已持有" in reply.reply
+    assert retriever.calls == [] and llm.main.generate_calls == []  # 数据来自库，不经 LLM 生成
+
+
+async def test_purchasable_requires_valid_assessment(db_session, world, llm, retriever):
+    llm.script({"我能购买": ("可购产品", 0.95)})
+    await _seed_products(db_session)
+    # cust1 的画像没有等级和有效期 → 提示先完成风评，不列任何产品
+    reply = await ask(world, db_session, "cust1", "我能购买那些产品?")
+    assert reply.extras["purchasable"] == []
+    assert "风险测评" in reply.reply
+
+
+async def test_purchasable_expired_assessment(db_session, world, llm, retriever):
+    llm.script({"我能购买": ("可购产品", 0.95)})
+    c1 = world.users["cust1"]
+    await _set_profile(db_session, c1, level="C3", valid_days=-1)  # 昨天到期
+    await _seed_products(db_session)
+    reply = await ask(world, db_session, "cust1", "我能购买那些产品?")
+    assert reply.extras["purchasable"] == [] and "已过期" in reply.reply
+
+
+async def test_purchasable_object_level_for_staff(db_session, world, llm, retriever):
+    llm.script({"他能购买": ("可购产品", 0.95), "我能购买": ("可购产品", 0.95)})
+    c1, c2 = world.users["cust1"], world.users["cust2"]
+    await _set_profile(db_session, c1, level="C5")
+    await _seed_products(db_session)
+    seen = await ask(world, db_session, "advisor1", "他能购买哪些产品", customer_id=c1.id)  # 名下客户
+    items = seen.extras["purchasable"]
+    assert items and all(i["risk_level"] in ("R1", "R2", "R3", "R4", "R5") for i in items)  # C5 全等级可买
+    # 测试自造的四只（含 R5）都在
+    mine = {i["product_name"] for i in items if i["product_name"].startswith("测试")}
+    assert mine == {"测试进取股票", "测试货币基金", "测试平衡混合", "测试纯债基金"}
+    with pytest.raises(ForbiddenError):
+        await ask(world, db_session, "advisor1", "他能购买哪些产品", customer_id=c2.id)  # 别人的客户
+    with pytest.raises(ForbiddenError):
+        await ask(world, db_session, "cust1", "我能购买那些产品?", customer_id=c2.id)  # 客户只能查本人
 
 
 # -- 能力上限：只读 ------------------------------------------------------------

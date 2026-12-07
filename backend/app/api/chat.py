@@ -91,6 +91,8 @@ class HistoryItem(BaseModel):
     intent: str | None = None
     create_time: str
     trace_id: str | None = None
+    # 助手消息的 final 结构化数据（表格、图表、推荐等），供前端刷新后还原渲染；老归档行为 None
+    payload: dict[str, Any] | None = None
 
 
 class SessionTitle(BaseModel):
@@ -381,6 +383,13 @@ async def session_history(
             .limit(page.page_size)
         )
     ).all()
+    def _payload(row: ConversationArchive) -> dict[str, Any] | None:
+        # 有 payload 时 tool_calls 列存的是 {"tool_calls": [...], "payload": {...}} 包
+        if row.role != "assistant" or not isinstance(row.tool_calls, dict):
+            return None
+        stored = row.tool_calls.get("payload")
+        return stored if isinstance(stored, dict) else None
+
     items = [
         HistoryItem(
             turn_no=row.turn_no,
@@ -389,6 +398,7 @@ async def session_history(
             content=row.content,
             intent=row.intent,
             trace_id=row.trace_id if row.role == "assistant" else None,
+            payload=_payload(row),
             create_time=row.create_time.replace(tzinfo=_TZ).isoformat(),
         )
         for row in rows

@@ -74,6 +74,8 @@ _PERMISSION_BY_INTENT = {
     "转人工": "chat.customer",
     "持仓查询": "profile.view",
     "交易进度": "transaction.view",
+    # 可购产品走 chat.customer（权限名已含"产品列表与详情"），对象级授权由 build_resource 里的 DATA_INTENTS 覆盖
+    "可购产品": "chat.customer",
     WRITE_INTENT: "order.purchase",  # 写操作：不在能力上限里，必被拒绝
 }
 

@@ -241,12 +241,18 @@ async def write_archive_row(
     customer_id: int | None = None,
     intent: str | None = None,
     tool_calls: list[dict[str, Any]] | None = None,
+    payload: dict[str, Any] | None = None,
     trace_id: str | None = None,
 ) -> bool:
     """写一行归档（内容与 tool_calls 先脱敏）并提交。重复的 (session, turn, role) 被忽略。
 
+    payload 是助手消息 final 事件的结构化数据（表格、图表、推荐等），与 tool_calls 同存 JSON 列，
+    供历史接口回传、前端刷新后还原渲染。token 类字段在调用方归档前已剔除。
     失败只记日志、不向外抛：归档故障不能让已经生成的回复丢掉。返回是否写入成功。
     """
+    stored_calls = tool_calls
+    if payload:
+        stored_calls = {"tool_calls": list(tool_calls or []), "payload": dict(payload)}
     row = ConversationArchive(
         session_id=session_id,
         turn_no=turn_no,
@@ -256,7 +262,7 @@ async def write_archive_row(
         customer_id=customer_id,
         intent=intent,
         content=mask_text(content) or "",
-        tool_calls=_mask_json(tool_calls) if tool_calls else None,
+        tool_calls=_mask_json(stored_calls) if stored_calls else None,
         trace_id=trace_id,
     )
     try:

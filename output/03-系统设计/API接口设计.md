@@ -191,7 +191,7 @@ HTTP 状态码只表示协议层的结果；业务结果看 `code`。
 | `accepted` | 已受理，`result` 含流水号、工单号 | — |
 | `rejected` | 被拒，`reply` 说明原因，`code` 为 403 或 1005 | — |
 
-**会话历史** `GET /api/chat/session/{session_id}/history?page=&page_size=` 返回 `[{turn_no, role, agent_type, content, intent, create_time}]`，内容为归档时的脱敏版本。会话不属于当前用户返回 403；会话不存在返回 404。
+**会话历史** `GET /api/chat/session/{session_id}/history?page=&page_size=` 返回 `[{turn_no, role, agent_type, content, intent, create_time, trace_id, payload}]`，内容为归档时的脱敏版本；`trace_id` 与 `payload`（结构化渲染数据，OQ-45，见 2.14）只在助手消息上有值。会话不属于当前用户返回 403；会话不存在返回 404。
 
 ### 2.3 流式输出（SSE）
 
@@ -612,6 +612,7 @@ D6 实现时定的细节：操作人不合法返回 403 优先于迁移不合法
 - 所有接口只认 Token 里的用户：会话或链路不属于当前用户返回 403，不存在、已删除或链路已过期返回 404（NFR-11）。
 - "新建对话"不调接口：前端本地生成 `session_id`，第一条消息归档时后端写入 `conversation_session`（表设计 3.12）。往已删除的会话发消息返回 404"会话已删除"。
 - `GET /api/chat/session/{session_id}/history` 的每条助手消息加 `trace_id`，前端据此打开对应一轮的链路；会话已删除时返回 404。
+- 每条助手消息另带 `payload`（OQ-45）：归档时 final 事件的结构化数据（`sql`、`query_result`、`recommendations`、`alerts` 等，不含 `confirm_token`），前端刷新后据此还原表格、图表等渲染；该轮归档早于 OQ-45 时为 `null`，前端退回纯文本。
 
 **会话列表**
 
