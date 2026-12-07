@@ -20,7 +20,7 @@ from dataclasses import asdict, dataclass, field
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import case, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.tools.base import BaseTool, ToolRequest
@@ -34,7 +34,6 @@ from app.service.suitability import ReasonCode, SuitabilityService, get_matrix
 logger = logging.getLogger("app.recommendation")
 
 OPEN_ALERT_STATUSES = ("未处理", "处理中")
-ALERT_NOTICE = "该客户存在风控预警（待核查线索）"
 GRAPH_DEGRADED_NOTE = "图谱服务不可用，未评估行业分散度"
 MAX_COUNT = 10
 
@@ -187,6 +186,24 @@ def _build_reasons(
     return reasons
 
 
+async def risk_alert_notice(db: AsyncSession, customer_id: int) -> str | None:
+    """按预警等级及最新编号选取一条未结案预警。"""
+    alert = await db.scalar(
+        select(FinRiskAlert)
+        .where(FinRiskAlert.customer_id == customer_id, FinRiskAlert.status.in_(OPEN_ALERT_STATUSES))
+        .order_by(
+            case((FinRiskAlert.alert_level == "高", 0), (FinRiskAlert.alert_level == "中", 1), else_=2),
+            FinRiskAlert.id.desc(),
+        )
+        .limit(1)
+    )
+    if alert is None:
+        return None
+    if alert.alert_level == "高":
+        return f"该客户存在未结案的红色风控预警（编号 {alert.alert_no}），推荐仅供参考。"
+    return f"该客户存在未结案的风控预警（编号 {alert.alert_no}，等级 {alert.alert_level}），推荐仅供参考。"
+
+
 async def recommend(
     db: AsyncSession,
     customer_id: int,
@@ -220,6 +237,8 @@ async def recommend(
         filtered_out=filtered_out,
     )
 
+    out.risk_alert_notice = await risk_alert_notice(db, customer_id)
+
     if not passed_ids:
         # 全部不通过：先找一个"不是因为停售"的产品，抛出它的 1005（风评过期、缺失、年龄熔断等）
         for p in products:
@@ -241,14 +260,7 @@ async def recommend(
             )
         ).all()
     )
-    open_alerts = await db.scalar(
-        select(func.count())
-        .select_from(FinRiskAlert)
-        .where(FinRiskAlert.customer_id == customer_id, FinRiskAlert.status.in_(OPEN_ALERT_STATUSES))
-    )
-    ctx.has_open_alert = bool(open_alerts)
-    if ctx.has_open_alert:
-        out.risk_alert_notice = ALERT_NOTICE
+    ctx.has_open_alert = bool(out.risk_alert_notice)
 
     known_types = {p.product_type for p in products}
     texts = _preference_texts(profile)

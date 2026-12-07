@@ -17,7 +17,7 @@ from app.core.exceptions import BizCode, BusinessError, NotFoundError
 from app.model.entities import FinCustomerProfile, FinProduct, FinRiskAlert
 from app.service import graph as graph_svc
 from app.service import recommendation as rec_mod
-from app.service.recommendation import ALERT_NOTICE, recommend
+from app.service.recommendation import recommend
 from app.service.suitability import SuitabilityService, today_bj
 
 pytestmark = pytest.mark.db
@@ -179,7 +179,7 @@ async def test_open_alert_adds_notice_and_penalises_risk(db_session, seed, broke
     )
     await db_session.flush()
     alerted = await recommend(db_session, seed.customer_a, 10, client=broken_neo4j)
-    assert alerted.risk_alert_notice == ALERT_NOTICE
+    assert alerted.risk_alert_notice == "该客户存在未结案的风控预警（编号 T-ADV-0001，等级 中），推荐仅供参考。"
     before = {r.product_id: Decimal(r.score) for r in base.recommendations}
     after = {r.product_id: Decimal(r.score) for r in alerted.recommendations}
     r4 = [r.product_id for r in base.recommendations if r.risk_level == "R4"]

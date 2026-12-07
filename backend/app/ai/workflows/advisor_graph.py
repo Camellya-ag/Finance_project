@@ -45,7 +45,7 @@ from app.ai.tools.graph_tools import GraphCustomerHoldingsTool, GraphIndustryDis
 from app.ai.tools.langchain_adapter import as_structured_tool
 from app.ai.workflows.base_graph import AgentGraphState, AgentRun
 from app.core.exceptions import BusinessError, ForbiddenError
-from app.model.entities import FinCustomerProfile, FinHoldings, FinProduct, FinRiskAlert, SysUser
+from app.model.entities import FinCustomerProfile, FinHoldings, FinProduct, SysUser
 from app.service.graph_rag import (
     GRAPH_UNAVAILABLE_NOTICE,
     CustomerEntity,
@@ -266,15 +266,7 @@ async def recommend_node(state: AdvisorState, runtime: Runtime[AgentRun]) -> dic
         extras["reason_code"] = reason
         extras["reasoning"] = f"适当性校验未通过，不生成推荐（{reason}）"
         return {"result": HandlerResult(text=prompts.NOT_RECOMMENDABLE_TEXT.format(message=exc.message), extras=extras)}
-    alert_no = await ctx.db.scalar(
-        select(FinRiskAlert.alert_no).where(
-            FinRiskAlert.customer_id == cid,
-            FinRiskAlert.alert_source == "规则命中",
-            FinRiskAlert.alert_level == "高",
-            FinRiskAlert.status.in_(("未处理", "处理中")),
-        ).order_by(FinRiskAlert.id.desc()).limit(1)
-    )
-    notice = f"该客户存在未结案的红色风控预警（编号 {alert_no}），推荐仅供参考。" if alert_no else None
+    notice = rec.risk_alert_notice
     ctx.tool_calls.extend(rec.tool_calls)
     for reason in rec.degraded:
         ctx.add_degraded(reason)
