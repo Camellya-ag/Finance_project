@@ -31,6 +31,13 @@ async function fetchCustomers(keyword = '') {
   })).filter((c) => Number.isInteger(c.id) && c.id >= 1)
 }
 
+// 合并拉取结果：保留本地已有记录作为缓存，服务端模糊搜索可能不包含当前选中客户
+function mergeRows(rows) {
+  const map = new Map(customers.value.map((c) => [c.id, c]))
+  for (const r of rows) map.set(r.id, r)
+  return rows.map((r) => ({ ...map.get(r.id), ...r }))
+}
+
 onMounted(async () => {
   const rows = await fetchCustomers()
   if (rows === null) {
@@ -41,16 +48,47 @@ onMounted(async () => {
   mode.value = 'ready'
 })
 
+// 与初始无关键字拉取一致的空搜索不重复请求（避免展开下拉瞬间列表被整体替换，
+// 首次点击落在被换掉的选项 DOM 上导致选择被吞）；挂载时已按空关键字拉过一次，初始即视为 ''
+let lastKeyword = ''
+
 // el-select remote 搜索：keyword 按姓名或手机尾号模糊匹配（服务端），防抖 300ms
 function onSearch(keyword) {
   if (mode.value !== 'ready') return
+  const kw = String(keyword || '').trim()
+  // 选中后组件会用选项 label 回填输入框并触发一次搜索：与当前选中项 label/编号一致的查询跳过，
+  // 防止选项列表被清空导致绑定值匹配不到任何选项
+  const selected = customers.value.find((c) => String(c.id) === String(props.modelValue))
+  if (selected && (kw === selectedLabel(selected) || kw === String(selected.id))) return
+  if (kw === '' && lastKeyword === '') return
   clearTimeout(debounceTimer)
   debounceTimer = setTimeout(async () => {
     searching.value = true
-    const rows = await fetchCustomers(String(keyword || '').trim())
+    lastKeyword = kw
+    const rows = await fetchCustomers(kw)
     searching.value = false
-    if (rows !== null) customers.value = rows
+    if (rows !== null) {
+      customers.value = mergeRows(rows)
+      // 当前选中客户不在本次搜索结果中时补回，保证已绑定值始终能匹配到选项
+      if (selected && !customers.value.some((c) => c.id === selected.id)) {
+        customers.value = [selected, ...customers.value]
+      }
+    }
   }, 300)
+}
+
+// 无姓名或姓名被掩码的测试客户（如专用压测账号）退回"客户 #编号"，
+// 保证下拉展示与 label 一致且包含全部可得信息
+function displayName(c) {
+  return c.name && c.name.trim() ? c.name : `客户 #${c.id}`
+}
+
+function selectedLabel(c) {
+  const parts = [displayName(c)]
+  if (c.phoneTail) parts.push(`尾号 ${c.phoneTail}`)
+  if (c.riskLevelCode) parts.push(c.riskLevelCode)
+  parts.push(`编号 ${c.id}`)
+  return parts.join(' · ')
 }
 
 function onInput(v) {
@@ -85,9 +123,8 @@ function onInput(v) {
       :loading="mode === 'loading' || searching"
       @update:model-value="onInput"
     >
-      <el-option v-for="c in customers" :key="c.id" :value="String(c.id)" :label="`${c.name || '客户'} · ${c.id}`">
-        <span>{{ c.name || '客户' }}<template v-if="c.phoneTail"> · 尾号 {{ c.phoneTail }}</template><template v-if="c.riskLevelCode"> · {{ c.riskLevelCode }}</template></span>
-        <span class="tiny muted" style="float:right">{{ c.id }}</span>
+      <el-option v-for="c in customers" :key="c.id" :value="String(c.id)" :label="selectedLabel(c)">
+        <span>{{ selectedLabel(c) }}</span>
       </el-option>
     </el-select>
     <div v-if="mode === 'manual'" class="tiny muted" style="margin-top:4px">客户列表接口不可用，请直接键入客户编号；归属由服务端校验。</div>

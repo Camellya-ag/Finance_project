@@ -11,6 +11,28 @@ from app.ai.rag.retrieval.config import RRF_K
 _KEYWORD_PREFIX_LENGTH = 80
 
 
+def _same_slice(a: RetrievalHit, b: RetrievalHit) -> bool:
+    """两条命中是否同一切片：较短正文完整包含在较长正文里。
+
+    关键词窗口是从文档正文按位置截取的约 200 字片段（chunk_index 为 None），
+    当窗口落在某个向量切片内部时，两者是文档里的同一段文字，只应保留一条引用。
+    同一段文字也可能因为文档新旧版本同时有效而出现在不同 source_id 下，
+    引用面板只关心内容，所以不按 source_id 区分。
+    """
+    shorter, longer = sorted((a.content.strip(), b.content.strip()), key=len)
+    return bool(shorter) and shorter in longer
+
+
+def dedupe_slices(hits: Sequence[RetrievalHit]) -> list[RetrievalHit]:
+    """按入参顺序（融合排名）去重：同一切片只保留排名最高的一条。"""
+    kept: list[RetrievalHit] = []
+    for hit in hits:
+        if any(_same_slice(hit, chosen) for chosen in kept):
+            continue
+        kept.append(hit)
+    return kept
+
+
 def _key(hit: RetrievalHit) -> tuple[int, int | str]:
     if hit.chunk_index is not None:
         return hit.source_id, hit.chunk_index
@@ -25,6 +47,8 @@ def rrf_fuse(
     同来源有向量切片时，关键词的分数合入该来源向量排名最高的切片；
     没有向量切片时，关键词窗口按来源和正文前 80 字去重。
     不同向量切片保留，同一路重复项只按首次排名计分。
+    融合后再按切片正文去重：关键词窗口完整落在某切片内部时视为同一切片，
+    只保留融合排名最高的一条（OQ-43 引用去重）。
     """
     if k < 1:
         raise ValueError("RRF 的 k 必须大于 0")
@@ -42,4 +66,5 @@ def rrf_fuse(
                 best_vector.setdefault(hit.source_id, key)
             hits.setdefault(key, hit)
             scores[key] = scores.get(key, 0.0) + 1.0 / (k + rank)
-    return sorted(hits.values(), key=lambda hit: -scores[_key(hit)])
+    ranked = sorted(hits.values(), key=lambda hit: -scores[_key(hit)])
+    return dedupe_slices(ranked)

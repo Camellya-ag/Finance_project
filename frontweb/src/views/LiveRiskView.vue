@@ -138,7 +138,8 @@ function startHandle() { doHandle('start') }
 function settle(action) {
   const label = ACTION_LABEL[action]
   ElMessageBox.prompt(`请填写${label}结论（必填，将作为处置结论留痕）`, `${label}待核查线索`, {
-    confirmButtonText: `确认${label}`,
+    // label 本身即动作名（确认/排除），直接用作按钮文案，避免"确认确认"叠字
+    confirmButtonText: label,
     cancelButtonText: '取消',
     inputType: 'textarea',
     inputPlaceholder: '填写核查依据与处理结论…',
