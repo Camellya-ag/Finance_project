@@ -21,6 +21,7 @@ meta、delta 由骨架的 respond 节点统一发出。知识问答和闲聊的�
 
 from __future__ import annotations
 
+import re
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -181,6 +182,16 @@ async def _generate(
         text = await chain.ainvoke(variables)
     if check_fallback and prompts.FALLBACK_MARKER in text:
         return HandlerResult(text=FALLBACK_TEXT, extras={"fallback": True, "sources": []})
+    if ctx.stream:
+        async def buffered_sentences() -> AsyncIterator[str]:
+            for sentence in re.findall(r"[^。！？!?\n]*[。！？!?\n]|[^。！？!?\n]+", text.strip()):
+                yield sentence
+            if suffix:
+                yield suffix
+
+        return HandlerResult(
+            stream=buffered_sentences(), source_references=refs, suggestions=suggestions, extras=extras
+        )
     return HandlerResult(text=text.strip() + suffix, source_references=refs, suggestions=suggestions, extras=extras)
 
 

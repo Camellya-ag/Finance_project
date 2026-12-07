@@ -15,7 +15,7 @@ from app.model.entities import FinCustomerProfile, FinRiskAssessment, SysUser
 from app.model.enums import questionnaire_level
 from app.service.assessment import score_answers
 from app.service.judge import compute_age
-from scripts.seed_data import CUSTOMERS, boundary_customers, seed_all
+from scripts.seed_data import CUSTOMERS, all_customers, boundary_customers, seed_all
 
 pytestmark = pytest.mark.db
 
@@ -116,5 +116,9 @@ async def test_seed_assessments_idempotent(db_session):
     await seed_all(db_session)
     second = await seed_all(db_session)
     assert not second.changed, second.counts
-    count = len((await db_session.scalars(select(FinRiskAssessment))).all())
+    names = [c["user"]["username"] for c in all_customers(date.today()) if c["profile"] is not None]
+    count = len((await db_session.scalars(
+        select(FinRiskAssessment).join(SysUser, SysUser.id == FinRiskAssessment.customer_id)
+        .where(SysUser.username.in_(names))
+    )).all())
     assert count == 31  # 7 位样例 + 8 位有画像的边界客户 + 16 位普通客户，各 1 条
