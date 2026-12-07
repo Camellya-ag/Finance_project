@@ -29,15 +29,17 @@ def _encode_identifier(value: str | int | float) -> dict[str, str]:
 
 
 def protect_identifiers(value: Any, field: str = "") -> Any:
-    """可疑数字或编号先编码，防止整体文本脱敏改变 JSON 类型或破坏编号。"""
+    """保护编号；其他可能包含敏感信息的数值转为脱敏字符串。"""
     if isinstance(value, dict):
         return {key: protect_identifiers(item, key) for key, item in value.items()}
     if isinstance(value, list):
         return [protect_identifiers(item, field) for item in value]
-    if (field in _ID_FIELDS and isinstance(value, (str, int)) or type(value) in (int, float)) and (
-        mask_text(str(value)) != str(value)
-    ):
+    if field in _ID_FIELDS and isinstance(value, (str, int, float)) and mask_text(str(value)) != str(value):
         return _encode_identifier(value)
+    if type(value) in (int, float):
+        masked = mask_text(str(value))
+        if masked != str(value):
+            return masked
     return value
 
 

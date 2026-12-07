@@ -56,6 +56,31 @@ def test_identifier_encoding_survives_whole_payload_masking():
     assert restore_identifiers(json.loads(raw)) == data
 
 
+@pytest.mark.parametrize("number", [13812345678, 6222020200112233445])
+async def test_trace_masks_non_identifier_numbers(client, tokens, number):
+    sid = new_sid()
+    response = await client.post(
+        "/api/chat/customer", json={"session_id": sid, "message": "起投"}, headers=tokens["cust1"]
+    )
+    assert response.status_code == 200
+    trace_id = response.json()["data"]["trace_id"]
+    redis = get_redis()
+    try:
+        original = restore_identifiers(json.loads(await redis.get(f"trace:{trace_id}")))
+        trace = TraceRecorder(trace_id)
+        with trace.span("测试", "node", {"value": number, "source_id": number, "product_ids": [number]}):
+            pass
+        await trace.save(user_id=original["user_id"], session_id=sid, turn_no=1, agent_type="customer",
+                         intent=None, degraded=[], status="success")
+        result = await client.get(f"/api/chat/trace/{trace_id}", headers=tokens["cust1"])
+        assert result.status_code == 200
+        attrs = result.json()["data"]["spans"][0]["attrs"]
+        assert attrs["value"] == mask_text(str(number)) and attrs["value"] != str(number)
+        assert attrs["source_id"] == number and attrs["product_ids"] == [number]
+    finally:
+        await redis.delete(f"trace:{trace_id}")
+
+
 async def test_phone_shaped_session_id_trace_is_readable(client, tokens):
     sid = f"{new_sid()}-13812345678"
     redis = get_redis()
