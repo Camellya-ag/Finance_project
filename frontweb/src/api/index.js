@@ -170,6 +170,11 @@ export const api = {
   chat: (payload) => request('/chat', { method: 'POST', body: payload }),
   chatStream,
   chatHistory: (sessionId, query) => request(`/chat/session/${encodeURIComponent(sessionId)}/history`, { query }),
+  // 会话管理与调用链路（API 2.14，OQ-42）
+  chatSessions: (query) => request('/chat/sessions', { query }),
+  chatSessionRename: (sessionId, title) => request(`/chat/sessions/${encodeURIComponent(sessionId)}`, { method: 'PATCH', body: { title } }),
+  chatSessionDelete: (sessionId) => request(`/chat/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE' }),
+  chatTrace: (traceId) => request(`/chat/trace/${encodeURIComponent(traceId)}`),
   knowledgeList: (query) => request('/knowledge/list', { query }),
   knowledgeUpload: (formData) => request('/knowledge/upload', { method: 'POST', body: formData, multipart: true, timeoutMs: 120000 }),
   knowledgeDelete: (id) => request(`/knowledge/${encodeURIComponent(id)}`, { method: 'DELETE' }),

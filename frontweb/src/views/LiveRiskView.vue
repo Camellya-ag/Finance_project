@@ -226,12 +226,8 @@ function onStreamError(err) {
   store.notify(`【${err.code}】${err.message}${err.trace_id ? ` · trace_id: ${err.trace_id}` : ''}`, 'error')
 }
 
-const initialMessages = [
-  {
-    id: 'rk-0', role: 'assistant', time: '09:30',
-    blocks: [{ type: 'text', content: '您好，我是风控监测 Agent。可以查询待核查线索、按编号处置（开始处理 / 确认 / 排除）或对已确认线索模拟报送。回复正文里的编号可能被掩码遮盖，请以结构化表格为准。' }],
-  },
-]
+// OQ-42：欢迎语在空会话时与示例问题一起展示（不再作为预置消息）
+const welcome = '您好，我是风控监测 Agent。可以查询待核查线索、按编号处置（开始处理 / 确认 / 排除）或对已确认线索模拟报送。回复正文里的编号可能被掩码遮盖，请以结构化表格为准。'
 const suggestions = [
   '查一下未处理的预警',
   '最近有哪些红色预警？',
@@ -349,7 +345,7 @@ onMounted(loadAlerts)
       agent-type="risk"
       :icon="ShieldAlert"
       color="#dc2626"
-      :initial-messages="initialMessages"
+      :welcome="welcome"
       :suggestions="suggestions"
       placeholder="输入查预警、处置或报送请求，如「查一下未处理的预警」…"
       @stream-error="onStreamError"

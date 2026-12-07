@@ -51,6 +51,7 @@ const views = [
       agent-subtitle="SQL 生成 · 只读执行 · 解读"
       :icon="Database"
       color="#7c3aed"
+      welcome="您好，我是数据分析助手。用自然语言描述要查询的数据即可，SQL 生成、只读校验、行范围改写与执行全部由服务端完成，结果最多 100 行。"
       :suggestions="suggestions"
       agent-type="analyst"
       placeholder="用自然语言描述要查询的数据…"

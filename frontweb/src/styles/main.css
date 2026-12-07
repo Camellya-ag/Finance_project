@@ -459,3 +459,106 @@ html.reduce-transparency .chat-body { background: var(--surface-soft); }
 .el-input__wrapper { background-color: var(--glass-content-bg); }
 .el-textarea__inner { background-color: var(--glass-content-bg); }
 .el-input__wrapper.is-focus, .el-textarea__inner:focus { background-color: rgba(255, 255, 255, 0.94); }
+
+/* ---------- Markdown 正文（OQ-42）：只经 src/utils/markdown.js 渲染后进 v-html ----------
+   排版按 DeepSeek 口径：段落、列表、标题、引用、表格、代码，行高放宽到 1.8。 */
+.md-body { font-size: 13.5px; line-height: 1.8; color: var(--text); overflow-wrap: anywhere; }
+.md-body > :first-child { margin-top: 0; }
+.md-body > :last-child { margin-bottom: 0; }
+.md-body p { margin: 0 0 10px; }
+.md-body h1, .md-body h2, .md-body h3, .md-body h4 { margin: 16px 0 8px; color: var(--navy-900); line-height: 1.5; }
+.md-body h1 { font-size: 17px; }
+.md-body h2 { font-size: 15.5px; }
+.md-body h3 { font-size: 14px; }
+.md-body h4 { font-size: 13.5px; }
+.md-body ul, .md-body ol { margin: 6px 0 10px; padding-left: 22px; }
+.md-body li { margin: 3px 0; }
+.md-body li > ul, .md-body li > ol { margin: 3px 0; }
+.md-body blockquote {
+  margin: 8px 0; padding: 6px 12px;
+  border-left: 3px solid var(--gold-500);
+  background: rgba(201, 168, 76, 0.08);
+  border-radius: 0 8px 8px 0;
+  color: var(--text-secondary);
+}
+.md-body a { color: var(--blue); text-decoration: underline; text-underline-offset: 2px; }
+.md-body hr { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
+.md-body code {
+  font-family: 'SFMono-Regular', Consolas, monospace;
+  font-size: 12px;
+  background: rgba(15, 27, 51, 0.07);
+  border-radius: 4px;
+  padding: 1px 5px;
+  color: var(--navy-800);
+}
+.md-body pre code { background: transparent; padding: 0; color: inherit; font-size: 11.5px; }
+/* 行内代码在用户气泡（深底）里的配色 */
+.user-bubble .md-body code, .md-body.user-bubble code { background: rgba(255, 255, 255, 0.16); color: var(--gold-400); }
+
+/* 代码块：深藏青实底 + 语言标签 + 复制按钮（OQ-40 实底保可读） */
+.md-codeblock {
+  margin: 10px 0;
+  border-radius: 9px;
+  overflow: hidden;
+  background: rgba(15, 27, 51, 0.92);
+}
+html.reduce-transparency .md-codeblock { background: #0f1b33; }
+.md-codeblock-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 12px;
+  background: rgba(255, 255, 255, 0.07);
+  font-size: 10.5px; color: var(--gold-400); letter-spacing: 0.6px;
+}
+.md-copy-btn {
+  border: none; background: transparent; cursor: pointer;
+  color: var(--gold-400); font-size: 10.5px; padding: 1px 6px; border-radius: 4px;
+}
+.md-copy-btn:hover { background: rgba(255, 255, 255, 0.12); }
+.md-codeblock pre {
+  margin: 0; padding: 12px 14px;
+  overflow-x: auto;
+  color: #d8e3f5;
+  font-family: 'SFMono-Regular', Consolas, monospace;
+  font-size: 11.5px; line-height: 1.75;
+}
+
+/* ---------- 表格统一美化（OQ-42 ④）：Markdown 表格 ----------
+   圆角边框、表头底色、斑马纹、悬停高亮、数字右对齐、过宽横向滚动 */
+.md-table-wrap { overflow-x: auto; margin: 10px 0; border-radius: 9px; border: 1px solid var(--border); }
+.md-table-wrap table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 12.5px;
+  background: var(--glass-content-bg);
+}
+.md-table-wrap th, .md-table-wrap td {
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+.md-table-wrap th {
+  background: var(--glass-content-head-bg);
+  color: var(--navy-900);
+  font-weight: 600;
+}
+.md-table-wrap tbody tr:nth-child(even) td { background: rgba(148, 163, 184, 0.08); }
+.md-table-wrap tbody tr:hover td { background: rgba(255, 255, 255, 0.72); }
+html.reduce-transparency .md-table-wrap tbody tr:hover td { background: #eef2f7; }
+.md-table-wrap tr:last-child td { border-bottom: none; }
+.md-table-wrap .md-num, .md-table-wrap th.md-num, .md-table-wrap td.md-num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ---------- 表格统一美化（OQ-42 ④）：el-table 斑马纹与表头 ----------
+   表头底色、斑马纹、悬停高亮全站统一；数字列对齐由各列 align 属性控制 */
+.el-table.el-table .el-table__header th {
+  background: var(--glass-content-head-bg);
+  color: var(--navy-900);
+  font-weight: 600;
+}
+.el-table.el-table .el-table__row:nth-child(even) td.el-table__cell {
+  background: rgba(148, 163, 184, 0.07);
+}
+html.reduce-transparency .el-table.el-table .el-table__row:nth-child(even) td.el-table__cell {
+  background: #f4f6fa;
+}
+
