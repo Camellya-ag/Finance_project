@@ -1,0 +1,113 @@
+{
+  "step": 2,
+  "name": "上传v1",
+  "result": "通过",
+  "detail": "",
+  "assertions": [
+    {
+      "assertion": "上传返回 200",
+      "pass": true,
+      "detail": "HTTP 200, code=200"
+    },
+    {
+      "assertion": "返回版本为 v1",
+      "pass": true,
+      "detail": "version=v1"
+    },
+    {
+      "assertion": "返回状态为有效",
+      "pass": true,
+      "detail": "status=有效"
+    },
+    {
+      "assertion": "返回 chunk_count 大于 0",
+      "pass": true,
+      "detail": "chunk_count=3"
+    },
+    {
+      "assertion": "doc_key 非空",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "assertion": "按 doc_key 查询共 1 条",
+      "pass": true,
+      "detail": "条数=1"
+    },
+    {
+      "assertion": "该条状态为有效",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "assertion": "标题为上传标题",
+      "pass": true,
+      "detail": "title=【D9实测】青柚七号操作规程"
+    },
+    {
+      "assertion": "访问范围为公开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "assertion": "知识类型为操作指南",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "notes": [],
+  "events": [
+    {
+      "method": "POST",
+      "path": "/api/knowledge/upload",
+      "http_status": 200,
+      "body": {
+        "code": 200,
+        "message": "success",
+        "data": {
+          "id": 5052,
+          "doc_key": "kb-8af46eeed16f4a0c",
+          "version": "v1",
+          "status": "有效",
+          "chunk_count": 3,
+          "milvus_collection": "fin_policy_collection"
+        },
+        "trace_id": "b28a3894db78484cb5ed5d85c1696d24"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/knowledge/list",
+      "http_status": 200,
+      "body": {
+        "code": 200,
+        "message": "success",
+        "data": {
+          "items": [
+            {
+              "id": 5052,
+              "doc_key": "kb-8af46eeed16f4a0c",
+              "title": "【D9实测】青柚七号操作规程",
+              "knowledge_type": "操作指南",
+              "source_file": "d9_test_qingyou_v1.md",
+              "version": "v1",
+              "status": "有效",
+              "access_scope": "公开",
+              "chunk_count": 3,
+              "milvus_collection": "fin_policy_collection",
+              "embedding_model": "text-embedding-v3",
+              "uploaded_by": 1187,
+              "expire_at": null,
+              "create_time": "2026-12-07T12:34:32+08:00",
+              "update_time": "2026-12-07T12:34:32+08:00"
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "page_size": 100
+        },
+        "trace_id": "50f3ce0dfe16451db3b7f88c3eee9544"
+      }
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "step": 97,
+  "name": "清理删除",
+  "result": "完成",
+  "detail": "",
+  "assertions": [],
+  "notes": [
+    "清理删除结果：[{\"id\": 5052, \"http_status\": 200, \"status\": \"过期\", \"deleted_vectors\": 0}, {\"id\": 5053, \"http_status\": 200, \"status\": \"过期\", \"deleted_vectors\": 0}, {\"id\": 5054, \"http_status\": 200, \"status\": \"过期\", \"deleted_vectors\": 0}]"
+  ],
+  "events": [
+    {
+      "method": "DELETE",
+      "path": "/api/knowledge/5052",
+      "http_status": 200,
+      "body": {
+        "code": 200,
+        "message": "success",
+        "data": {
+          "id": 5052,
+          "status": "过期",
+          "deleted_vectors": 0
+        },
+        "trace_id": "1b755b9005d349a98a6e6f3542eb33f6"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/knowledge/5053",
+      "http_status": 200,
+      "body": {
+        "code": 200,
+        "message": "success",
+        "data": {
+          "id": 5053,
+          "status": "过期",
+          "deleted_vectors": 0
+        },
+        "trace_id": "4d036fe76d124ca18bffa367f774502e"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/knowledge/5054",
+      "http_status": 200,
+      "body": {
+        "code": 200,
+        "message": "success",
+        "data": {
+          "id": 5054,
+          "status": "过期",
+          "deleted_vectors": 0
+        },
+        "trace_id": "c35aaa6cb1b54977a83af96832b12de4"
+      }
+    }
+  ]
+}

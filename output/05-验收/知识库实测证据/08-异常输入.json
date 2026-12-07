@@ -1,0 +1,64 @@
+{
+  "step": 8,
+  "name": "异常输入",
+  "result": "通过",
+  "detail": "",
+  "assertions": [
+    {
+      "assertion": "png 内容改名 .md 返回 400",
+      "pass": true,
+      "detail": "HTTP 400, code=400, message=文件内容不是文本，或编码无法识别"
+    },
+    {
+      "assertion": "构造的超限文件确实超过 10 MB",
+      "pass": true,
+      "detail": "字节数=10800000"
+    },
+    {
+      "assertion": "超过 10 MB 返回 400",
+      "pass": true,
+      "detail": "HTTP 400, code=400, message=文件超过 10 MB"
+    },
+    {
+      "assertion": "删除不存在的编号返回 404",
+      "pass": true,
+      "detail": "HTTP 404, code=404, message=文档不存在"
+    }
+  ],
+  "notes": [],
+  "events": [
+    {
+      "method": "POST",
+      "path": "/api/knowledge/upload",
+      "http_status": 400,
+      "body": {
+        "code": 400,
+        "message": "文件内容不是文本，或编码无法识别",
+        "data": null,
+        "trace_id": "f1d365a94e8c4fd1aeadd2e1609d37ee"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/knowledge/upload",
+      "http_status": 400,
+      "body": {
+        "code": 400,
+        "message": "文件超过 10 MB",
+        "data": null,
+        "trace_id": "216ebe108c3e41f9bbc968f6462dd2d0"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/knowledge/99999999",
+      "http_status": 404,
+      "body": {
+        "code": 404,
+        "message": "文档不存在",
+        "data": null,
+        "trace_id": "2e8710bab1ea4198b7106fe896ba1d67"
+      }
+    }
+  ]
+}

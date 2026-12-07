@@ -1,0 +1,99 @@
+{
+  "step": 4,
+  "name": "客服问答",
+  "result": "通过",
+  "detail": "",
+  "assertions": [
+    {
+      "assertion": "客服对话返回 200",
+      "pass": true,
+      "detail": "HTTP 200, code=200"
+    },
+    {
+      "assertion": "回答含 v1 关键数字",
+      "pass": true,
+      "detail": "reply 含口令=True"
+    },
+    {
+      "assertion": "来源引用指向 v1 文档",
+      "pass": true,
+      "detail": "refs=[('d9_test_qingyou_v1.md', 5052), ('d9_test_qingyou_v1.md', 5052), ('d9_test_qingyou_v1.md', 5052)]"
+    }
+  ],
+  "notes": [
+    "回答前 200 字：核验口令是 8472913。\n\n参考来源：《d9_test_qingyou_v1.md》"
+  ],
+  "events": [
+    {
+      "method": "POST",
+      "path": "/api/chat/customer",
+      "http_status": 200,
+      "body": {
+        "code": 200,
+        "message": "success",
+        "data": {
+          "session_id": "80e106f0499149e3be29fec17219d721",
+          "turn_no": 1,
+          "agent_type": "customer",
+          "reply": "核验口令是 8472913。\n\n参考来源：《d9_test_qingyou_v1.md》",
+          "intent": "政策解读",
+          "confidence": 0.72,
+          "source_references": [
+            {
+              "source": "d9_test_qingyou_v1.md",
+              "title": "总则",
+              "source_id": 5052,
+              "score": 0.848047
+            },
+            {
+              "source": "d9_test_qingyou_v1.md",
+              "title": "操作步骤",
+              "source_id": 5052,
+              "score": 0.752026
+            },
+            {
+              "source": "d9_test_qingyou_v1.md",
+              "title": "【D9实测】青柚七号操作规程",
+              "source_id": 5052,
+              "score": 0.740304
+            }
+          ],
+          "tool_calls": [
+            {
+              "tool": "rag_search",
+              "status": "success",
+              "execution_time_ms": 493
+            }
+          ],
+          "suggestions": [
+            "适当性管理有哪些要求？",
+            "风险测评多久有效？"
+          ],
+          "degraded": [],
+          "fallback": false,
+          "sources": [
+            {
+              "source": "d9_test_qingyou_v1.md",
+              "title": "总则",
+              "source_id": 5052,
+              "score": 0.848047
+            },
+            {
+              "source": "d9_test_qingyou_v1.md",
+              "title": "操作步骤",
+              "source_id": 5052,
+              "score": 0.752026
+            },
+            {
+              "source": "d9_test_qingyou_v1.md",
+              "title": "【D9实测】青柚七号操作规程",
+              "source_id": 5052,
+              "score": 0.740304
+            }
+          ]
+        },
+        "trace_id": "9aa566ca365a4c229168bc5fbde41857"
+      }
+    }
+  ]
+}

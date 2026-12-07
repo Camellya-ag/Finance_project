@@ -1,0 +1,171 @@
+{
+  "step": 96,
+  "name": "清理后有效文档统计",
+  "result": "完成",
+  "detail": "",
+  "assertions": [
+    {
+      "assertion": "清理后有效文档数不多于基线",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "notes": [
+    "清理后有效文档总数：8（基线 8）"
+  ],
+  "events": [
+    {
+      "method": "GET",
+      "path": "/api/knowledge/list",
+      "http_status": 200,
+      "body": {
+        "code": 200,
+        "message": "success",
+        "data": {
+          "items": [
+            {
+              "id": 531,
+              "doc_key": "guide-new-employee",
+              "title": "公司新人指南",
+              "knowledge_type": "操作指南",
+              "source_file": "公司新人指南.md",
+              "version": "v1",
+              "status": "有效",
+              "access_scope": "内部",
+              "chunk_count": 42,
+              "milvus_collection": "fin_policy_collection",
+              "embedding_model": "text-embedding-v3",
+              "uploaded_by": null,
+              "expire_at": null,
+              "create_time": "2026-12-04T19:53:34+08:00",
+              "update_time": "2026-12-04T19:53:34+08:00"
+            },
+            {
+              "id": 530,
+              "doc_key": "policy-wealth-sales-measures",
+              "title": "理财产品销售管理办法",
+              "knowledge_type": "政策法规",
+              "source_file": "理财产品销售管理办法.md",
+              "version": "v1",
+              "status": "有效",
+              "access_scope": "公开",
+              "chunk_count": 44,
+              "milvus_collection": "fin_policy_collection",
+              "embedding_model": "text-embedding-v3",
+              "uploaded_by": null,
+              "expire_at": "2027-12-04T19:53:31+08:00",
+              "create_time": "2026-12-04T19:53:32+08:00",
+              "update_time": "2026-12-04T19:53:32+08:00"
+            },
+            {
+              "id": 529,
+              "doc_key": "policy-aml-operation-manual",
+              "title": "反洗钱合规操作手册",
+              "knowledge_type": "政策法规",
+              "source_file": "反洗钱合规操作手册.md",
+              "version": "v1",
+              "status": "有效",
+              "access_scope": "公开",
+              "chunk_count": 48,
+              "milvus_collection": "fin_policy_collection",
+              "embedding_model": "text-embedding-v3",
+              "uploaded_by": null,
+              "expire_at": "2027-12-04T19:53:29+08:00",
+              "create_time": "2026-12-04T19:53:30+08:00",
+              "update_time": "2026-12-04T19:53:30+08:00"
+            },
+            {
+              "id": 528,
+              "doc_key": "policy-investor-suitability-guide",
+              "title": "个人投资者适当性管理指南",
+              "knowledge_type": "政策法规",
+              "source_file": "个人投资者适当性管理指南.md",
+              "version": "v1",
+              "status": "有效",
+              "access_scope": "公开",
+              "chunk_count": 36,
+              "milvus_collection": "fin_policy_collection",
+              "embedding_model": "text-embedding-v3",
+              "uploaded_by": null,
+              "expire_at": "2027-12-04T19:53:27+08:00",
+              "create_time": "2026-12-04T19:53:28+08:00",
+              "update_time": "2026-12-04T19:53:28+08:00"
+            },
+            {
+              "id": 527,
+              "doc_key": "product-high-net-worth-service",
+              "title": "高净值客户服务规范",
+              "knowledge_type": "产品说明",
+              "source_file": "高净值客户服务规范.md",
+              "version": "v1",
+              "status": "有效",
+              "access_scope": "公开",
+              "chunk_count": 30,
+              "milvus_collection": "fin_product_collection",
+              "embedding_model": "text-embedding-v3",
+              "uploaded_by": null,
+              "expire_at": "2027-06-05T19:53:25+08:00",
+              "create_time": "2026-12-04T19:53:26+08:00",
+              "update_time": "2026-12-04T19:53:26+08:00"
+            },
+            {
+              "id": 526,
+              "doc_key": "product-enterprise-finance-plan",
+              "title": "企业金融服务方案",
+              "knowledge_type": "产品说明",
+              "source_file": "企业金融服务方案.md",
+              "version": "v1",
+              "status": "有效",
+              "access_scope": "公开",
+              "chunk_count": 24,
+              "milvus_collection": "fin_product_collection",
+              "embedding_model": "text-embedding-v3",
+              "uploaded_by": null,
+              "expire_at": "2027-06-05T19:53:24+08:00",
+              "create_time": "2026-12-04T19:53:25+08:00",
+              "update_time": "2026-12-04T19:53:25+08:00"
+            },
+            {
+              "id": 525,
+              "doc_key": "product-personal-wealth-manual",
+              "title": "个人理财产品手册",
+              "knowledge_type": "产品说明",
+              "source_file": "个人理财产品手册.md",
+              "version": "v1",
+              "status": "有效",
+              "access_scope": "公开",
+              "chunk_count": 26,
+              "milvus_collection": "fin_product_collection",
+              "embedding_model": "text-embedding-v3",
+              "uploaded_by": null,
+              "expire_at": "2027-06-05T19:53:23+08:00",
+              "create_time": "2026-12-04T19:53:24+08:00",
+              "update_time": "2026-12-04T19:53:24+08:00"
+            },
+            {
+              "id": 524,
+              "doc_key": "faq-high-frequency-qa",
+              "title": "高频问答对",
+              "knowledge_type": "FAQ",
+              "source_file": "高频问答对.txt",
+              "version": "v1",
+              "status": "有效",
+              "access_scope": "公开",
+              "chunk_count": 39,
+              "milvus_collection": "fin_faq_collection",
+              "embedding_model": "text-embedding-v3",
+              "uploaded_by": null,
+              "expire_at": null,
+              "create_time": "2026-12-04T19:53:23+08:00",
+              "update_time": "2026-12-04T19:53:23+08:00"
+            }
+          ],
+          "total": 8,
+          "page": 1,
+          "page_size": 100
+        },
+        "trace_id": "583189c45bd24158af4d56fe88f41c67"
+      }
+    }
+  ]
+}
