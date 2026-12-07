@@ -19,6 +19,7 @@ _publish_event，以及可选的 build_handler_graph（子图扩展点，见 bas
 from __future__ import annotations
 
 import logging
+import uuid
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import aclosing
@@ -29,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.llm.client import LLMClient, LLMUnavailableError, get_llm_client
 from app.ai.memory.short_term import ShortTermMemory, get_short_term_memory
+from app.ai.tracing import TraceRecorder, current_trace
 from app.core.mask import PlaceholderMasker, mask_text
 from app.core.security.policy import register_agent_capabilities
 from app.core.security.principal import Principal
@@ -93,11 +95,13 @@ class AgentReply:
     suggestions: list[str] = field(default_factory=list)
     degraded: list[str] = field(default_factory=list)
     extras: dict[str, Any] = field(default_factory=dict)
+    trace_id: str | None = None
 
     def to_data(self) -> dict[str, Any]:
         return {
             "session_id": self.session_id,
             "turn_no": self.turn_no,
+            "trace_id": self.trace_id,
             "agent_type": self.agent_type,
             "reply": self.reply,
             "intent": self.intent,
@@ -127,6 +131,7 @@ class AgentContext:
     intent: IntentResult | None = None
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     degraded: list[str] = field(default_factory=list)
+    tracer: TraceRecorder | None = None
     masker: PlaceholderMasker = field(default_factory=PlaceholderMasker)  # 每个请求一个，不落盘
 
     @property
@@ -231,17 +236,27 @@ class AgentBase(ABC):
         from app.ai.workflows.base_graph import AgentRun, archive_assistant, publish_reply
 
         register_agent_capabilities(self.name, self.capabilities)  # 幂等；防止登记表被重置后失效
-        ctx = AgentContext(request=request, db=db, stream=stream, agent=self)
+        request.trace_id = request.trace_id or uuid.uuid4().hex
+        tracer = TraceRecorder(request.trace_id)
+        trace_token = current_trace.set(tracer)
+        ctx = AgentContext(request=request, db=db, stream=stream, agent=self, tracer=tracer)
         run = AgentRun(ctx=ctx, lockstep=True)
+        status = "error"
+        final_event: AgentEvent | None = None
         partial: list[str] = []  # 已经送到消费方的 delta
         events = self.compiled_graph().astream({"message": request.message}, context=run, stream_mode="custom")
         try:
             async with aclosing(events):
                 async for event in events:
-                    if event.type == "delta":
-                        partial.append(event.data)
-                    yield event
+                    if event.type == "final":
+                        # 等归档与链路写入完成后再对外发送 final，收到后即可查询链路。
+                        final_event = event
+                    else:
+                        if event.type == "delta":
+                            partial.append(event.data)
+                        yield event
                     run.delivered()
+            status = "success"
         except LLMUnavailableError as exc:
             if run.user_archived:
                 run.final_text = self.fallback_text or None
@@ -262,6 +277,28 @@ class AgentBase(ABC):
                     await archive_assistant(run, text)
                 if run.reply is not None and not run.publish_started:
                     await publish_reply(run)
+            try:
+                if run.user_archived:
+                    for call in ctx.tool_calls:
+                        tool = str(call.get("tool", ""))
+                        if tool and all(c.isalnum() or c in "_." for c in tool) and len(tool) <= 80:
+                            kind = "confirm" if tool == "OrderService.confirm" else "tool"
+                            with tracer.span("调用记录", kind, {
+                                "tool": tool, "result": str(call.get("status", ""))[:20],
+                                "execution_time_ms": call.get("execution_time_ms", 0),
+                            }):
+                                pass
+                    if run.reply and run.reply.extras.get("status") == "pending_confirm":
+                        with tracer.span("生成待确认操作", "confirm", {"action": "create"}):
+                            pass
+                    intent = {"name": ctx.intent.name, "confidence": ctx.intent.confidence} if ctx.intent else None
+                    await tracer.save(user_id=request.principal.user_id, session_id=request.session_id,
+                                      turn_no=ctx.turn_no, agent_type=self.name, intent=intent,
+                                      degraded=ctx.degraded, status=status)
+            finally:
+                current_trace.reset(trace_token)
+        if final_event is not None:
+            yield final_event
 
 
 def history_as_messages(history: list[dict[str, Any]], limit: int = HISTORY_TURN_MESSAGES) -> list[dict[str, str]]:

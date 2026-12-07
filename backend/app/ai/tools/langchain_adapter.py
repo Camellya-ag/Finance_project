@@ -28,6 +28,7 @@ from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field, create_model
 
 from app.ai.tools.base import BaseTool, ToolRequest
+from app.ai.tracing import trace_span
 
 # ---------------------------------------------------------------- 参数 schema
 # 注意：schema 只放给 LLM 的参数。access_scopes 这类按角色注入的参数不出现在任何 schema 里，
@@ -141,14 +142,18 @@ def as_structured_tool(
         parameters = {k: v for k, v in {**kwargs, **bound}.items() if v is not None}
         if before_call is not None:
             await before_call(parameters)  # 授权失败原样上抛，工具不执行
-        resp = await tool.run(
-            ToolRequest(
-                tool_name=tool.name,
-                parameters=parameters,
-                caller_agent=caller_agent,
-                trace_id=trace_id,
+        kind = "graph" if tool.name.startswith("graph_") else "tool"
+        safe_params = {k: parameters[k] for k in ("collection", "top_k", "product_ids") if k in parameters}
+        with trace_span("工具调用", kind, {"tool": tool.name, "parameters": safe_params}) as attrs:
+            resp = await tool.run(
+                ToolRequest(
+                    tool_name=tool.name,
+                    parameters=parameters,
+                    caller_agent=caller_agent,
+                    trace_id=trace_id,
+                )
             )
-        )
+            attrs.update(status=str(resp.status), execution_time_ms=resp.execution_time_ms)
         if call_records is not None:
             call_records.append(resp.to_call_record(tool.name))
         return {

@@ -30,16 +30,18 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.agents.base import AgentBase, AgentRequest
-from app.ai.agents.registry import LABEL_TO_AGENT, get_agent
+from app.ai.agents.registry import AGENT_LABELS, LABEL_TO_AGENT, get_agent
 from app.ai.memory.short_term import get_short_term_memory
 from app.ai.streaming import SentenceBuffer, sse_event
+from app.ai.tracing import restore_identifiers
 from app.core.database import get_db, get_redis
 from app.core.exceptions import AppError, BadRequestError, ForbiddenError, NotFoundError, UnauthorizedError
+from app.core.mask import mask_text
 from app.core.middleware.request_context import get_trace_id
 from app.core.responses.responses import PageData, PageParams, ok
 from app.core.security.policy import CustomerResource, authorize
 from app.core.security.principal import Principal, get_principal, principal_from_user
-from app.model.entities import ConversationArchive, SysUser
+from app.model.entities import ConversationArchive, ConversationSession, SysUser
 from app.model.enums import USER_STATUS_ACTIVE
 
 logger = logging.getLogger("app.api.chat")
@@ -88,6 +90,22 @@ class HistoryItem(BaseModel):
     content: str
     intent: str | None = None
     create_time: str
+    trace_id: str | None = None
+
+
+class SessionTitle(BaseModel):
+    title: str
+
+
+async def _owned_session(session_id: str, principal: Principal, db: AsyncSession) -> ConversationSession:
+    if not re.fullmatch(SESSION_ID_PATTERN, session_id):
+        raise BadRequestError("session_id 格式不正确")
+    session = await db.scalar(select(ConversationSession).where(ConversationSession.session_id == session_id))
+    if session is None or session.is_deleted:
+        raise NotFoundError("会话不存在")
+    if session.user_id != principal.user_id:
+        raise ForbiddenError("会话不属于当前用户")
+    return session
 
 
 # ---------------------------------------------------------------------------
@@ -111,6 +129,16 @@ async def _prepare(
         if exists is None:
             raise NotFoundError("客户不存在")
         await authorize(principal, agent.entry_permission, CustomerResource(body.customer_id), db=db)
+    session = await db.scalar(select(ConversationSession).where(ConversationSession.session_id == body.session_id))
+    if session is not None:
+        if session.is_deleted:
+            raise NotFoundError("会话已删除")
+        if session.user_id != principal.user_id:
+            raise ForbiddenError("会话不属于当前用户")
+        body.session_id = session.session_id
+    else:
+        # MySQL 的会话编号不区分大小写，Redis 键区分；新会话统一小写，旧会话沿用数据库中的原值。
+        body.session_id = body.session_id.lower()
     await get_short_term_memory().ensure_session(body.session_id, principal.user_id, db)
     return agent, AgentRequest(
         session_id=body.session_id,
@@ -261,6 +289,78 @@ async def chat_stream_by_id(
     return _sse_response(_sse_body(agent, areq, db))
 
 
+@router.get("/sessions", summary="会话列表")
+async def list_sessions(
+    agent_type: AgentType | None = None,
+    page: PageParams = Depends(),
+    principal: Principal = Depends(get_principal),
+    db: AsyncSession = Depends(get_db),
+):
+    conditions = [ConversationSession.user_id == principal.user_id, ConversationSession.is_deleted == 0]
+    if agent_type:
+        conditions.append(ConversationSession.agent_type == AGENT_LABELS[agent_type])
+    total = await db.scalar(select(func.count()).select_from(ConversationSession).where(*conditions))
+    turns = (
+        select(func.count()).select_from(ConversationArchive)
+        .where(ConversationArchive.session_id == ConversationSession.session_id, ConversationArchive.role == "user")
+        .correlate(ConversationSession).scalar_subquery()
+    )
+    rows = (await db.execute(
+        select(ConversationSession, turns.label("turn_count")).where(*conditions)
+        .order_by(ConversationSession.last_message_time.desc(), ConversationSession.id.desc())
+        .offset(page.offset).limit(page.page_size)
+    )).all()
+    items = [{
+        "session_id": session.session_id, "agent_type": LABEL_TO_AGENT.get(session.agent_type, session.agent_type),
+        "title": session.title, "customer_id": session.customer_id,
+        "last_message_time": session.last_message_time.strftime("%Y-%m-%d %H:%M:%S"), "turn_count": count,
+    } for session, count in rows]
+    return ok(PageData[dict[str, Any]](items=items, total=int(total or 0), page=page.page, page_size=page.page_size))
+
+
+@router.patch("/sessions/{session_id}", summary="重命名会话")
+async def rename_session(
+    session_id: str, body: SessionTitle,
+    principal: Principal = Depends(get_principal), db: AsyncSession = Depends(get_db),
+):
+    session = await _owned_session(session_id, principal, db)
+    title = body.title.strip()
+    if not 1 <= len(title) <= 50:
+        raise BadRequestError("标题须为 1–50 字")
+    session.title = title
+    await db.commit()
+    return ok({"session_id": session_id, "title": title})
+
+
+@router.delete("/sessions/{session_id}", summary="删除会话")
+async def delete_session(
+    session_id: str, principal: Principal = Depends(get_principal), db: AsyncSession = Depends(get_db)
+):
+    session = await _owned_session(session_id, principal, db)
+    session.is_deleted = 1
+    session.deleted_time = func.now()
+    await db.commit()
+    return ok({"session_id": session_id})
+
+
+@router.get("/trace/{trace_id}", summary="调用链路（仅所有者）")
+async def get_trace(
+    trace_id: str, principal: Principal = Depends(get_principal), db: AsyncSession = Depends(get_db)
+):
+    if not re.fullmatch(SESSION_ID_PATTERN, trace_id):
+        raise BadRequestError("trace_id 格式不正确")
+    raw = await get_redis().get(f"trace:{trace_id}")
+    if raw is None:
+        raise NotFoundError("链路不存在或已过期")
+    data = restore_identifiers(json.loads(raw))
+    if int(data["user_id"]) != principal.user_id:
+        raise ForbiddenError("链路不属于当前用户")
+    await _owned_session(data["session_id"], principal, db)
+    data.pop("user_id", None)
+    data["session_id"] = mask_text(data["session_id"])
+    return ok(data)
+
+
 @router.get("/session/{session_id}/history", summary="会话历史（仅会话所有者）")
 async def session_history(
     session_id: str,
@@ -268,18 +368,7 @@ async def session_history(
     principal: Principal = Depends(get_principal),
     db: AsyncSession = Depends(get_db),
 ):
-    if not re.match(SESSION_ID_PATTERN, session_id):
-        raise BadRequestError("session_id 格式不正确")
-    owner = await db.scalar(
-        select(ConversationArchive.user_id)
-        .where(ConversationArchive.session_id == session_id)
-        .order_by(ConversationArchive.id)
-        .limit(1)
-    )
-    if owner is None:
-        raise NotFoundError("会话不存在")
-    if int(owner) != principal.user_id:
-        raise ForbiddenError("会话不属于当前用户")
+    await _owned_session(session_id, principal, db)
     total = await db.scalar(
         select(func.count()).select_from(ConversationArchive).where(ConversationArchive.session_id == session_id)
     )
@@ -299,6 +388,7 @@ async def session_history(
             agent_type=LABEL_TO_AGENT.get(row.agent_type, row.agent_type),
             content=row.content,
             intent=row.intent,
+            trace_id=row.trace_id if row.role == "assistant" else None,
             create_time=row.create_time.replace(tzinfo=_TZ).isoformat(),
         )
         for row in rows

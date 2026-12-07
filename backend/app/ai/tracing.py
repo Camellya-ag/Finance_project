@@ -1,0 +1,110 @@
+"""对话调用链记录：仅接收调用点明确允许的结构化字段。"""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from datetime import datetime
+from typing import Any
+
+from app.core.database import get_redis
+from app.core.mask import mask_text
+
+logger = logging.getLogger("app.ai.tracing")
+TRACE_TTL = 7 * 24 * 60 * 60
+current_trace: ContextVar[TraceRecorder | None] = ContextVar("current_trace", default=None)
+current_span: ContextVar[str | None] = ContextVar("current_span", default=None)
+_ID_FIELDS = frozenset({"trace_id", "session_id", "user_id", "source_id", "product_ids"})
+_MARKER = "__trace_encoded_identifier__"
+_HEX_ALPHABET = "abcdefghijklmnop"
+
+
+def _encode_identifier(value: str | int | float) -> dict[str, str]:
+    raw = json.dumps(value, ensure_ascii=False).encode("utf-8").hex()
+    return {_MARKER: "".join(_HEX_ALPHABET[int(char, 16)] for char in raw)}
+
+
+def protect_identifiers(value: Any, field: str = "") -> Any:
+    """可疑数字或编号先编码，防止整体文本脱敏改变 JSON 类型或破坏编号。"""
+    if isinstance(value, dict):
+        return {key: protect_identifiers(item, key) for key, item in value.items()}
+    if isinstance(value, list):
+        return [protect_identifiers(item, field) for item in value]
+    if (field in _ID_FIELDS and isinstance(value, (str, int)) or type(value) in (int, float)) and (
+        mask_text(str(value)) != str(value)
+    ):
+        return _encode_identifier(value)
+    return value
+
+
+def restore_identifiers(value: Any) -> Any:
+    if isinstance(value, dict):
+        if set(value) == {_MARKER}:
+            raw = "".join(format(_HEX_ALPHABET.index(char), "x") for char in value[_MARKER])
+            return json.loads(bytes.fromhex(raw).decode("utf-8"))
+        return {key: restore_identifiers(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [restore_identifiers(item) for item in value]
+    return value
+
+
+class TraceRecorder:
+    def __init__(self, trace_id: str) -> None:
+        self.trace_id = trace_id
+        self.started_at = datetime.now()
+        self.started = time.perf_counter()
+        self.spans: list[dict[str, Any]] = []
+
+    @contextmanager
+    def span(self, name: str, kind: str, attrs: dict[str, Any] | None = None) -> Iterator[dict[str, Any]]:
+        start = time.perf_counter()
+        span: dict[str, Any] = {
+            "id": f"s{len(self.spans) + 1}", "parent_id": current_span.get(), "name": name,
+            "kind": kind, "start_ms": int((start - self.started) * 1000), "duration_ms": 0,
+            "status": "success", "attrs": attrs or {},
+        }
+        self.spans.append(span)
+        token = current_span.set(span["id"])
+        try:
+            yield span["attrs"]
+        except BaseException as exc:
+            span["status"] = "error"
+            span["attrs"]["error_type"] = type(exc).__name__
+            raise
+        finally:
+            if span["attrs"].get("status") in ("error", "timeout") or span["attrs"].get("result") in (
+                "error", "timeout"
+            ):
+                span["status"] = "error"
+            span["duration_ms"] = int((time.perf_counter() - start) * 1000)
+            current_span.reset(token)
+
+    async def save(self, *, user_id: int, session_id: str, turn_no: int, agent_type: str,
+                   intent: dict[str, Any] | None, degraded: list[str], status: str) -> None:
+        data = {
+            "trace_id": self.trace_id, "user_id": user_id, "session_id": session_id, "turn_no": turn_no,
+            "agent_type": agent_type, "started_at": self.started_at.strftime("%Y-%m-%d %H:%M:%S.%f")[:-3],
+            "total_ms": max(1, int((time.perf_counter() - self.started) * 1000)),
+            "status": "degraded" if degraded and status == "success" else status,
+            "intent": intent, "degraded": degraded, "spans": self.spans,
+        }
+        try:
+            payload = mask_text(json.dumps(protect_identifiers(data), ensure_ascii=False))
+            json.loads(payload)
+            await get_redis().set(f"trace:{self.trace_id}", payload, ex=TRACE_TTL)
+        except Exception as exc:  # noqa: BLE001 - 链路故障不影响对话
+            logger.warning("链路写入失败: %s", type(exc).__name__)
+
+
+@contextmanager
+def trace_span(name: str, kind: str, attrs: dict[str, Any] | None = None) -> Iterator[dict[str, Any]]:
+    recorder = current_trace.get()
+    if recorder is None:
+        yield attrs or {}
+    else:
+        with recorder.span(name, kind, attrs) as span_attrs:
+            yield span_attrs

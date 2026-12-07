@@ -28,8 +28,9 @@ from app.ai.rag.embeddings.base import Embedder
 from app.ai.rag.retrieval.config import ALL_COLLECTIONS, MERGED_DEFAULT_TOP_K, SPECS
 from app.ai.rag.retrieval.keyword import keyword_search
 from app.ai.rag.retrieval.vector_store import VectorHit, VectorStore
+from app.ai.tracing import trace_span
 from app.core.config import Settings, get_settings
-from app.core.mask import PlaceholderMasker
+from app.core.mask import PlaceholderMasker, mask_name
 from app.model.entities import FinKnowledgeMeta
 
 logger = logging.getLogger(__name__)
@@ -65,6 +66,23 @@ class RagRetriever:
         top_k: int | None = None,
         min_score: float | None = None,
         access_scopes: _Collection[AccessScope] = PUBLIC_ONLY,
+    ) -> RetrievalResult:
+        spec = SPECS.get(collection) if collection else None
+        with trace_span("知识检索", "retrieval", {
+            "collection": collection,
+            "top_k": top_k if top_k is not None else (spec.top_k if spec else MERGED_DEFAULT_TOP_K),
+            "min_score": min_score if min_score is not None else (spec.min_score if spec else None),
+        }) as attrs:
+            result = await self._retrieve(query, collection=collection, top_k=top_k,
+                                          min_score=min_score, access_scopes=access_scopes)
+            attrs["keyword_fallback"] = bool(result.degraded)
+            attrs["hits"] = [{"title": mask_name(hit.title), "score": hit.score, "source_id": hit.source_id}
+                             for hit in result.hits]
+            return result
+
+    async def _retrieve(
+        self, query: str, *, collection: CollectionName | None, top_k: int | None,
+        min_score: float | None, access_scopes: _Collection[AccessScope],
     ) -> RetrievalResult:
         started = time.perf_counter()
         scopes = sorted(s for s in set(access_scopes) if s in _VALID_SCOPES)

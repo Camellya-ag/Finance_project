@@ -44,12 +44,8 @@ function onStreamError(err) {
   store.notify(`【${err.code}】${err.message}${err.trace_id ? ` · trace_id: ${err.trace_id}` : ''}`, 'error')
 }
 
-const initialMessages = [
-  {
-    id: 'ad-0', role: 'assistant', time: '14:22',
-    blocks: [{ type: 'text', content: '您好，我是投顾助手。请先在右侧输入要咨询的客户编号（仅限您名下客户），然后提出产品推荐、持仓分析、资产配置或对比分析问题。推荐与适当性判断全部由服务端完成。' }],
-  },
-]
+// OQ-42：欢迎语在空会话时与示例问题一起展示（不再作为预置消息）
+const welcome = '您好，我是投顾助手。请先在右侧输入要咨询的客户编号（仅限您名下客户），然后提出产品推荐、持仓分析、资产配置或对比分析问题。推荐与适当性判断全部由服务端完成。'
 const suggestions = [
   '该客户适合推荐什么产品？',
   '帮我分析一下该客户的持仓',
@@ -77,7 +73,7 @@ const suggestions = [
       :customer-id="customerId"
       :icon="Sparkles"
       color="#16a34a"
-      :initial-messages="initialMessages"
+      :welcome="welcome"
       :suggestions="suggestions"
       placeholder="输入推荐、持仓分析、资产配置或对比问题…"
       @stream-error="onStreamError"

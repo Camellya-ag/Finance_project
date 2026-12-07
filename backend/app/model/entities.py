@@ -271,6 +271,23 @@ class ConversationArchive(CreateTimeMixin, Base):
 
 
 # ---------------------------------------------------------------------------
+# conversation_session 会话级状态
+# ---------------------------------------------------------------------------
+class ConversationSession(TimestampMixin, Base):
+    __tablename__ = "conversation_session"
+
+    id: Mapped[int] = _pk()
+    session_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    user_id: Mapped[int] = mapped_column(UBigInt, nullable=False)
+    agent_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    customer_id: Mapped[int | None] = mapped_column(UBigInt)
+    title: Mapped[str] = mapped_column(String(100), nullable=False)
+    is_deleted: Mapped[int] = mapped_column(TINYINT(1), nullable=False, server_default=text("0"))
+    deleted_time: Mapped[datetime | None] = mapped_column(DateTime)
+    last_message_time: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+# ---------------------------------------------------------------------------
 # 表10 fin_knowledge_meta
 # ---------------------------------------------------------------------------
 class FinKnowledgeMeta(TimestampMixin, Base):

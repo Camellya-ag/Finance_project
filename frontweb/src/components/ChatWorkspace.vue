@@ -1,11 +1,16 @@
 <script setup>
-import { ref, nextTick, defineProps, defineExpose, defineEmits, computed, onUnmounted, onMounted } from 'vue'
+import { ref, nextTick, defineProps, defineExpose, defineEmits, computed, onUnmounted, onMounted, useSlots } from 'vue'
 import {
-  FileText, Send, RotateCcw, ShieldAlert, CheckCircle2, Copy, Bot,
+  FileText, Send, Square, ShieldAlert, CheckCircle2, Copy, Bot,
+  PanelLeftClose, PanelLeftOpen, Timer, Workflow, AlertTriangle, Tag,
 } from 'lucide-vue-next'
+import { ElMessage } from 'element-plus'
 import api from '../api/index.js'
 import { store } from '../store.js'
 import EChart from './EChart.vue'
+import SessionSidebar from './chat/SessionSidebar.vue'
+import TraceDrawer from './chat/TraceDrawer.vue'
+import { renderMarkdown, isMarkdownCopyTarget, markdownCopyText } from '../utils/markdown.js'
 
 // ---------- 图表辅助：金额按字符串展示，只有画图时才转数字 ----------
 function num(v) {
@@ -117,6 +122,26 @@ function sqlPieOption({ categories, series }) {
   }
 }
 
+// ---------- Markdown 正文块：流式时节流渲染，避免每个 delta 重排（OQ-42 ③） ----------
+function makeTextBlock(content) {
+  const block = { type: 'text', content: String(content ?? ''), html: '' }
+  renderBlockNow(block)
+  return block
+}
+function renderBlockNow(block) {
+  block.html = renderMarkdown(block.content)
+}
+const pendingRender = new Map()
+function renderBlockThrottled(block) {
+  if (!block.html && block.content) { renderBlockNow(block); return }
+  if (pendingRender.has(block)) return
+  const timer = setTimeout(() => {
+    pendingRender.delete(block)
+    renderBlockNow(block)
+  }, 120)
+  pendingRender.set(block, timer)
+}
+
 const props = defineProps({
   agentName: { type: String, required: true },
   agentSubtitle: { type: String, default: '' },
@@ -124,6 +149,8 @@ const props = defineProps({
   color: { type: String, default: '#2f6bff' },
   initialMessages: { type: Array, default: () => [] },
   suggestions: { type: Array, default: () => [] },
+  // 空会话的欢迎语（OQ-42：空会话显示 Agent 图标、欢迎语和示例问题）
+  welcome: { type: String, default: '' },
   // 页面只声明 Agent 类型，业务判断全部由后端完成
   agentType: { type: String, default: 'customer' },
   // 兼容旧页面：仍在传 responder 时忽略它，避免模板报警告
@@ -133,6 +160,8 @@ const props = defineProps({
   customerId: { type: [Number, String], default: null },
 })
 const emit = defineEmits(['confirm', 'decline', 'session-change', 'final-data', 'stream-error', 'alert-open'])
+const slots = useSlots()
+const hasContext = computed(() => Boolean(slots.context))
 
 const MAX_ROUNDS = 20
 function newSessionId() { return crypto.randomUUID() }
@@ -140,6 +169,12 @@ const storageKey = 'jr_chat_live_' + (store.user?.id || store.user?.username) + 
 const savedSession = sessionStorage.getItem(storageKey)
 const sessionId = ref(savedSession || newSessionId())
 const messages = ref(structuredClone(props.initialMessages))
+// 初始消息的正文块补 html（props 传进来的是纯 content）
+for (const msg of messages.value) {
+  for (const block of msg.blocks || []) {
+    if (block?.type === 'text' && block.html == null) renderBlockNow(block)
+  }
+}
 let activeController = null
 const restoring = ref(false)
 let disposed = false
@@ -150,16 +185,42 @@ const bodyEl = ref(null)
 const truncated = ref(false)
 const nowTs = ref(Date.now())
 const timer = setInterval(() => { nowTs.value = Date.now() }, 1000)
+
+// ---------- 布局：会话侧栏与右侧 context 列的响应式（OQ-42：窄屏侧栏收起为抽屉） ----------
+const viewportWidth = ref(window.innerWidth)
+function onResize() { viewportWidth.value = window.innerWidth }
+window.addEventListener('resize', onResize)
+// 断点口径：1280 以下侧栏收为抽屉（<768px 一定抽屉）；1400 以下右侧 context 列堆到对话下面，
+// 1440 演示宽度下三栏并存：侧栏 260 + 对话 ~680 + context 340
+const sidebarAsDrawer = computed(() => viewportWidth.value < 1280)
+const contextSideBySide = computed(() => viewportWidth.value >= 1400)
+const sidebarInlineVisible = ref(true)
+const sidebarDrawerVisible = ref(false)
+function toggleSidebar() {
+  if (sidebarAsDrawer.value) sidebarDrawerVisible.value = !sidebarDrawerVisible.value
+  else sidebarInlineVisible.value = !sidebarInlineVisible.value
+}
+const sidebarRef = ref(null)
+
+// ---------- 链路抽屉 ----------
+const traceVisible = ref(false)
+const traceId = ref('')
+function openTrace(id) {
+  if (!id) return
+  traceId.value = id
+  traceVisible.value = true
+}
+
 onUnmounted(() => {
   disposed = true
   clearInterval(timer)
+  window.removeEventListener('resize', onResize)
   activeController?.abort()
 })
 
 const now = () => new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
 let seq = 100
 const nextId = () => `m${++seq}`
-const rounds = computed(() => messages.value.filter((m) => m.role === 'user').length)
 
 async function scrollBottom() {
   await nextTick()
@@ -176,6 +237,9 @@ function enforceLimit() {
 }
 
 function pushAssistant(blocks, time) {
+  for (const block of blocks || []) {
+    if (block?.type === 'text' && block.html == null) renderBlockNow(block)
+  }
   messages.value.push({ id: nextId(), role: 'assistant', time: time || now(), blocks })
   scrollBottom()
 }
@@ -188,16 +252,22 @@ async function send(text, extra) {
   if (!query || typing.value || streaming.value || restoring.value) return
   if (query.length > 2000) { store.notify('问题不能超过 2000 字', 'error'); return }
   input.value = ''
-  messages.value.push({ id: nextId(), role: 'user', time: now(), blocks: [{ type: 'text', content: query }] })
+  messages.value.push({ id: nextId(), role: 'user', time: now(), blocks: [makeTextBlock(query)] })
   enforceLimit()
   typing.value = true
   scrollBottom()
 
-  messages.value.push({ id: nextId(), role: 'assistant', time: now(), blocks: [], streamed: true, streaming: true, completed: false })
+  messages.value.push({
+    id: nextId(), role: 'assistant', time: now(), blocks: [], streamed: true, streaming: true, completed: false,
+    meta: { traceId: '', intent: '', confidence: null, degraded: [], elapsedMs: null },
+  })
   const msg = messages.value[messages.value.length - 1]
   streaming.value = true
   let fullText = ''
+  const sentAt = Date.now()
   const requestSession = sessionId.value
+  // 发第一条消息后会话列表需要刷新（后端此时才归档、生成标题）
+  const needRefreshSessions = messages.value.filter((m) => m.role === 'user').length === 1
   activeController = new AbortController()
   sessionStorage.setItem(storageKey, requestSession)
 
@@ -215,15 +285,29 @@ async function send(text, extra) {
     await api.chatStream(payload, (evt) => {
       if (disposed || requestSession !== sessionId.value) return
       const d = evt.data || {}
-      if (evt.event === 'delta') {
+      if (evt.event === 'meta') {
+        msg.meta.traceId = d.trace_id || msg.meta.traceId
+        msg.meta.intent = d.intent || ''
+        msg.meta.confidence = d.confidence ?? null
+      } else if (evt.event === 'delta') {
         fullText += String(d.text || '')
-        msg.blocks = [{ type: 'text', content: fullText }]
+        const textBlock = msg.blocks.find((b) => b.type === 'text')
+        if (textBlock) {
+          textBlock.content = fullText
+          renderBlockThrottled(textBlock)
+        } else {
+          msg.blocks = [makeTextBlock(fullText)]
+        }
         typing.value = false
         scrollBottom()
       } else if (evt.event === 'final') {
         emit('final-data', d)
+        if (d.trace_id) msg.meta.traceId = d.trace_id
+        if (d.intent) msg.meta.intent = d.intent
+        if (d.confidence != null) msg.meta.confidence = d.confidence
+        if (Array.isArray(d.degraded)) msg.meta.degraded = d.degraded
         if (d.reply) fullText = d.reply
-        msg.blocks = fullText ? [{ type: 'text', content: fullText }] : []
+        msg.blocks = fullText ? [makeTextBlock(fullText)] : []
         const sources = d.fallback ? [] : (d.source_references || d.sources || [])
         if (sources.length) msg.blocks.push({ type: 'sources', items: sources.map((r) => ({ ...r, name: r.title && r.source ? `${r.title} · ${r.source}` : (r.title || r.source || '知识来源') })) })
         // 数据分析 Agent：final 带实际执行的 SQL 与查询结果，解读已在正文里流式输出
@@ -321,10 +405,15 @@ async function send(text, extra) {
           msg.blocks.push({ type: 'riskHandled', result: d.handled })
         }
       } else if (evt.event === 'error') {
+        // 用户主动停止（499 已取消）：保留已流出的正文，不出红色错误块
+        if (d.code === 499 && d.message === '已取消') {
+          if (!fullText && !msg.blocks.length) msg.blocks = [{ type: 'notice', tone: 'gold', content: '已停止输出' }]
+          return
+        }
         emit('stream-error', { code: d.code ?? 500, message: d.message || '请求失败', trace_id: d.trace_id || '' })
         const fallback = d.reply || d.data?.reply
         msg.blocks = fallback
-          ? [{ type: 'text', content: fallback }]
+          ? [makeTextBlock(fallback)]
           : [{ type: 'danger', content: '【' + (d.code || 500) + '】' + (d.message || '请求失败') + (d.trace_id ? ' · trace_id: ' + d.trace_id : '') }]
       } else if (evt.event === 'done') {
         msg.completed = true
@@ -334,6 +423,8 @@ async function send(text, extra) {
     msg.blocks = [{ type: 'danger', content: `【500】网络异常：${err?.message || '请稍后重试'}` }]
   } finally {
     msg.streaming = false
+    msg.meta.elapsedMs = Date.now() - sentAt
+    if (needRefreshSessions) sidebarRef.value?.reload?.()
     if (requestSession === sessionId.value && !disposed) {
       streaming.value = false
       typing.value = false
@@ -343,7 +434,13 @@ async function send(text, extra) {
   }
 }
 
-function clear() {
+// 流式输出时发送键变"停止"：中断本轮回答（OQ-42）
+function stopStreaming() {
+  activeController?.abort()
+}
+
+// 新建对话：本地生成 session_id，发出第一条消息后由后端归档（API 2.14）
+function newChat() {
   activeController?.abort()
   activeController = null
   streaming.value = false
@@ -354,6 +451,23 @@ function clear() {
   input.value = ''
   truncated.value = false
   emit('session-change', sessionId.value)
+}
+// 兼容旧页面：clear 即新建对话
+const clear = newChat
+
+// 侧栏点选历史会话：切换 session_id 并加载历史（API 2.14）
+async function onSelectSession(session) {
+  if (streaming.value) { store.notify('正在输出回答，请先停止或等待完成'); return }
+  activeController?.abort()
+  activeController = null
+  typing.value = false
+  sessionId.value = session.session_id
+  sessionStorage.setItem(storageKey, session.session_id)
+  messages.value = []
+  truncated.value = false
+  sidebarDrawerVisible.value = false
+  emit('session-change', session.session_id)
+  await restoreHistory()
 }
 
 async function restoreHistory() {
@@ -376,7 +490,16 @@ async function restoreHistory() {
       rows = pages.flatMap((p) => p.data?.items || [])
     }
     if (disposed || currentSession !== sessionId.value) return
-    messages.value = rows.map((r) => ({ id: nextId(), role: r.role, time: r.create_time || '', blocks: [{ type: 'text', content: r.content }] }))
+    messages.value = rows.map((r) => ({
+      id: nextId(),
+      role: r.role,
+      time: r.create_time || '',
+      blocks: [makeTextBlock(r.content)],
+      // API 2.14：助手消息带 trace_id，据此可打开对应一轮的链路
+      meta: r.role === 'assistant' ? {
+        traceId: r.trace_id || '', intent: r.intent || '', confidence: null, degraded: [], elapsedMs: null,
+      } : undefined,
+    }))
     enforceLimit()
     scrollBottom()
   } finally { restoring.value = false }
@@ -392,6 +515,32 @@ function onKeydown(e) {
 
 function copySql(sql) {
   navigator.clipboard?.writeText(sql)
+  ElMessage.success('SQL 已复制')
+}
+
+// 助手消息操作行：复制正文（取消息里 text 块的纯文本拼接）
+async function copyMessageText(msg) {
+  const text = (msg.blocks || []).filter((b) => b.type === 'text').map((b) => b.content).join('\n')
+  if (!text) return
+  try {
+    await navigator.clipboard.writeText(text)
+    ElMessage.success('正文已复制')
+  } catch {
+    ElMessage.error('复制失败，请手动复制')
+  }
+}
+
+function fmtElapsed(ms) {
+  if (ms == null) return ''
+  return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`
+}
+
+// v-html 里的代码块复制按钮：容器事件代理（OQ-42）
+function onBodyClick(e) {
+  if (isMarkdownCopyTarget(e.target)) {
+    navigator.clipboard?.writeText(markdownCopyText(e.target))
+    ElMessage.success('代码已复制')
+  }
 }
 
 function remaining(block) {
@@ -466,503 +615,742 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send }
 </script>
 
 <template>
-  <el-row :gutter="16" class="chat-layout">
-    <el-col :xs="24" :lg="17">
-    <el-card class="chat-card">
-      <template #header><div class="chat-head">
-        <div class="chat-agent">
-          <div class="chat-agent-icon" :style="{ background: color }">
-            <component :is="icon" :size="19" />
+  <div class="cw">
+    <div class="cw-shell glass">
+      <!-- 宽屏内联会话侧栏 -->
+      <SessionSidebar
+        v-if="!sidebarAsDrawer"
+        v-show="sidebarInlineVisible"
+        ref="sidebarRef"
+        :agent-type="agentType"
+        :current-session-id="sessionId"
+        @select="onSelectSession"
+        @new="newChat"
+      />
+
+      <div class="cw-main">
+        <div class="cw-topbar">
+          <button type="button" class="cw-icon-btn" :title="sidebarAsDrawer ? '会话列表' : (sidebarInlineVisible ? '收起会话栏' : '展开会话栏')" @click="toggleSidebar">
+            <PanelLeftClose v-if="!sidebarAsDrawer && sidebarInlineVisible" :size="16" />
+            <PanelLeftOpen v-else :size="16" />
+          </button>
+          <div class="cw-agent-icon" :style="{ background: color }">
+            <component :is="icon" :size="15" />
           </div>
-          <div>
-            <div class="chat-agent-name">{{ agentName }}</div>
-            <div class="chat-agent-status"><el-badge is-dot type="success" class="status-dot"><span class="status-dot-anchor"></span></el-badge> {{ streaming ? 'SSE 流式输出中…' : '在线' }} · {{ agentSubtitle || '客服服务已连接' }}</div>
+          <div class="cw-topbar-text">
+            <span class="cw-agent-name">{{ agentName }}</span>
+            <span class="cw-agent-status tiny muted">{{ streaming ? '流式输出中…' : '在线' }}{{ agentSubtitle ? ' · ' + agentSubtitle : '' }}</span>
           </div>
         </div>
-        <div class="row" style="gap:8px">
-          <el-tag size="small" type="info" effect="plain" :title="sessionId" class="mono">会话 {{ sessionId.slice(-8) }}</el-tag>
-          <el-button size="small" :loading="restoring" :disabled="streaming" @click="restoreHistory">{{ restoring ? '恢复中…' : '恢复历史' }}</el-button>
-          <el-button size="small" :disabled="restoring" @click="clear"><RotateCcw :size="13" style="margin-right:3px" />新会话</el-button>
-        </div>
-      </div></template>
 
-      <div ref="bodyEl" class="chat-body">
-        <p class="chat-date">当前会话 · 回复及知识来源均由服务端返回</p>
-        <div v-if="truncated" class="tiny muted mb-12">已超过 20 轮上下文窗口，最早轮次已截掉（FR-808）。</div>
-
-        <div v-for="msg in messages" :key="msg.id" class="msg" :class="msg.role">
-          <el-avatar :size="30" shape="square" class="msg-avatar" :style="{ background: msg.role === 'user' ? '#94a3b8' : color }">
-            {{ msg.role === 'user' ? '我' : 'AI' }}
-          </el-avatar>
-          <div class="msg-content">
-            <template v-for="(block, index) in msg.blocks" :key="index">
-              <div v-if="block.type === 'text'" class="bubble">{{ block.content }}</div>
-
-              <el-alert
-                v-else-if="block.type === 'notice'"
-                class="mt-8 chat-alert"
-                :type="block.tone === 'red' ? 'error' : block.tone === 'gold' ? 'warning' : 'info'"
-                :title="block.content"
-                :closable="false"
-                show-icon
-              />
-
-              <div v-else-if="block.type === 'list'" class="msg-block">
-                <div class="bubble" style="padding-bottom:6px">
-                  <div v-if="block.title" class="strong" style="margin-bottom:6px">{{ block.title }}</div>
-                  <div v-for="(item, i) in block.items" :key="i" style="display:flex;gap:8px;padding:3px 0;font-size:12.5px">
-                    <CheckCircle2 :size="14" color="#16a34a" style="flex:0 0 14px;margin-top:3px" />
-                    <span>{{ item }}</span>
-                  </div>
+        <div class="cw-scroll">
+          <div ref="bodyEl" class="cw-body" @click="onBodyClick">
+            <div class="cw-column">
+              <!-- 空会话欢迎区（OQ-42）：Agent 图标、欢迎语、示例问题 -->
+              <div v-if="!messages.length" class="cw-welcome">
+                <div class="cw-welcome-icon" :style="{ background: color }">
+                  <component :is="icon" :size="30" />
+                </div>
+                <div class="cw-welcome-text">{{ welcome || `您好，我是${agentName}。请问有什么可以帮您？` }}</div>
+                <div v-if="suggestions.length" class="cw-welcome-suggestions">
+                  <button
+                    v-for="s in suggestions"
+                    :key="s"
+                    type="button"
+                    class="cw-suggestion-chip"
+                    @click="send(s)"
+                  >{{ s }}</button>
                 </div>
               </div>
 
-              <el-card shadow="never" v-else-if="block.type === 'sources'" class="msg-block" style="border-left:3px solid #c9a84c;background:#fffdf7">
-                <template #header><div class="row small strong" style="color:#8a6b1f">
-                  <FileText :size="14" /> 引用来源 · 共 {{ block.items.length }} 条
-                </div></template>
-                <div v-for="(s, i) in block.items" :key="i" class="source-row">
-                  <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">【{{ i + 1 }}】{{ s.name }}</span>
-                  <span class="muted tiny" style="width:52px;text-align:right">{{ Number(s.score).toFixed(2) }}</span>
-                  <el-progress :percentage="Math.max(0, Math.min(100, Number(s.score) * 100))" :stroke-width="4" :show-text="false" color="#c9a84c" style="width:52px" />
-                </div>
-              </el-card>
+              <div v-if="truncated" class="tiny muted" style="text-align:center;margin-bottom:14px">已超过 20 轮上下文窗口，最早轮次已截掉（FR-808）。</div>
 
-              <div v-else-if="block.type === 'products'" class="msg-block">
-                <el-alert v-if="block.note" class="mb-12" type="warning" :title="block.note" :closable="false" />
-                <el-card shadow="never" v-for="(p, i) in block.items" :key="i" class="mb-12">
-                  <div class="row between wrap">
-                    <span class="strong small">{{ i + 1 }}. {{ p.name }}</span>
-                    <el-tag size="small" :type="p.risk === 'R1' ? 'success' : p.risk === 'R2' ? 'primary' : p.risk === 'R3' ? 'warning' : 'danger'">{{ p.risk }}</el-tag>
-                  </div>
-                  <div class="row wrap tiny muted mt-8">
-                    <span>预期年化 <b style="color:#16a34a">{{ p.return }}</b></span>
-                    <span>起投 {{ p.min }}</span>
-                    <span>匹配度 {{ p.match }}</span>
-                  </div>
-                  <div class="small mt-8">{{ p.reason }}</div>
-                </el-card>
-              </div>
-
-              <div v-else-if="block.type === 'sql'" class="msg-block">
-                <div class="code-block">
-                  <div class="code-head"><span>实际执行的 SQL · 已通过服务端只读校验与行范围改写{{ block.injectedTables ? ` · 注入 ${block.injectedTables} 张表 · ${block.fewShots ?? 3} 个 few-shot` : '' }}</span><el-button size="small" text style="color:#dcc071" @click="copySql(block.sql)"><Copy :size="12" style="margin-right:2px" />复制</el-button></div>
-                  {{ block.sql }}
-                </div>
-                <el-card v-if="block.chartable" class="mt-8" :body-style="{ padding: '8px 8px 2px' }" style="overflow:hidden">
-                  <div class="row between wrap" style="padding:2px 4px 6px">
-                    <span class="small strong">结果图表{{ block.chartable.series.length > 1 ? '（饼图取第一列数值）' : '' }}</span>
-                    <el-radio-group v-model="block.chartType" size="small">
-                      <el-radio-button value="bar">柱状图</el-radio-button>
-                      <el-radio-button value="pie">饼图</el-radio-button>
-                    </el-radio-group>
-                  </div>
-                  <EChart :height="260" :option="block.chartType === 'pie' ? sqlPieOption(block.chartable) : sqlBarOption(block.chartable)" />
-                </el-card>
-                <el-card class="mt-8" :body-style="{ padding: '0' }" style="overflow:hidden">
-                  <el-table :data="block.rows.map((row) => Object.fromEntries(row.map((cell, ci) => ['c' + ci, cell])))" size="small" style="width:100%">
-                    <el-table-column v-for="(c, ci) in block.columns" :key="c" :prop="'c' + ci" :label="c" :align="ci > 0 ? 'right' : 'left'" />
-                  </el-table>
-                </el-card>
-                <el-alert v-if="block.tableNote" class="mt-8" type="warning" :title="block.tableNote" :closable="false" show-icon />
-                <el-alert v-if="block.limited" class="mt-8" type="warning" title="结果超过 100 行，只显示前 100 行" :closable="false" show-icon />
-                <el-alert v-if="block.interpretation" class="mt-8" type="info" :closable="false" show-icon>
-                  <template #title><span><b>结果解读：</b>{{ block.interpretation }}</span></template>
-                </el-alert>
-                <div class="muted tiny mt-8">
-                  返回 {{ block.rowCount ?? block.rows.length }} 行{{ block.limited ? '（已截断至前 100 行）' : '' }}{{ block.llmRows != null ? ` · 传给 LLM ${block.llmRows} 行` : '' }}{{ block.time ? ` · 执行耗时 ${block.time}` : '' }}{{ block.cacheHit != null ? ` · 命中缓存：${block.cacheHit ? '是' : '否'}` : '' }}{{ block.dataTime ? ` · 数据时点 ${block.dataTime}` : '' }}
-                </div>
-              </div>
-
-              <div v-else-if="block.type === 'steps'" class="msg-block">
-                <div class="bubble">
-                  <div v-for="(s, i) in block.items" :key="i" class="row" style="padding:5px 0;font-size:12.5px;align-items:flex-start">
-                    <CheckCircle2 :size="15" color="#16a34a" style="flex:0 0 15px;margin-top:2px" />
-                    <div><b>{{ s.label }}</b><div class="muted tiny" style="margin-top:2px">{{ s.detail }}</div></div>
-                  </div>
-                </div>
-              </div>
-
-              <el-alert
-                v-else-if="block.type === 'danger'"
-                class="msg-block"
-                type="error"
-                :title="block.content"
-                :closable="false"
-                show-icon
-              />
-
-              <el-card v-else-if="block.type === 'confirm'" class="msg-block" style="border-color:#f3e6bd;background:#fffdf7">
-                <template #header><div class="row between wrap">
-                  <span class="row small strong"><ShieldAlert :size="15" color="#e08a0b" /> 待二次确认</span>
-                  <el-tag size="small" type="warning">绑定经办人 · 剩余 {{ remaining(block) }}</el-tag>
-                </div></template>
-                <div >
-                  <el-descriptions :column="1" border size="small"><el-descriptions-item v-for="(row, i) in block.rows" :key="i"><template #label>{{ row[0] }}</template>{{ row[1] }}</el-descriptions-item></el-descriptions>
-                  <div class="muted tiny mt-12">{{ block.tip || '请在弹窗中点击“确认执行”；超时、换人或参数变更均视为未确认，需重新发起。' }}</div>
-                  <div class="row mt-12" style="gap:8px">
-                    <el-button size="small" color="#c9a84c" @click="confirmBlock(block, true)">确认执行</el-button>
-                    <el-button size="small" @click="confirmBlock(block, false)">取消</el-button>
-                  </div>
-                </div>
-              </el-card>
-
-              <el-card v-else-if="block.type === 'result'" class="msg-block" >
-                <div class="row" style="align-items:flex-start">
-                  <CheckCircle2 :size="17" color="#16a34a" style="flex:0 0 17px;margin-top:2px" />
-                  <div>
-                    <div class="strong" style="color:#166534">{{ block.title }}</div>
-                    <el-descriptions :column="1" border size="small"><el-descriptions-item v-for="(row, i) in block.rows" :key="i"><template #label>{{ row[0] }}</template>{{ row[1] }}</el-descriptions-item></el-descriptions>
-                  </div>
-                </div>
-              </el-card>
-
-              <el-card v-else-if="block.type === 'alert'" class="msg-block" style="border-left:3px solid #dc2626">
-                <div class="row small"><ShieldAlert :size="15" color="#dc2626" /><b>{{ block.title }}</b><el-tag size="small" type="danger">{{ block.level }}</el-tag></div>
-                <div class="muted small mt-8">{{ block.detail }}</div>
-              </el-card>
-
-              <div v-else-if="block.type === 'compare'" class="msg-block">
-                <div class="bubble">
-                  <div class="strong mb-12">{{ block.title }}</div>
-                  <div v-for="(row, i) in block.rows" :key="i" class="row small" style="justify-content:space-between;padding:7px 0;border-bottom:1px dashed var(--border)">
-                    <span>{{ row[0] }}</span><span class="strong" :style="{ color: row[2] }">{{ row[1] }}</span>
-                  </div>
-                </div>
-              </div>
-
-              <el-card v-else-if="block.type === 'recommend'" shadow="never" class="msg-block" style="border-left:3px solid #16a34a">
-                <template #header>
-                  <div class="row between wrap">
-                    <span class="row small strong" style="color:#166534">产品推荐 · 适当性过滤后 {{ block.items.length }} 款</span>
-                    <el-tag v-if="block.ruleVersion" size="small" type="info" effect="plain">规则 {{ block.ruleVersion }}</el-tag>
+              <div v-for="msg in messages" :key="msg.id" class="msg" :class="msg.role">
+                <template v-if="msg.role === 'assistant'">
+                  <div class="msg-avatar" :style="{ background: color }">
+                    <component :is="icon" :size="15" />
                   </div>
                 </template>
-                <el-alert v-if="block.riskAlertNotice" class="mb-12" type="warning" :title="block.riskAlertNotice" :closable="false" show-icon />
-                <el-alert v-if="block.reasonCode" class="mb-12" type="error" :closable="false" show-icon>
-                  <template #title><span style="font-size:12px">未生成推荐，原因码：{{ block.reasonCode }}</span></template>
-                </el-alert>
-                <el-table v-if="block.items.length" :data="block.items" size="small" style="width:100%">
-                  <el-table-column type="expand">
-                    <template #default="{ row }">
-                      <div style="padding:6px 12px">
-                        <div v-for="(r, ri) in row.reasons || []" :key="ri" class="tiny" style="padding:3px 0;color:var(--text-secondary)">
-                          · {{ r.text }}<span v-if="r.profile_field" class="muted">（画像字段 {{ r.profile_field }}：{{ r.value }}）</span>
+                <div class="msg-content">
+                  <template v-for="(block, index) in msg.blocks" :key="index">
+                    <!-- 正文：Markdown 安全渲染（src/utils/markdown.js，全项目唯一的 v-html 使用点，OQ-42 ②） -->
+                    <!-- eslint-disable-next-line vue/no-v-html -->
+                    <div v-if="block.type === 'text'" class="md-body" :class="{ 'user-bubble': msg.role === 'user' }" v-html="block.html"></div>
+
+                    <el-alert
+                      v-else-if="block.type === 'notice'"
+                      class="mt-8 chat-alert"
+                      :type="block.tone === 'red' ? 'error' : block.tone === 'gold' ? 'warning' : 'info'"
+                      :title="block.content"
+                      :closable="false"
+                      show-icon
+                    />
+
+                    <div v-else-if="block.type === 'list'" class="msg-block">
+                      <div class="md-body" style="padding-bottom:6px">
+                        <div v-if="block.title" class="strong" style="margin-bottom:6px">{{ block.title }}</div>
+                        <div v-for="(item, i) in block.items" :key="i" style="display:flex;gap:8px;padding:3px 0;font-size:12.5px">
+                          <CheckCircle2 :size="14" color="#16a34a" style="flex:0 0 14px;margin-top:3px" />
+                          <span>{{ item }}</span>
                         </div>
                       </div>
-                    </template>
-                  </el-table-column>
-                  <el-table-column prop="product_name" label="产品名称" min-width="180" />
-                  <el-table-column prop="product_type" label="类型" width="110" />
-                  <el-table-column label="风险" width="70" align="center">
-                    <template #default="{ row }">
-                      <el-tag size="small" :type="row.risk_level === 'R1' ? 'success' : row.risk_level === 'R2' ? 'primary' : row.risk_level === 'R3' ? 'warning' : 'danger'">{{ row.risk_level }}</el-tag>
-                    </template>
-                  </el-table-column>
-                  <el-table-column prop="expected_return" label="预期年化%" width="100" align="right">
-                    <template #default="{ row }">{{ row.expected_return || '—' }}</template>
-                  </el-table-column>
-                  <el-table-column prop="score" label="评分" width="80" align="right" />
-                </el-table>
-                <el-collapse v-if="block.reasoning" class="mt-12">
-                  <el-collapse-item name="reasoning">
-                    <template #title><span class="small">推荐理由说明（服务端生成）</span></template>
-                    <div class="tiny" style="white-space:pre-wrap;color:var(--text-secondary)">{{ block.reasoning }}</div>
-                  </el-collapse-item>
-                </el-collapse>
-              </el-card>
+                    </div>
 
-              <el-card v-else-if="block.type === 'holdings'" shadow="never" class="msg-block">
-                <template #header>
-                  <div class="row small strong">持仓明细（后端返回，金额按字符串原样展示）</div>
-                </template>
-                <template v-if="block.items.length">
-                  <el-table :data="block.items" size="small" style="width:100%">
-                    <el-table-column prop="product_name" label="产品" min-width="150" show-overflow-tooltip />
-                    <el-table-column label="类型" width="96">
-                      <template #default="{ row }">{{ row.product_type || '—' }}</template>
-                    </el-table-column>
-                    <el-table-column label="风险" width="64" align="center">
-                      <template #default="{ row }">
-                        <el-tag v-if="row.risk_level" size="small" :type="row.risk_level === 'R1' ? 'success' : row.risk_level === 'R2' ? 'primary' : row.risk_level === 'R3' ? 'warning' : 'danger'">{{ row.risk_level }}</el-tag>
-                        <span v-else>—</span>
+                    <!-- 来源引用：默认折叠，带文件图标（OQ-42） -->
+                    <el-collapse v-else-if="block.type === 'sources'" class="msg-block sources-collapse">
+                      <el-collapse-item name="sources">
+                        <template #title>
+                          <span class="row small" style="color:#8a6b1f;gap:6px">
+                            <FileText :size="14" /> 引用来源 · 共 {{ block.items.length }} 条
+                          </span>
+                        </template>
+                        <div v-for="(s, i) in block.items" :key="i" class="source-row">
+                          <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">【{{ i + 1 }}】{{ s.name }}</span>
+                          <span class="muted tiny" style="width:52px;text-align:right">{{ Number(s.score).toFixed(2) }}</span>
+                          <el-progress :percentage="Math.max(0, Math.min(100, Number(s.score) * 100))" :stroke-width="4" :show-text="false" color="#c9a84c" style="width:52px" />
+                        </div>
+                      </el-collapse-item>
+                    </el-collapse>
+
+                    <div v-else-if="block.type === 'products'" class="msg-block">
+                      <el-alert v-if="block.note" class="mb-12" type="warning" :title="block.note" :closable="false" />
+                      <el-card shadow="never" v-for="(p, i) in block.items" :key="i" class="mb-12">
+                        <div class="row between wrap">
+                          <span class="strong small">{{ i + 1 }}. {{ p.name }}</span>
+                          <el-tag size="small" :type="p.risk === 'R1' ? 'success' : p.risk === 'R2' ? 'primary' : p.risk === 'R3' ? 'warning' : 'danger'">{{ p.risk }}</el-tag>
+                        </div>
+                        <div class="row wrap tiny muted mt-8">
+                          <span>预期年化 <b style="color:#16a34a">{{ p.return }}</b></span>
+                          <span>起投 {{ p.min }}</span>
+                          <span>匹配度 {{ p.match }}</span>
+                        </div>
+                        <div class="small mt-8">{{ p.reason }}</div>
+                      </el-card>
+                    </div>
+
+                    <div v-else-if="block.type === 'sql'" class="msg-block">
+                      <div class="code-block">
+                        <div class="code-head"><span>实际执行的 SQL · 已通过服务端只读校验与行范围改写{{ block.injectedTables ? ` · 注入 ${block.injectedTables} 张表 · ${block.fewShots ?? 3} 个 few-shot` : '' }}</span><el-button size="small" text style="color:#dcc071" @click="copySql(block.sql)"><Copy :size="12" style="margin-right:2px" />复制</el-button></div>
+                        {{ block.sql }}
+                      </div>
+                      <el-card v-if="block.chartable" class="mt-8" :body-style="{ padding: '8px 8px 2px' }" style="overflow:hidden">
+                        <div class="row between wrap" style="padding:2px 4px 6px">
+                          <span class="small strong">结果图表{{ block.chartable.series.length > 1 ? '（饼图取第一列数值）' : '' }}</span>
+                          <el-radio-group v-model="block.chartType" size="small">
+                            <el-radio-button value="bar">柱状图</el-radio-button>
+                            <el-radio-button value="pie">饼图</el-radio-button>
+                          </el-radio-group>
+                        </div>
+                        <EChart :height="260" :option="block.chartType === 'pie' ? sqlPieOption(block.chartable) : sqlBarOption(block.chartable)" />
+                      </el-card>
+                      <el-card class="mt-8" :body-style="{ padding: '0' }" style="overflow:hidden">
+                        <el-table :data="block.rows.map((row) => Object.fromEntries(row.map((cell, ci) => ['c' + ci, cell])))" size="small" style="width:100%">
+                          <el-table-column v-for="(c, ci) in block.columns" :key="c" :prop="'c' + ci" :label="c" :align="ci > 0 ? 'right' : 'left'" />
+                        </el-table>
+                      </el-card>
+                      <el-alert v-if="block.tableNote" class="mt-8" type="warning" :title="block.tableNote" :closable="false" show-icon />
+                      <el-alert v-if="block.limited" class="mt-8" type="warning" title="结果超过 100 行，只显示前 100 行" :closable="false" show-icon />
+                      <el-alert v-if="block.interpretation" class="mt-8" type="info" :closable="false" show-icon>
+                        <template #title><span><b>结果解读：</b>{{ block.interpretation }}</span></template>
+                      </el-alert>
+                      <div class="muted tiny mt-8">
+                        返回 {{ block.rowCount ?? block.rows.length }} 行{{ block.limited ? '（已截断至前 100 行）' : '' }}{{ block.llmRows != null ? ` · 传给 LLM ${block.llmRows} 行` : '' }}{{ block.time ? ` · 执行耗时 ${block.time}` : '' }}{{ block.cacheHit != null ? ` · 命中缓存：${block.cacheHit ? '是' : '否'}` : '' }}{{ block.dataTime ? ` · 数据时点 ${block.dataTime}` : '' }}
+                      </div>
+                    </div>
+
+                    <div v-else-if="block.type === 'steps'" class="msg-block">
+                      <div class="md-body">
+                        <div v-for="(s, i) in block.items" :key="i" class="row" style="padding:5px 0;font-size:12.5px;align-items:flex-start">
+                          <CheckCircle2 :size="15" color="#16a34a" style="flex:0 0 15px;margin-top:2px" />
+                          <div><b>{{ s.label }}</b><div class="muted tiny" style="margin-top:2px">{{ s.detail }}</div></div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <el-alert
+                      v-else-if="block.type === 'danger'"
+                      class="msg-block"
+                      type="error"
+                      :title="block.content"
+                      :closable="false"
+                      show-icon
+                    />
+
+                    <el-card v-else-if="block.type === 'confirm'" class="msg-block" style="border-color:#f3e6bd;background:#fffdf7">
+                      <template #header><div class="row between wrap">
+                        <span class="row small strong"><ShieldAlert :size="15" color="#e08a0b" /> 待二次确认</span>
+                        <el-tag size="small" type="warning">绑定经办人 · 剩余 {{ remaining(block) }}</el-tag>
+                      </div></template>
+                      <div >
+                        <el-descriptions :column="1" border size="small"><el-descriptions-item v-for="(row, i) in block.rows" :key="i"><template #label>{{ row[0] }}</template>{{ row[1] }}</el-descriptions-item></el-descriptions>
+                        <div class="muted tiny mt-12">{{ block.tip || '请在弹窗中点击“确认执行”；超时、换人或参数变更均视为未确认，需重新发起。' }}</div>
+                        <div class="row mt-12" style="gap:8px">
+                          <el-button size="small" color="#c9a84c" @click="confirmBlock(block, true)">确认执行</el-button>
+                          <el-button size="small" @click="confirmBlock(block, false)">取消</el-button>
+                        </div>
+                      </div>
+                    </el-card>
+
+                    <el-card v-else-if="block.type === 'result'" class="msg-block" >
+                      <div class="row" style="align-items:flex-start">
+                        <CheckCircle2 :size="17" color="#16a34a" style="flex:0 0 17px;margin-top:2px" />
+                        <div>
+                          <div class="strong" style="color:#166534">{{ block.title }}</div>
+                          <el-descriptions :column="1" border size="small"><el-descriptions-item v-for="(row, i) in block.rows" :key="i"><template #label>{{ row[0] }}</template>{{ row[1] }}</el-descriptions-item></el-descriptions>
+                        </div>
+                      </div>
+                    </el-card>
+
+                    <el-card v-else-if="block.type === 'alert'" class="msg-block" style="border-left:3px solid #dc2626">
+                      <div class="row small"><ShieldAlert :size="15" color="#dc2626" /><b>{{ block.title }}</b><el-tag size="small" type="danger">{{ block.level }}</el-tag></div>
+                      <div class="muted small mt-8">{{ block.detail }}</div>
+                    </el-card>
+
+                    <div v-else-if="block.type === 'compare'" class="msg-block">
+                      <div class="md-body">
+                        <div class="strong mb-12">{{ block.title }}</div>
+                        <div v-for="(row, i) in block.rows" :key="i" class="row small" style="justify-content:space-between;padding:7px 0;border-bottom:1px dashed var(--border)">
+                          <span>{{ row[0] }}</span><span class="strong" :style="{ color: row[2] }">{{ row[1] }}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <el-card v-else-if="block.type === 'recommend'" shadow="never" class="msg-block" style="border-left:3px solid #16a34a">
+                      <template #header>
+                        <div class="row between wrap">
+                          <span class="row small strong" style="color:#166534">产品推荐 · 适当性过滤后 {{ block.items.length }} 款</span>
+                          <el-tag v-if="block.ruleVersion" size="small" type="info" effect="plain">规则 {{ block.ruleVersion }}</el-tag>
+                        </div>
                       </template>
-                    </el-table-column>
-                    <el-table-column label="份额" width="122" align="right">
-                      <template #default="{ row }">{{ row.shares ?? '—' }}</template>
-                    </el-table-column>
-                    <el-table-column label="成本（元）" width="116" align="right">
-                      <template #default="{ row }">{{ row.cost_amount ?? '—' }}</template>
-                    </el-table-column>
-                    <el-table-column prop="current_value" label="市值（元）" width="116" align="right" />
-                    <el-table-column label="盈亏（元）" width="112" align="right">
-                      <template #default="{ row }">
-                        <span :style="{ color: num(row.profit_loss) > 0 ? '#16a34a' : num(row.profit_loss) < 0 ? '#dc2626' : 'inherit' }">{{ row.profit_loss ?? '—' }}</span>
+                      <el-alert v-if="block.riskAlertNotice" class="mb-12" type="warning" :title="block.riskAlertNotice" :closable="false" show-icon />
+                      <el-alert v-if="block.reasonCode" class="mb-12" type="error" :closable="false" show-icon>
+                        <template #title><span style="font-size:12px">未生成推荐，原因码：{{ block.reasonCode }}</span></template>
+                      </el-alert>
+                      <el-table v-if="block.items.length" :data="block.items" size="small" style="width:100%">
+                        <el-table-column type="expand">
+                          <template #default="{ row }">
+                            <div style="padding:6px 12px">
+                              <div v-for="(r, ri) in row.reasons || []" :key="ri" class="tiny" style="padding:3px 0;color:var(--text-secondary)">
+                                · {{ r.text }}<span v-if="r.profile_field" class="muted">（画像字段 {{ r.profile_field }}：{{ r.value }}）</span>
+                              </div>
+                            </div>
+                          </template>
+                        </el-table-column>
+                        <el-table-column prop="product_name" label="产品名称" min-width="180" />
+                        <el-table-column prop="product_type" label="类型" width="110" />
+                        <el-table-column label="风险" width="70" align="center">
+                          <template #default="{ row }">
+                            <el-tag size="small" :type="row.risk_level === 'R1' ? 'success' : row.risk_level === 'R2' ? 'primary' : row.risk_level === 'R3' ? 'warning' : 'danger'">{{ row.risk_level }}</el-tag>
+                          </template>
+                        </el-table-column>
+                        <el-table-column prop="expected_return" label="预期年化%" width="100" align="right">
+                          <template #default="{ row }">{{ row.expected_return || '—' }}</template>
+                        </el-table-column>
+                        <el-table-column prop="score" label="评分" width="80" align="right" />
+                      </el-table>
+                      <el-collapse v-if="block.reasoning" class="mt-12">
+                        <el-collapse-item name="reasoning">
+                          <template #title><span class="small">推荐理由说明（服务端生成）</span></template>
+                          <div class="tiny" style="white-space:pre-wrap;color:var(--text-secondary)">{{ block.reasoning }}</div>
+                        </el-collapse-item>
+                      </el-collapse>
+                    </el-card>
+
+                    <el-card v-else-if="block.type === 'holdings'" shadow="never" class="msg-block">
+                      <template #header>
+                        <div class="row small strong">持仓明细（后端返回，金额按字符串原样展示）</div>
                       </template>
-                    </el-table-column>
-                  </el-table>
-                  <div class="mt-8" style="min-width:0">
-                    <div class="small strong" style="margin-bottom:2px">市值占比</div>
-                    <EChart :height="230" :option="donutOption(block.items, 'product_name', 'current_value')" />
+                      <template v-if="block.items.length">
+                        <el-table :data="block.items" size="small" style="width:100%">
+                          <el-table-column prop="product_name" label="产品" min-width="150" show-overflow-tooltip />
+                          <el-table-column label="类型" width="96">
+                            <template #default="{ row }">{{ row.product_type || '—' }}</template>
+                          </el-table-column>
+                          <el-table-column label="风险" width="64" align="center">
+                            <template #default="{ row }">
+                              <el-tag v-if="row.risk_level" size="small" :type="row.risk_level === 'R1' ? 'success' : row.risk_level === 'R2' ? 'primary' : row.risk_level === 'R3' ? 'warning' : 'danger'">{{ row.risk_level }}</el-tag>
+                              <span v-else>—</span>
+                            </template>
+                          </el-table-column>
+                          <el-table-column label="份额" width="122" align="right">
+                            <template #default="{ row }">{{ row.shares ?? '—' }}</template>
+                          </el-table-column>
+                          <el-table-column label="成本（元）" width="116" align="right">
+                            <template #default="{ row }">{{ row.cost_amount ?? '—' }}</template>
+                          </el-table-column>
+                          <el-table-column prop="current_value" label="市值（元）" width="116" align="right" />
+                          <el-table-column label="盈亏（元）" width="112" align="right">
+                            <template #default="{ row }">
+                              <span :style="{ color: num(row.profit_loss) > 0 ? '#16a34a' : num(row.profit_loss) < 0 ? '#dc2626' : 'inherit' }">{{ row.profit_loss ?? '—' }}</span>
+                            </template>
+                          </el-table-column>
+                        </el-table>
+                        <div class="mt-8" style="min-width:0">
+                          <div class="small strong" style="margin-bottom:2px">市值占比</div>
+                          <EChart :height="230" :option="donutOption(block.items, 'product_name', 'current_value')" />
+                        </div>
+                      </template>
+                      <el-empty v-else description="暂无持仓" :image-size="48" />
+                      <template v-if="block.industries.length">
+                        <div class="small strong mt-12" style="margin-bottom:2px">行业分布（市值乘行业权重）</div>
+                        <EChart :height="230" :option="piePercentOption(block.industries, 'industry', 'ratio')" />
+                      </template>
+                      <div v-if="block.markets.length" class="mt-12 row wrap tiny">
+                        <span class="muted">持仓穿透市场：</span>
+                        <el-tag v-for="m in block.markets" :key="m" size="small" type="info" effect="plain" style="margin-right:6px">{{ m }}</el-tag>
+                      </div>
+                    </el-card>
+
+                    <el-card v-else-if="block.type === 'transactions'" shadow="never" class="msg-block">
+                      <template #header>
+                        <div class="row small strong">交易进度（后端返回，金额按字符串原样展示）</div>
+                      </template>
+                      <el-table :data="block.items" size="small" style="width:100%">
+                        <el-table-column prop="transaction_no" label="流水号" min-width="140" show-overflow-tooltip>
+                          <template #default="{ row }"><span class="mono tiny">{{ row.transaction_no || '—' }}</span></template>
+                        </el-table-column>
+                        <el-table-column label="类型" width="76" align="center">
+                          <template #default="{ row }">{{ row.transaction_type || '—' }}</template>
+                        </el-table-column>
+                        <el-table-column label="产品" min-width="130" show-overflow-tooltip>
+                          <template #default="{ row }">{{ row.product_name || '—' }}</template>
+                        </el-table-column>
+                        <el-table-column label="金额（元）/ 份额" width="126" align="right">
+                          <template #default="{ row }">{{ row.amount ?? row.shares ?? '—' }}</template>
+                        </el-table-column>
+                        <el-table-column label="状态" width="82" align="center">
+                          <template #default="{ row }">
+                            <el-tag size="small" :type="row.status === '待确认' ? 'warning' : row.status === '已确认' ? 'success' : row.status === '失败' ? 'danger' : 'info'" effect="light">{{ row.status || '—' }}</el-tag>
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="交易时间" width="150" align="right">
+                          <template #default="{ row }"><span class="tiny">{{ row.trade_time || '—' }}</span></template>
+                        </el-table-column>
+                        <el-table-column label="确认日" width="96" align="right">
+                          <template #default="{ row }"><span class="tiny">{{ row.confirm_date || '—' }}</span></template>
+                        </el-table-column>
+                      </el-table>
+                    </el-card>
+
+                    <el-card v-else-if="block.type === 'allocation'" shadow="never" class="msg-block">
+                      <template #header>
+                        <div class="row between wrap">
+                          <span class="row small strong">建议资产配置比例</span>
+                          <el-tag size="small" type="primary" effect="plain">风险等级 {{ block.riskLevelCode }}</el-tag>
+                        </div>
+                      </template>
+                      <el-table :data="Object.entries(block.ratios || {}).map(([cls, pct]) => ({ cls, pct }))" size="small" style="width:100%">
+                        <el-table-column prop="cls" label="资产类别" min-width="120" />
+                        <el-table-column label="建议比例" width="120" align="right">
+                          <template #default="{ row }">{{ row.pct }}%</template>
+                        </el-table-column>
+                      </el-table>
+                    </el-card>
+
+                    <el-card v-else-if="block.type === 'compareInfo'" shadow="never" class="msg-block" style="border-left:3px solid #7c3aed">
+                      <template #header>
+                        <div class="row small strong" style="color:#6b21a8">对比分析 · 图谱事实 {{ block.graphFacts }} 条 / 向量命中 {{ block.vectorHits }} 条</div>
+                      </template>
+                      <el-descriptions :column="1" border size="small">
+                        <el-descriptions-item v-if="block.entities.customers?.length"><template #label>涉及客户</template>{{ block.entities.customers.join('、') }}</el-descriptions-item>
+                        <el-descriptions-item v-if="block.entities.products?.length"><template #label>涉及产品</template>{{ block.entities.products.join('、') }}</el-descriptions-item>
+                        <el-descriptions-item v-if="block.entities.industries?.length"><template #label>涉及行业</template>{{ block.entities.industries.join('、') }}</el-descriptions-item>
+                        <el-descriptions-item v-if="block.entities.managers?.length"><template #label>基金经理</template>{{ block.entities.managers.join('、') }}</el-descriptions-item>
+                      </el-descriptions>
+                      <template v-if="block.commonHoldings.length">
+                        <div class="small strong mt-12" style="margin-bottom:6px">共同持仓</div>
+                        <el-table :data="block.commonHoldings" size="small" style="width:100%">
+                          <el-table-column v-for="col in Object.keys(block.commonHoldings[0] || {})" :key="col" :prop="col" :label="col" min-width="110">
+                            <template #default="{ row }">{{ typeof row[col] === 'object' && row[col] !== null ? JSON.stringify(row[col]) : (row[col] ?? '—') }}</template>
+                          </el-table-column>
+                        </el-table>
+                      </template>
+                    </el-card>
+
+                    <!-- 业务操作 Agent：同名客户 / 模糊产品的可点选候选（API 2.2 need_disambiguation） -->
+                    <el-card v-else-if="block.type === 'opCandidates'" shadow="never" class="msg-block" style="border-left:3px solid #e08a0b">
+                      <template #header>
+                        <div class="row small strong" style="color:#92650a">请选择候选项 · 点击后直接发送</div>
+                      </template>
+                      <div v-for="(c, i) in block.items" :key="i" class="row between wrap" style="padding:6px 0;border-bottom:1px dashed var(--border)">
+                        <span class="small">
+                          {{ c.index }}. <b>{{ c.name || c.product_name }}</b>
+                          <span class="muted tiny" v-if="c.phone_tail"> · 手机尾号 {{ c.phone_tail }}</span>
+                          <span class="muted tiny mono" v-if="c.product_code"> · {{ c.product_code }}</span>
+                          <el-tag v-if="c.risk_level" size="small" effect="plain" style="margin-left:6px">{{ c.risk_level }}</el-tag>
+                        </span>
+                        <el-button size="small" color="#c9a84c" plain :disabled="streaming" @click="pickCandidate(c)">选它</el-button>
+                      </div>
+                    </el-card>
+
+                    <!-- 业务操作 Agent：二次确认卡片（API 2.2 pending_confirm / 第五节） -->
+                    <el-card v-else-if="block.type === 'opConfirm'" class="msg-block" style="border-color:#f3e6bd;background:#fffdf7">
+                      <template #header><div class="row between wrap">
+                        <span class="row small strong"><ShieldAlert :size="15" color="#e08a0b" /> 待二次确认</span>
+                        <el-tag v-if="!block.acted && !opExpired(block)" size="small" type="warning">到期 {{ new Date(block.expiresAt).toLocaleTimeString('zh-CN', { hour12: false }) }} · 剩余 {{ remaining(block) }}</el-tag>
+                        <el-tag v-else-if="opExpired(block)" size="small" type="info">已过期</el-tag>
+                        <el-tag v-else size="small" type="info">已处理</el-tag>
+                      </div></template>
+                      <div>
+                        <div class="small" style="margin-bottom:8px">{{ block.summary }}</div>
+                        <el-descriptions v-if="block.params.length" :column="1" border size="small">
+                          <el-descriptions-item v-for="(row, i) in block.params" :key="i"><template #label>{{ row[0] }}</template>{{ row[1] }}</el-descriptions-item>
+                        </el-descriptions>
+                        <div class="muted tiny mt-12">超时、换人或同会话发起新操作均视为未确认；确认后才生成流水与工单。</div>
+                        <div class="row mt-12" style="gap:8px">
+                          <el-button size="small" color="#c9a84c" :disabled="block.acted || opExpired(block) || streaming" @click="opConfirm(block)">确认</el-button>
+                          <el-button size="small" :disabled="block.acted || streaming" @click="opCancel(block)">取消</el-button>
+                        </div>
+                      </div>
+                    </el-card>
+
+                    <!-- 业务操作 Agent：受理结果卡片（API 2.2 accepted） -->
+                    <el-card v-else-if="block.type === 'opResult'" class="msg-block">
+                      <div class="row" style="align-items:flex-start">
+                        <CheckCircle2 :size="17" color="#16a34a" style="flex:0 0 17px;margin-top:2px" />
+                        <div style="flex:1">
+                          <div class="strong" style="color:#166534">操作已受理</div>
+                          <el-descriptions :column="1" border size="small">
+                            <el-descriptions-item v-if="block.transactionNo"><template #label>流水号</template><span class="mono">{{ block.transactionNo }}</span></el-descriptions-item>
+                            <el-descriptions-item v-if="block.transactionStatus"><template #label>交易状态</template>{{ block.transactionStatus }}</el-descriptions-item>
+                            <el-descriptions-item v-if="block.confirmDate"><template #label>确认日</template>{{ block.confirmDate }}</el-descriptions-item>
+                            <el-descriptions-item v-if="block.workOrderNo"><template #label>工单号</template><span class="mono">{{ block.workOrderNo }}</span></el-descriptions-item>
+                            <el-descriptions-item v-for="(row, i) in block.params" :key="i"><template #label>{{ row[0] }}</template>{{ row[1] }}</el-descriptions-item>
+                          </el-descriptions>
+                        </div>
+                      </div>
+                    </el-card>
+
+                    <!-- 业务操作 Agent：拒绝块（API 2.2 rejected），正文已在正文里，这里补原因码 -->
+                    <el-alert
+                      v-else-if="block.type === 'opRejected'"
+                      class="msg-block"
+                      type="error"
+                      :closable="false"
+                      show-icon
+                    >
+                      <template #title>
+                        <span style="font-size:12.5px">操作被拒绝{{ block.code ? ` · code ${block.code}` : '' }}<template v-if="block.code === 1005">（适当性不匹配）</template><template v-else-if="block.code === 403">（无权限）</template></span>
+                      </template>
+                      <span style="font-size:12px">{{ block.reason }}</span>
+                    </el-alert>
+
+                    <!-- 风控 Agent：预警列表（数组）渲染表格，行可点开详情；详情（对象）渲染描述列表（API 2.8/D7） -->
+                    <el-card v-else-if="block.type === 'riskAlerts'" shadow="never" class="msg-block" style="border-left:3px solid #dc2626">
+                      <template #header>
+                        <div class="row small strong" style="color:#991b1b">待核查线索 · 结构化结果（编号掩码以此为准）</div>
+                      </template>
+                      <el-table v-if="block.items.length" :data="block.items" size="small" style="width:100%" :row-style="{ cursor: 'pointer' }" @row-click="openAlertBlock">
+                        <el-table-column label="编号" min-width="160">
+                          <template #default="{ row }"><span class="mono tiny">{{ row.alert_no }}</span></template>
+                        </el-table-column>
+                        <el-table-column label="客户" width="90">
+                          <template #default="{ row }">{{ row.customer?.customer_name || '—' }}</template>
+                        </el-table-column>
+                        <el-table-column label="级别" width="72" align="center">
+                          <template #default="{ row }"><el-tag size="small" :type="riskLevelTag(row.alert_level)">{{ riskLevelLabel(row.alert_level) }}</el-tag></template>
+                        </el-table-column>
+                        <el-table-column label="状态" width="86" align="center">
+                          <template #default="{ row }"><el-tag size="small" :type="row.status === '未处理' ? 'danger' : row.status === '处理中' ? 'warning' : row.status === '已确认' ? 'success' : 'info'">{{ row.status }}</el-tag></template>
+                        </el-table-column>
+                        <el-table-column label="时间" width="140" align="right">
+                          <template #default="{ row }"><span class="tiny">{{ fmtRiskTime(row.create_time) }}</span></template>
+                        </el-table-column>
+                        <el-table-column width="72">
+                          <template #default="{ row }"><el-button size="small" text type="primary" @click.stop="openAlertBlock(row)">详情</el-button></template>
+                        </el-table-column>
+                      </el-table>
+                      <el-descriptions v-else-if="block.detail" :column="1" border size="small">
+                        <el-descriptions-item label="编号"><span class="mono tiny">{{ block.detail.alert_no }}</span></el-descriptions-item>
+                        <el-descriptions-item label="客户">{{ block.detail.customer?.customer_name || '—' }}</el-descriptions-item>
+                        <el-descriptions-item label="类型">{{ block.detail.alert_type || '—' }} · {{ block.detail.alert_source || '规则命中' }}</el-descriptions-item>
+                        <el-descriptions-item label="级别">
+                          <el-tag size="small" :type="riskLevelTag(block.detail.alert_level)">{{ riskLevelLabel(block.detail.alert_level) }}</el-tag>
+                          <span class="tiny muted" style="margin-left:8px">置信度 {{ block.detail.confidence != null ? Number(block.detail.confidence).toFixed(2) : '—' }}</span>
+                        </el-descriptions-item>
+                        <el-descriptions-item v-if="block.detail.rule_ids?.length" label="命中规则"><span class="mono tiny">{{ block.detail.rule_ids.join('、') }}</span></el-descriptions-item>
+                        <el-descriptions-item label="状态">{{ block.detail.status }} · {{ block.detail.report_status || '未上报' }}</el-descriptions-item>
+                        <el-descriptions-item v-if="block.detail.trigger_detail?.hits?.length" label="触发明细">
+                          <div v-for="h in block.detail.trigger_detail.hits" :key="h.rule_id" class="tiny" style="padding:2px 0">· <b class="mono">{{ h.rule_id }}</b> {{ h.rule_name }}：{{ h.detail }}</div>
+                        </el-descriptions-item>
+                        <el-descriptions-item label="时间">{{ fmtRiskTime(block.detail.create_time) }} · 规则版本 {{ block.detail.rule_version || '—' }}</el-descriptions-item>
+                        <el-descriptions-item v-if="block.detail.work_order" label="关联工单"><span class="mono tiny">{{ block.detail.work_order.work_order_no }}</span> · {{ block.detail.work_order.status }}</el-descriptions-item>
+                        <el-descriptions-item v-if="block.detail.handle_result" label="处置结论"><span style="white-space:pre-wrap">{{ block.detail.handle_result }}</span></el-descriptions-item>
+                      </el-descriptions>
+                      <el-button v-if="block.detail?.alert_id" size="small" type="danger" plain style="margin-top:8px" @click="openAlertBlock(block.detail)">在风控页打开</el-button>
+                    </el-card>
+
+                    <!-- 风控 Agent：处置结果卡片（handled；报送一律注明模拟，OQ-17） -->
+                    <el-card v-else-if="block.type === 'riskHandled'" shadow="never" class="msg-block">
+                      <div class="row" style="align-items:flex-start">
+                        <CheckCircle2 :size="17" color="#16a34a" style="flex:0 0 17px;margin-top:2px" />
+                        <div style="flex:1">
+                          <div class="strong" style="color:#166534">处置完成 · {{ riskActionLabel(block.result.action) }}</div>
+                          <el-descriptions :column="1" border size="small">
+                            <el-descriptions-item label="预警编号"><span class="mono tiny">{{ block.result.alert_no }}</span></el-descriptions-item>
+                            <el-descriptions-item label="状态">{{ block.result.status || '—' }}</el-descriptions-item>
+                            <el-descriptions-item label="报送状态">
+                              {{ block.result.report_status || '未上报' }}<span v-if="block.result.report_status === '模拟报送'" class="tiny muted">（仅记录状态，未对接真实监管渠道）</span>
+                            </el-descriptions-item>
+                            <el-descriptions-item v-if="block.result.handle_result" label="处置结论"><span style="white-space:pre-wrap">{{ block.result.handle_result }}</span></el-descriptions-item>
+                            <el-descriptions-item v-if="block.result.handle_time" label="处置时间">{{ fmtRiskTime(block.result.handle_time) }}</el-descriptions-item>
+                            <el-descriptions-item v-if="block.result.work_order_no" label="关联工单"><span class="mono tiny">{{ block.result.work_order_no }}</span> · {{ block.result.work_order_status }}</el-descriptions-item>
+                          </el-descriptions>
+                        </div>
+                      </div>
+                    </el-card>
+                  </template>
+
+                  <!-- 助手消息操作行（OQ-42）：复制、查看链路、耗时、意图、降级 -->
+                  <div v-if="msg.role === 'assistant'" class="msg-actions">
+                    <button type="button" class="msg-action-btn" title="复制正文" @click="copyMessageText(msg)">
+                      <Copy :size="13" />
+                    </button>
+                    <el-tooltip :content="msg.meta?.traceId ? '查看调用链路' : '该消息没有链路（历史消息或早期数据）'" placement="top">
+                      <span>
+                        <button type="button" class="msg-action-btn" :disabled="!msg.meta?.traceId" @click="openTrace(msg.meta?.traceId)">
+                          <Workflow :size="13" />
+                        </button>
+                      </span>
+                    </el-tooltip>
+                    <span v-if="msg.meta?.elapsedMs != null" class="msg-chip" title="本轮回答耗时"><Timer :size="11" />{{ fmtElapsed(msg.meta.elapsedMs) }}</span>
+                    <span v-if="msg.meta?.intent" class="msg-chip" :title="msg.meta.confidence != null ? `置信度 ${Number(msg.meta.confidence).toFixed(2)}` : '意图'"><Tag :size="11" />{{ msg.meta.intent }}</span>
+                    <el-tooltip v-if="msg.meta?.degraded?.length" :content="`降级：${msg.meta.degraded.join('、')}`" placement="top">
+                      <span class="msg-chip msg-chip-warn"><AlertTriangle :size="11" />降级</span>
+                    </el-tooltip>
                   </div>
-                </template>
-                <el-empty v-else description="暂无持仓" :image-size="48" />
-                <template v-if="block.industries.length">
-                  <div class="small strong mt-12" style="margin-bottom:2px">行业分布（市值乘行业权重）</div>
-                  <EChart :height="230" :option="piePercentOption(block.industries, 'industry', 'ratio')" />
-                </template>
-                <div v-if="block.markets.length" class="mt-12 row wrap tiny">
-                  <span class="muted">持仓穿透市场：</span>
-                  <el-tag v-for="m in block.markets" :key="m" size="small" type="info" effect="plain" style="margin-right:6px">{{ m }}</el-tag>
+                  <div class="msg-time">{{ msg.time }}<span v-if="msg.streamed"> · SSE 流式输出 {{ msg.streaming ? '…' : (msg.completed ? '· [DONE]' : '· 已中断') }}</span></div>
                 </div>
-              </el-card>
+              </div>
 
-              <el-card v-else-if="block.type === 'transactions'" shadow="never" class="msg-block">
-                <template #header>
-                  <div class="row small strong">交易进度（后端返回，金额按字符串原样展示）</div>
-                </template>
-                <el-table :data="block.items" size="small" style="width:100%">
-                  <el-table-column prop="transaction_no" label="流水号" min-width="140" show-overflow-tooltip>
-                    <template #default="{ row }"><span class="mono tiny">{{ row.transaction_no || '—' }}</span></template>
-                  </el-table-column>
-                  <el-table-column label="类型" width="76" align="center">
-                    <template #default="{ row }">{{ row.transaction_type || '—' }}</template>
-                  </el-table-column>
-                  <el-table-column label="产品" min-width="130" show-overflow-tooltip>
-                    <template #default="{ row }">{{ row.product_name || '—' }}</template>
-                  </el-table-column>
-                  <el-table-column label="金额（元）/ 份额" width="126" align="right">
-                    <template #default="{ row }">{{ row.amount ?? row.shares ?? '—' }}</template>
-                  </el-table-column>
-                  <el-table-column label="状态" width="82" align="center">
-                    <template #default="{ row }">
-                      <el-tag size="small" :type="row.status === '待确认' ? 'warning' : row.status === '已确认' ? 'success' : row.status === '失败' ? 'danger' : 'info'" effect="light">{{ row.status || '—' }}</el-tag>
-                    </template>
-                  </el-table-column>
-                  <el-table-column label="交易时间" width="150" align="right">
-                    <template #default="{ row }"><span class="tiny">{{ row.trade_time || '—' }}</span></template>
-                  </el-table-column>
-                  <el-table-column label="确认日" width="96" align="right">
-                    <template #default="{ row }"><span class="tiny">{{ row.confirm_date || '—' }}</span></template>
-                  </el-table-column>
-                </el-table>
-              </el-card>
-
-              <el-card v-else-if="block.type === 'allocation'" shadow="never" class="msg-block">
-                <template #header>
-                  <div class="row between wrap">
-                    <span class="row small strong">建议资产配置比例</span>
-                    <el-tag size="small" type="primary" effect="plain">风险等级 {{ block.riskLevelCode }}</el-tag>
-                  </div>
-                </template>
-                <el-table :data="Object.entries(block.ratios || {}).map(([cls, pct]) => ({ cls, pct }))" size="small" style="width:100%">
-                  <el-table-column prop="cls" label="资产类别" min-width="120" />
-                  <el-table-column label="建议比例" width="120" align="right">
-                    <template #default="{ row }">{{ row.pct }}%</template>
-                  </el-table-column>
-                </el-table>
-              </el-card>
-
-              <el-card v-else-if="block.type === 'compareInfo'" shadow="never" class="msg-block" style="border-left:3px solid #7c3aed">
-                <template #header>
-                  <div class="row small strong" style="color:#6b21a8">对比分析 · 图谱事实 {{ block.graphFacts }} 条 / 向量命中 {{ block.vectorHits }} 条</div>
-                </template>
-                <el-descriptions :column="1" border size="small">
-                  <el-descriptions-item v-if="block.entities.customers?.length"><template #label>涉及客户</template>{{ block.entities.customers.join('、') }}</el-descriptions-item>
-                  <el-descriptions-item v-if="block.entities.products?.length"><template #label>涉及产品</template>{{ block.entities.products.join('、') }}</el-descriptions-item>
-                  <el-descriptions-item v-if="block.entities.industries?.length"><template #label>涉及行业</template>{{ block.entities.industries.join('、') }}</el-descriptions-item>
-                  <el-descriptions-item v-if="block.entities.managers?.length"><template #label>基金经理</template>{{ block.entities.managers.join('、') }}</el-descriptions-item>
-                </el-descriptions>
-                <template v-if="block.commonHoldings.length">
-                  <div class="small strong mt-12" style="margin-bottom:6px">共同持仓</div>
-                  <el-table :data="block.commonHoldings" size="small" style="width:100%">
-                    <el-table-column v-for="col in Object.keys(block.commonHoldings[0] || {})" :key="col" :prop="col" :label="col" min-width="110">
-                      <template #default="{ row }">{{ typeof row[col] === 'object' && row[col] !== null ? JSON.stringify(row[col]) : (row[col] ?? '—') }}</template>
-                    </el-table-column>
-                  </el-table>
-                </template>
-              </el-card>
-
-              <!-- 业务操作 Agent：同名客户 / 模糊产品的可点选候选（API 2.2 need_disambiguation） -->
-              <el-card v-else-if="block.type === 'opCandidates'" shadow="never" class="msg-block" style="border-left:3px solid #e08a0b">
-                <template #header>
-                  <div class="row small strong" style="color:#92650a">请选择候选项 · 点击后直接发送</div>
-                </template>
-                <div v-for="(c, i) in block.items" :key="i" class="row between wrap" style="padding:6px 0;border-bottom:1px dashed var(--border)">
-                  <span class="small">
-                    {{ c.index }}. <b>{{ c.name || c.product_name }}</b>
-                    <span class="muted tiny" v-if="c.phone_tail"> · 手机尾号 {{ c.phone_tail }}</span>
-                    <span class="muted tiny mono" v-if="c.product_code"> · {{ c.product_code }}</span>
-                    <el-tag v-if="c.risk_level" size="small" effect="plain" style="margin-left:6px">{{ c.risk_level }}</el-tag>
-                  </span>
-                  <el-button size="small" color="#c9a84c" plain :disabled="streaming" @click="pickCandidate(c)">选它</el-button>
+              <div v-if="typing" class="msg assistant">
+                <div class="msg-avatar" :style="{ background: color }">
+                  <component :is="icon" :size="15" />
                 </div>
-              </el-card>
-
-              <!-- 业务操作 Agent：二次确认卡片（API 2.2 pending_confirm / 第五节） -->
-              <el-card v-else-if="block.type === 'opConfirm'" class="msg-block" style="border-color:#f3e6bd;background:#fffdf7">
-                <template #header><div class="row between wrap">
-                  <span class="row small strong"><ShieldAlert :size="15" color="#e08a0b" /> 待二次确认</span>
-                  <el-tag v-if="!block.acted && !opExpired(block)" size="small" type="warning">到期 {{ new Date(block.expiresAt).toLocaleTimeString('zh-CN', { hour12: false }) }} · 剩余 {{ remaining(block) }}</el-tag>
-                  <el-tag v-else-if="opExpired(block)" size="small" type="info">已过期</el-tag>
-                  <el-tag v-else size="small" type="info">已处理</el-tag>
-                </div></template>
-                <div>
-                  <div class="small" style="margin-bottom:8px">{{ block.summary }}</div>
-                  <el-descriptions v-if="block.params.length" :column="1" border size="small">
-                    <el-descriptions-item v-for="(row, i) in block.params" :key="i"><template #label>{{ row[0] }}</template>{{ row[1] }}</el-descriptions-item>
-                  </el-descriptions>
-                  <div class="muted tiny mt-12">超时、换人或同会话发起新操作均视为未确认；确认后才生成流水与工单。</div>
-                  <div class="row mt-12" style="gap:8px">
-                    <el-button size="small" color="#c9a84c" :disabled="block.acted || opExpired(block) || streaming" @click="opConfirm(block)">确认</el-button>
-                    <el-button size="small" :disabled="block.acted || streaming" @click="opCancel(block)">取消</el-button>
-                  </div>
-                </div>
-              </el-card>
-
-              <!-- 业务操作 Agent：受理结果卡片（API 2.2 accepted） -->
-              <el-card v-else-if="block.type === 'opResult'" class="msg-block">
-                <div class="row" style="align-items:flex-start">
-                  <CheckCircle2 :size="17" color="#16a34a" style="flex:0 0 17px;margin-top:2px" />
-                  <div style="flex:1">
-                    <div class="strong" style="color:#166534">操作已受理</div>
-                    <el-descriptions :column="1" border size="small">
-                      <el-descriptions-item v-if="block.transactionNo"><template #label>流水号</template><span class="mono">{{ block.transactionNo }}</span></el-descriptions-item>
-                      <el-descriptions-item v-if="block.transactionStatus"><template #label>交易状态</template>{{ block.transactionStatus }}</el-descriptions-item>
-                      <el-descriptions-item v-if="block.confirmDate"><template #label>确认日</template>{{ block.confirmDate }}</el-descriptions-item>
-                      <el-descriptions-item v-if="block.workOrderNo"><template #label>工单号</template><span class="mono">{{ block.workOrderNo }}</span></el-descriptions-item>
-                      <el-descriptions-item v-for="(row, i) in block.params" :key="i"><template #label>{{ row[0] }}</template>{{ row[1] }}</el-descriptions-item>
-                    </el-descriptions>
-                  </div>
-                </div>
-              </el-card>
-
-              <!-- 业务操作 Agent：拒绝块（API 2.2 rejected），正文已在气泡里，这里补原因码 -->
-              <el-alert
-                v-else-if="block.type === 'opRejected'"
-                class="msg-block"
-                type="error"
-                :closable="false"
-                show-icon
-              >
-                <template #title>
-                  <span style="font-size:12.5px">操作被拒绝{{ block.code ? ` · code ${block.code}` : '' }}<template v-if="block.code === 1005">（适当性不匹配）</template><template v-else-if="block.code === 403">（无权限）</template></span>
-                </template>
-                <span style="font-size:12px">{{ block.reason }}</span>
-              </el-alert>
-
-              <!-- 风控 Agent：预警列表（数组）渲染表格，行可点开详情；详情（对象）渲染描述列表（API 2.8/D7） -->
-              <el-card v-else-if="block.type === 'riskAlerts'" shadow="never" class="msg-block" style="border-left:3px solid #dc2626">
-                <template #header>
-                  <div class="row small strong" style="color:#991b1b">待核查线索 · 结构化结果（编号掩码以此为准）</div>
-                </template>
-                <el-table v-if="block.items.length" :data="block.items" size="small" style="width:100%" :row-style="{ cursor: 'pointer' }" @row-click="openAlertBlock">
-                  <el-table-column label="编号" min-width="160">
-                    <template #default="{ row }"><span class="mono tiny">{{ row.alert_no }}</span></template>
-                  </el-table-column>
-                  <el-table-column label="客户" width="90">
-                    <template #default="{ row }">{{ row.customer?.customer_name || '—' }}</template>
-                  </el-table-column>
-                  <el-table-column label="级别" width="72" align="center">
-                    <template #default="{ row }"><el-tag size="small" :type="riskLevelTag(row.alert_level)">{{ riskLevelLabel(row.alert_level) }}</el-tag></template>
-                  </el-table-column>
-                  <el-table-column label="状态" width="86" align="center">
-                    <template #default="{ row }"><el-tag size="small" :type="row.status === '未处理' ? 'danger' : row.status === '处理中' ? 'warning' : row.status === '已确认' ? 'success' : 'info'">{{ row.status }}</el-tag></template>
-                  </el-table-column>
-                  <el-table-column label="时间" width="140" align="right">
-                    <template #default="{ row }"><span class="tiny">{{ fmtRiskTime(row.create_time) }}</span></template>
-                  </el-table-column>
-                  <el-table-column width="72">
-                    <template #default="{ row }"><el-button size="small" text type="primary" @click.stop="openAlertBlock(row)">详情</el-button></template>
-                  </el-table-column>
-                </el-table>
-                <el-descriptions v-else-if="block.detail" :column="1" border size="small">
-                  <el-descriptions-item label="编号"><span class="mono tiny">{{ block.detail.alert_no }}</span></el-descriptions-item>
-                  <el-descriptions-item label="客户">{{ block.detail.customer?.customer_name || '—' }}</el-descriptions-item>
-                  <el-descriptions-item label="类型">{{ block.detail.alert_type || '—' }} · {{ block.detail.alert_source || '规则命中' }}</el-descriptions-item>
-                  <el-descriptions-item label="级别">
-                    <el-tag size="small" :type="riskLevelTag(block.detail.alert_level)">{{ riskLevelLabel(block.detail.alert_level) }}</el-tag>
-                    <span class="tiny muted" style="margin-left:8px">置信度 {{ block.detail.confidence != null ? Number(block.detail.confidence).toFixed(2) : '—' }}</span>
-                  </el-descriptions-item>
-                  <el-descriptions-item v-if="block.detail.rule_ids?.length" label="命中规则"><span class="mono tiny">{{ block.detail.rule_ids.join('、') }}</span></el-descriptions-item>
-                  <el-descriptions-item label="状态">{{ block.detail.status }} · {{ block.detail.report_status || '未上报' }}</el-descriptions-item>
-                  <el-descriptions-item v-if="block.detail.trigger_detail?.hits?.length" label="触发明细">
-                    <div v-for="h in block.detail.trigger_detail.hits" :key="h.rule_id" class="tiny" style="padding:2px 0">· <b class="mono">{{ h.rule_id }}</b> {{ h.rule_name }}：{{ h.detail }}</div>
-                  </el-descriptions-item>
-                  <el-descriptions-item label="时间">{{ fmtRiskTime(block.detail.create_time) }} · 规则版本 {{ block.detail.rule_version || '—' }}</el-descriptions-item>
-                  <el-descriptions-item v-if="block.detail.work_order" label="关联工单"><span class="mono tiny">{{ block.detail.work_order.work_order_no }}</span> · {{ block.detail.work_order.status }}</el-descriptions-item>
-                  <el-descriptions-item v-if="block.detail.handle_result" label="处置结论"><span style="white-space:pre-wrap">{{ block.detail.handle_result }}</span></el-descriptions-item>
-                </el-descriptions>
-                <el-button v-if="block.detail?.alert_id" size="small" type="danger" plain style="margin-top:8px" @click="openAlertBlock(block.detail)">在风控页打开</el-button>
-              </el-card>
-
-              <!-- 风控 Agent：处置结果卡片（handled；报送一律注明模拟，OQ-17） -->
-              <el-card v-else-if="block.type === 'riskHandled'" shadow="never" class="msg-block">
-                <div class="row" style="align-items:flex-start">
-                  <CheckCircle2 :size="17" color="#16a34a" style="flex:0 0 17px;margin-top:2px" />
-                  <div style="flex:1">
-                    <div class="strong" style="color:#166534">处置完成 · {{ riskActionLabel(block.result.action) }}</div>
-                    <el-descriptions :column="1" border size="small">
-                      <el-descriptions-item label="预警编号"><span class="mono tiny">{{ block.result.alert_no }}</span></el-descriptions-item>
-                      <el-descriptions-item label="状态">{{ block.result.status || '—' }}</el-descriptions-item>
-                      <el-descriptions-item label="报送状态">
-                        {{ block.result.report_status || '未上报' }}<span v-if="block.result.report_status === '模拟报送'" class="tiny muted">（仅记录状态，未对接真实监管渠道）</span>
-                      </el-descriptions-item>
-                      <el-descriptions-item v-if="block.result.handle_result" label="处置结论"><span style="white-space:pre-wrap">{{ block.result.handle_result }}</span></el-descriptions-item>
-                      <el-descriptions-item v-if="block.result.handle_time" label="处置时间">{{ fmtRiskTime(block.result.handle_time) }}</el-descriptions-item>
-                      <el-descriptions-item v-if="block.result.work_order_no" label="关联工单"><span class="mono tiny">{{ block.result.work_order_no }}</span> · {{ block.result.work_order_status }}</el-descriptions-item>
-                    </el-descriptions>
-                  </div>
-                </div>
-              </el-card>
-            </template>
-            <div class="msg-time">{{ msg.time }}<span v-if="msg.streamed"> · SSE 流式输出 {{ msg.streaming ? '…' : (msg.completed ? '· [DONE]' : '· 已中断') }}</span></div>
+                <div class="bubble typing"><span></span><span></span><span></span></div>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div v-if="typing" class="msg assistant">
-          <el-avatar :size="30" shape="square" class="msg-avatar" :style="{ background: color }">AI</el-avatar>
-          <div class="bubble typing"><span></span><span></span><span></span></div>
+        <!-- 底部大输入框（OQ-42）：Enter 发送、Shift+Enter 换行，流式时发送键变停止 -->
+        <div class="cw-input">
+          <div class="cw-input-inner">
+            <el-input
+              v-model="input"
+              type="textarea"
+              :autosize="{ minRows: 1, maxRows: 4 }"
+              :placeholder="placeholder"
+              :disabled="streaming || restoring"
+              maxlength="2000"
+              resize="none"
+              @keydown="onKeydown"
+            />
+            <el-tooltip v-if="streaming" content="停止输出" placement="top">
+              <button type="button" class="cw-send-btn is-stop" @click="stopStreaming"><Square :size="13" /></button>
+            </el-tooltip>
+            <el-tooltip v-else content="发送（Enter）" placement="top">
+              <button type="button" class="cw-send-btn" :disabled="!input.trim() || typing || restoring" @click="send()"><Send :size="14" /></button>
+            </el-tooltip>
+          </div>
+          <div class="tiny muted" style="text-align:center;margin-top:6px">Enter 发送 · Shift+Enter 换行 · 内容由服务端生成，请注意核实</div>
         </div>
       </div>
+    </div>
 
-      <div class="chat-input">
-        <div class="quick-prompts">
-          <el-button
-            v-for="s in suggestions"
-            :key="s"
-            size="small"
-            round
-            plain
-            color="#c9a84c"
-            @click="send(s)"
-          >{{ s }}</el-button>
-        </div>
-        <div class="input-row">
-          <el-input
-            v-model="input"
-            type="textarea"
-            :autosize="{ minRows: 1, maxRows: 4 }"
-            :placeholder="placeholder"
-            :disabled="streaming || restoring"
-            maxlength="2000"
-            resize="none"
-            @keydown="onKeydown"
-          />
-          <el-button
-            type="primary"
-            size="large"
-            :loading="streaming"
-            :disabled="!input.trim() || typing || streaming || restoring"
-            @click="send()"
-          ><Send v-if="!streaming" :size="14" style="margin-right:4px" />{{ streaming ? '回复中' : '发送' }}</el-button>
-        </div>
-      </div>
-    </el-card>
-    </el-col>
+    <!-- 右侧 context 列：宽屏与对话并排，窄屏堆到对话下面 -->
+    <div v-if="hasContext && contextSideBySide" class="cw-context">
+      <el-space direction="vertical" fill style="width:100%" :size="16">
+        <slot name="context" />
+      </el-space>
+    </div>
+    <div v-if="hasContext && !contextSideBySide" class="cw-context is-below">
+      <el-space direction="vertical" fill style="width:100%" :size="16">
+        <slot name="context" />
+      </el-space>
+    </div>
 
-    <el-col :xs="24" :lg="7"><el-space direction="vertical" fill style="width:100%" :size="16">
-      <slot name="context" />
-    </el-space></el-col>
-  </el-row>
+    <!-- 窄屏会话侧栏抽屉 -->
+    <el-drawer v-model="sidebarDrawerVisible" direction="ltr" size="280px" :with-header="false" class="session-drawer">
+      <SessionSidebar
+        :agent-type="agentType"
+        :current-session-id="sessionId"
+        @select="onSelectSession"
+        @new="newChat(); sidebarDrawerVisible = false"
+      />
+    </el-drawer>
+
+    <!-- 调用链路抽屉（OQ-42：右侧划出） -->
+    <TraceDrawer v-model="traceVisible" :trace-id="traceId" />
+  </div>
 </template>
+
+<style scoped>
+.cw { display: flex; gap: 16px; align-items: stretch; }
+.cw-shell {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  border-radius: var(--radius);
+  overflow: hidden;
+  height: calc(100vh - 190px);
+  min-height: 580px;
+}
+/* 对话面板本身更透，让里面的气泡、结构化块的玻璃层次看得出来；减弱透明和窄屏时按全局变量回到实底 */
+@supports (backdrop-filter: blur(1px)) {
+  @media (min-width: 769px) {
+    html:not(.reduce-transparency) .cw-shell { background: rgba(255, 255, 255, 0.36); }
+  }
+}
+.cw-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+.cw-topbar {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--glass-border);
+}
+.cw-icon-btn {
+  border: none; background: transparent; padding: 5px; border-radius: 7px;
+  color: var(--text-secondary); display: inline-flex; align-items: center; cursor: pointer;
+}
+.cw-icon-btn:hover { background: rgba(255, 255, 255, 0.72); color: var(--text); }
+.cw-agent-icon { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: #fff; flex: 0 0 30px; }
+.cw-topbar-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.cw-agent-name { font-weight: 700; font-size: 13.5px; color: var(--navy-900); }
+
+.cw-scroll { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.cw-body {
+  flex: 1; overflow-y: auto; padding: 20px 16px 8px;
+  background: rgba(248, 250, 253, 0.42);
+}
+html.reduce-transparency .cw-body { background: var(--surface-soft); }
+/* 内容列居中、限宽（OQ-42：约 800px） */
+.cw-column { max-width: 800px; margin: 0 auto; }
+
+/* 空会话欢迎区 */
+.cw-welcome { display: flex; flex-direction: column; align-items: center; padding: 9vh 16px 30px; text-align: center; }
+.cw-welcome-icon {
+  width: 62px; height: 62px; border-radius: 18px;
+  display: grid; place-items: center; color: #fff;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+}
+.cw-welcome-text { margin-top: 16px; font-size: 14px; line-height: 1.9; color: var(--text); max-width: 560px; }
+.cw-welcome-suggestions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 20px; max-width: 640px; }
+.cw-suggestion-chip {
+  border: 1px solid var(--glass-border);
+  background: var(--glass-content-bg);
+  border-radius: 999px;
+  padding: 7px 15px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 150ms ease-out;
+}
+.cw-suggestion-chip:hover {
+  color: var(--navy-900);
+  background: rgba(255, 255, 255, 0.92);
+  border-color: var(--gold-500);
+  transform: translateY(-1px);
+}
+html.reduce-transparency .cw-suggestion-chip { background: #fff; }
+
+/* 消息：用户右气泡，助手无气泡带头像（OQ-42） */
+.msg { display: flex; gap: 10px; margin-bottom: 22px; align-items: flex-start; }
+.msg.user { flex-direction: row-reverse; }
+.msg-avatar {
+  flex: 0 0 30px; width: 30px; height: 30px; border-radius: 9px;
+  display: grid; place-items: center; color: #fff;
+}
+.msg-content { max-width: min(680px, 88%); min-width: 0; }
+.msg.assistant .msg-content { width: 100%; max-width: calc(100% - 40px); }
+.msg.user .msg-content { display: flex; flex-direction: column; align-items: flex-end; }
+.msg-block { margin-top: 10px; }
+.msg-time { font-size: 10px; color: var(--text-secondary); margin-top: 5px; }
+.msg.user .msg-time { text-align: right; }
+.bubble.typing { padding: 13px 15px; }
+.typing span { display: inline-block; width: 5px; height: 5px; margin: 0 2px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite; }
+.typing span:nth-child(2) { animation-delay: .18s; }.typing span:nth-child(3) { animation-delay: .36s; }
+@keyframes blink { 0%, 60%, 100% { opacity: .25; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
+
+/* 用户消息右气泡：深藏青白字；助手正文无气泡 */
+:deep(.user-bubble) {
+  background: rgba(18, 36, 68, 0.88);
+  border-radius: 12px;
+  border-bottom-right-radius: 3px;
+  padding: 11px 15px;
+  color: #fff;
+}
+html.reduce-transparency :deep(.user-bubble) { background: var(--navy-800); }
+:deep(.user-bubble p), :deep(.user-bubble li) { color: #fff; }
+:deep(.user-bubble a) { color: var(--gold-400); }
+
+/* 助手消息操作行：一排小图标（OQ-42） */
+.msg-actions { display: flex; align-items: center; gap: 4px; margin-top: 7px; flex-wrap: wrap; }
+.msg-action-btn {
+  border: none; background: transparent; padding: 4px; border-radius: 6px;
+  color: var(--muted); display: inline-flex; align-items: center; cursor: pointer;
+  transition: all 130ms ease-out;
+}
+.msg-action-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.85); color: var(--navy-800); }
+.msg-action-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.msg-chip {
+  display: inline-flex; align-items: center; gap: 3px;
+  font-size: 10.5px; color: var(--text-secondary);
+  padding: 2px 7px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid var(--glass-border);
+}
+html.reduce-transparency .msg-chip { background: #f1f5f9; }
+.msg-chip-warn { color: #92650a; border-color: rgba(224, 138, 11, 0.4); }
+
+/* 底部大输入框（OQ-42：圆角大输入框） */
+.cw-input { padding: 12px 18px 10px; border-top: 1px solid var(--glass-border); background: var(--glass-bg); }
+.cw-input-inner {
+  display: flex; align-items: flex-end; gap: 8px;
+  max-width: 800px; margin: 0 auto;
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  background: var(--glass-content-bg);
+  padding: 8px 8px 8px 14px;
+  transition: border-color 160ms ease-out, box-shadow 160ms ease-out;
+}
+.cw-input-inner:focus-within {
+  border-color: var(--navy-600);
+  box-shadow: 0 0 0 3px rgba(41, 71, 119, 0.12);
+  background: rgba(255, 255, 255, 0.94);
+}
+.cw-input-inner :deep(.el-textarea__inner) {
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 4px 0;
+  font-size: 13.5px;
+}
+.cw-send-btn {
+  flex: 0 0 34px; width: 34px; height: 34px;
+  border: none; border-radius: 11px;
+  background: var(--navy-800); color: var(--gold-400);
+  display: grid; place-items: center; cursor: pointer;
+  transition: all 150ms ease-out;
+}
+.cw-send-btn:hover:not(:disabled) { background: var(--navy-700); transform: translateY(-1px); }
+.cw-send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.cw-send-btn.is-stop { background: var(--red); color: #fff; }
+
+/* 右侧 context 列：宽屏并排独立滚动，窄屏堆到对话下面 */
+.cw-context { width: 340px; flex: 0 0 340px; overflow-y: auto; max-height: calc(100vh - 190px); }
+.cw-context.is-below { display: none; }
+
+/* 来源引用折叠块 */
+.sources-collapse { border: 1px solid rgba(201, 168, 76, 0.4); border-radius: 9px; background: rgba(255, 253, 247, 0.75); padding: 0 12px; }
+.sources-collapse :deep(.el-collapse-item__header) { border-bottom: none; height: 36px; background: transparent; }
+.sources-collapse :deep(.el-collapse-item__wrap) { border-bottom: none; background: transparent; }
+.sources-collapse.el-collapse { border-top: none; border-bottom: none; }
+
+@media (max-width: 1249px) {
+  .cw { flex-direction: column; }
+  .cw-context.is-below { display: block; width: 100%; flex: none; max-height: none; overflow: visible; }
+}
+@media (max-width: 900px) {
+  .cw-shell { height: calc(100vh - 170px); min-height: 480px; }
+}
+</style>

@@ -8,6 +8,7 @@ input/
 
 # 临时验证用的假后端，不属于交付物
 output/fake-backend/
+output/截图/
 
 # 通用
 __pycache__/
