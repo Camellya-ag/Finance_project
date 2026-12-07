@@ -354,6 +354,27 @@ CREATE TABLE conversation_archive (
 ) ENGINE = InnoDB COMMENT = '会话归档表';
 
 -- ---------------------------------------------------------------------
+-- conversation_session 会话表：会话级状态，归档保留作审计
+-- ---------------------------------------------------------------------
+CREATE TABLE conversation_session (
+  id                BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  session_id        VARCHAR(64) NOT NULL COMMENT '会话ID',
+  user_id           BIGINT UNSIGNED NOT NULL COMMENT '会话所有者',
+  agent_type        VARCHAR(32) NOT NULL COMMENT '客服/投顾/风控/数据分析/业务操作',
+  customer_id       BIGINT UNSIGNED NULL COMMENT '员工代客户咨询时涉及的客户',
+  title             VARCHAR(100) NOT NULL COMMENT '会话标题',
+  is_deleted        TINYINT(1) NOT NULL DEFAULT 0 COMMENT '软删除标记',
+  deleted_time      DATETIME NULL COMMENT '删除时间',
+  last_message_time DATETIME NOT NULL COMMENT '最近消息时间',
+  create_time       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  update_time       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_session_id (session_id),
+  KEY idx_user_agent_deleted_time (user_id, agent_type, is_deleted, last_message_time),
+  KEY idx_customer (customer_id)
+) ENGINE = InnoDB COMMENT = '会话表';
+
+-- ---------------------------------------------------------------------
 -- 表10 fin_knowledge_meta 金融知识元数据表：一份文档一个版本一行
 -- ---------------------------------------------------------------------
 CREATE TABLE fin_knowledge_meta (

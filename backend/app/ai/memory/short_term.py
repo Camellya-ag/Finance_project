@@ -24,15 +24,16 @@ from functools import lru_cache
 from typing import Any
 
 from redis.asyncio import Redis
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
+from sqlalchemy.dialects.mysql import insert as mysql_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.database import get_redis
-from app.core.exceptions import ForbiddenError
+from app.core.exceptions import ForbiddenError, NotFoundError
 from app.core.mask import mask_text
-from app.model.entities import ConversationArchive
+from app.model.entities import ConversationArchive, ConversationSession
 
 logger = logging.getLogger("app.memory")
 
@@ -260,10 +261,34 @@ async def write_archive_row(
     )
     try:
         async with db.begin_nested():
+            if role == "user":
+                stmt = mysql_insert(ConversationSession).values(
+                    session_id=session_id, user_id=user_id, agent_type=agent_type,
+                    customer_id=customer_id, title=(mask_text(content) or "")[:30],
+                    last_message_time=func.now(),
+                )
+                stmt = stmt.on_duplicate_key_update(id=ConversationSession.id)
+                await db.execute(stmt)
+                session = await db.scalar(
+                    select(ConversationSession).where(ConversationSession.session_id == session_id)
+                    .with_for_update().execution_options(populate_existing=True)
+                )
+                if session.is_deleted:
+                    raise NotFoundError("会话已删除")
+                if session.user_id != user_id:
+                    raise ForbiddenError("会话不属于当前用户")
+            await db.execute(
+                update(ConversationSession)
+                .where(ConversationSession.session_id == session_id, ConversationSession.user_id == user_id,
+                       ConversationSession.is_deleted == 0)
+                .values(last_message_time=func.now())
+            )
             db.add(row)
             await db.flush()
         await db.commit()
         return True
+    except (ForbiddenError, NotFoundError):
+        raise
     except IntegrityError:
         # begin_nested 已回滚保存点，外层事务里的其他待提交内容不受影响
         logger.info("归档行已存在，忽略: session=%s turn=%s role=%s", session_id, turn_no, role)

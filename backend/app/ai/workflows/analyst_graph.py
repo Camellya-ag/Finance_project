@@ -34,6 +34,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 from collections.abc import AsyncIterator
 from functools import cache
@@ -43,6 +44,7 @@ from langchain_core.output_parsers import JsonOutputParser
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from sqlalchemy import func, select
+from sqlglot import exp
 
 from app.ai.agents.base import AgentContext, HandlerResult, history_as_messages
 from app.ai.nl2sql.aggregate_guard import AggregateRejectedError, enforce_aggregate
@@ -52,6 +54,7 @@ from app.ai.nl2sql.guard import REJECT_MESSAGE, SqlRejectedError, check_sql
 from app.ai.nl2sql.pipeline import PreparedQuery, execute_prepared, prepare_sql
 from app.ai.nl2sql.scope import RowScope, resolve_row_scope
 from app.ai.prompts import analyst as prompts
+from app.ai.tracing import trace_span
 from app.ai.workflows.base_graph import AgentGraphState, AgentRun
 from app.core.config import get_settings
 from app.core.exceptions import ForbiddenError
@@ -192,10 +195,33 @@ async def _row_scope(ctx: AgentContext) -> RowScope:
     return RowScope(role=scope.role, user_id=scope.user_id, all_customers=False, customer_ids=(target,))
 
 
-def _record(ctx: AgentContext, tool: str, status: str, start: float) -> None:
-    ctx.tool_calls.append(
-        {"tool": tool, "status": status, "execution_time_ms": int((time.perf_counter() - start) * 1000)}
-    )
+def _trace_sql(sql: str) -> str | None:
+    """只保留已知视图与列名，SQL 中的值和其他标识符不进入链路。"""
+    known = set(VIEW_DDL)
+    for ddl in VIEW_DDL.values():
+        known.update(re.findall(r"^\s*([a-z_][a-z0-9_]*)\s+(?:INT|VARCHAR|CHAR|DECIMAL|DATE|DATETIME)\b",
+                                ddl, flags=re.MULTILINE | re.IGNORECASE))
+    try:
+        tree = check_sql(sql, frozenset(VIEW_DDL))
+        for node in list(tree.walk()):
+            if isinstance(node, (exp.Literal, exp.BitString, exp.HexString, exp.ByteString, exp.Placeholder,
+                                 exp.RawString, exp.UnicodeString, exp.Parameter, exp.SessionParameter, exp.Var)):
+                node.replace(exp.Placeholder())
+            elif isinstance(node, exp.Identifier) and node.name.lower() not in known:
+                node.set("this", "redacted")
+            elif isinstance(node, exp.Anonymous):
+                node.set("this", "redacted_function")
+        return tree.sql(dialect="mysql", comments=False)
+    except Exception:  # noqa: BLE001 - 不可安全解析时不记录 SQL
+        return None
+
+
+def _record(ctx: AgentContext, tool: str, status: str, start: float, reason_code: str | None = None) -> None:
+    elapsed = int((time.perf_counter() - start) * 1000)
+    ctx.tool_calls.append({"tool": tool, "status": status, "execution_time_ms": elapsed})
+    with trace_span("SQL 判定" if tool == "sql_guard" else "数据分析", "guard" if tool == "sql_guard" else "sql",
+                    {"step": tool, "result": status, "execution_time_ms": elapsed, "reason_code": reason_code}):
+        pass
 
 
 def _extras(sql: str | None, query_result: dict[str, Any] | None) -> dict[str, Any]:
@@ -286,6 +312,9 @@ async def generate_sql(state: AnalystState, runtime: Runtime[AgentRun]) -> dict[
         return {"sql": ""}
     _record(ctx, "nl2sql", "success", start)
     sql = data.get("sql")
+    if isinstance(sql, str):
+        with trace_span("生成 SQL", "sql", {"sql": _trace_sql(sql)}):
+            pass
     return {"sql": sql.strip() if isinstance(sql, str) else ""}
 
 
@@ -309,7 +338,7 @@ async def guard(state: AnalystState, runtime: Runtime[AgentRun]) -> dict[str, An
     try:
         prepared = prepare_sql(state["sql"], state["scope"])
     except SqlRejectedError as exc:
-        _record(ctx, "sql_guard", "error", start)
+        _record(ctx, "sql_guard", "error", start, reason_code=type(exc).__name__)
         audit(
             "nl2sql.rejected",
             user_id=ctx.principal.user_id,
@@ -337,7 +366,9 @@ async def execute(state: AnalystState, runtime: Runtime[AgentRun]) -> dict[str, 
     ctx = runtime.context.ctx
     start = time.perf_counter()
     try:
-        result = await execute_prepared(state["prepared"], state["scope"])
+        with trace_span("执行 SQL", "sql") as attrs:
+            result = await execute_prepared(state["prepared"], state["scope"])
+            attrs["row_count"] = result.total_rows
     except QueryTimeoutError:
         _record(ctx, "sql_executor", "timeout", start)
         return {"outcome": "timeout"}

@@ -65,6 +65,7 @@ from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResu
 from langchain_core.utils.function_calling import convert_to_openai_tool
 from pydantic import ConfigDict
 
+from app.ai.tracing import trace_span
 from app.core.config import get_settings
 from app.core.exceptions import BizCode, BusinessError
 from app.core.mask import PlaceholderMasker
@@ -362,16 +363,19 @@ class LLMClient:
             total = self._attempts(idx, prov)
             for attempt in range(total):
                 try:
-                    async with asyncio.timeout(self._timeout + 1):
-                        res = await prov.transport.chat(
-                            model=prov.model,
-                            messages=masked,
-                            temperature=temp,
-                            request_timeout=self._timeout,
-                            json_mode=json_mode,
-                            tools=tools,
-                            **extra,
-                        )
+                    with trace_span("LLM 调用", "llm", {
+                        "model": prov.model, "role": "backup" if idx else "primary", "attempt": attempt + 1,
+                    }):
+                        async with asyncio.timeout(self._timeout + 1):
+                            res = await prov.transport.chat(
+                                model=prov.model,
+                                messages=masked,
+                                temperature=temp,
+                                request_timeout=self._timeout,
+                                json_mode=json_mode,
+                                tools=tools,
+                                **extra,
+                            )
                 except LLMPermanentError as exc:
                     logger.warning("LLM %s 不可用（不重试）: %s", prov.name, exc)
                     last = exc
@@ -423,16 +427,19 @@ class LLMClient:
                     restorer = _StreamRestorer(masker)
                     started = False
                     try:
-                        async for piece in prov.transport.stream(
-                            model=prov.model, messages=masked, temperature=temp, request_timeout=self._timeout
-                        ):
-                            started = True
-                            out = restorer.feed(piece)
-                            if out:
-                                yield out
-                        tail = restorer.flush()
-                        if tail:
-                            yield tail
+                        with trace_span("LLM 调用", "llm", {
+                            "model": prov.model, "role": "backup" if idx else "primary", "attempt": attempt + 1,
+                        }):
+                            async for piece in prov.transport.stream(
+                                model=prov.model, messages=masked, temperature=temp, request_timeout=self._timeout
+                            ):
+                                started = True
+                                out = restorer.feed(piece)
+                                if out:
+                                    yield out
+                            tail = restorer.flush()
+                            if tail:
+                                yield tail
                         state.update(model=prov.model, used_backup=idx > 0)
                         return
                     except LLMPermanentError as exc:

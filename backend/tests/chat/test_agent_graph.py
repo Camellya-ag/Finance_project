@@ -18,6 +18,7 @@ from app.ai.agents.base import AgentBase, AgentContext, AgentRequest, HandlerRes
 from app.ai.agents.customer import CustomerAgent
 from app.ai.memory.short_term import get_short_term_memory
 from app.ai.workflows.base_graph import AgentGraphState, AgentRun
+from app.core.database import get_redis
 from app.core.exceptions import ForbiddenError
 from app.core.security.policy import CustomerResource
 from app.core.security.principal import principal_from_user
@@ -148,12 +149,27 @@ async def test_stream_event_sequence(db_session, world):
     req = await _request(world, db_session)
     events = [(e.type, e.data) async for e in agent.handle_stream(req, db_session)]
     assert [t for t, _ in events] == ["meta", "delta", "delta", "final"]
-    assert events[0][1] == {"session_id": req.session_id, "turn_no": 1, "intent": "查询", "confidence": 0.9}
+    assert events[0][1] == {
+        "session_id": req.session_id, "trace_id": req.trace_id, "turn_no": 1, "intent": "查询", "confidence": 0.9
+    }
     assert [d for t, d in events if t == "delta"] == ["您的手机 138", "12345678 已登记。"]
     final = events[-1][1]
     assert final.reply == "您的手机 138****5678 已登记。"  # 回复脱敏
     assert final.source_references == [{"source": "a.txt"}]
     assert (await _rows(db_session, req.session_id))[1] == ("assistant", "您的手机 138****5678 已登记。", "查询")
+
+
+async def test_trace_exists_when_final_is_delivered(db_session, world):
+    agent = ProbeAgent(intent=HIGH)
+    req = await _request(world, db_session)
+    req.trace_id = new_sid()
+    redis = get_redis()
+    try:
+        async for event in agent.handle_stream(req, db_session):
+            if event.type == "final":
+                assert await redis.exists(f"trace:{req.trace_id}")
+    finally:
+        await redis.delete(f"trace:{req.trace_id}")
 
 
 async def test_low_confidence_skips_authorize_and_handler(db_session, world):
