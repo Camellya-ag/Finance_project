@@ -584,6 +584,49 @@ D6 实现时定的细节：操作人不合法返回 403 优先于迁移不合法
 
 ---
 
+### 2.14 会话管理与调用链路（2026-12-07 新增，OQ-42）
+
+| 方法 | 路径 | 角色 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/api/chat/sessions?agent_type=&page=&page_size=` | 全部（仅本人） | 会话列表，按 `last_message_time` 倒序，不含已删除 |
+| PATCH | `/api/chat/sessions/{session_id}` | 全部（仅本人） | 重命名，请求体 `{title}`，去掉首尾空白后 1–50 字 |
+| DELETE | `/api/chat/sessions/{session_id}` | 全部（仅本人） | 软删除 |
+| GET | `/api/chat/trace/{trace_id}` | 全部（仅本人） | 一轮对话的完整调用链路 |
+
+- 所有接口只认 Token 里的用户：会话或链路不属于当前用户返回 403，不存在、已删除或链路已过期返回 404（NFR-11）。
+- "新建对话"不调接口：前端本地生成 `session_id`，第一条消息归档时后端写入 `conversation_session`（表设计 3.12）。往已删除的会话发消息返回 404"会话已删除"。
+- `GET /api/chat/session/{session_id}/history` 的每条助手消息加 `trace_id`，前端据此打开对应一轮的链路；会话已删除时返回 404。
+
+**会话列表**
+
+```json
+{"items": [{"session_id": "9f1c…", "agent_type": "customer", "title": "基金申购后多久确认", "customer_id": null,
+            "last_message_time": "2026-12-07 10:21:05", "turn_count": 3}],
+ "total": 12, "page": 1, "page_size": 20}
+```
+
+**调用链路**
+
+```json
+{"trace_id": "8c2e…", "session_id": "9f1c…", "turn_no": 3, "agent_type": "customer",
+ "started_at": "2026-12-07 10:21:03.120", "total_ms": 1830, "status": "success",
+ "intent": {"name": "产品咨询", "confidence": 0.92},
+ "degraded": [],
+ "spans": [
+   {"id": "s1", "parent_id": null, "name": "加载短期记忆", "kind": "memory", "start_ms": 0, "duration_ms": 12, "status": "success", "attrs": {"turns": 2, "tokens": 640}},
+   {"id": "s2", "parent_id": null, "name": "意图识别", "kind": "intent", "start_ms": 12, "duration_ms": 410, "status": "success", "attrs": {"intent": "产品咨询", "confidence": 0.92}},
+   {"id": "s3", "parent_id": "s2", "name": "LLM 调用", "kind": "llm", "start_ms": 15, "duration_ms": 402, "status": "success", "attrs": {"model": "主模型名", "role": "primary", "attempt": 1}},
+   {"id": "s4", "parent_id": null, "name": "知识检索", "kind": "retrieval", "start_ms": 425, "duration_ms": 180, "status": "success",
+    "attrs": {"collection": "product", "top_k": 5, "min_score": 0.65, "hits": [{"title": "个人理财产品手册", "score": 0.83, "source_id": 12}]}}
+ ]}
+```
+
+- `kind` 取值：`memory`（短期记忆）、`intent`（意图识别）、`retrieval`（向量或关键词检索）、`graph`（图谱查询）、`llm`（LLM 调用，含主备与重试）、`tool`（工具调用）、`sql`（NL2SQL 生成与校验）、`guard`（授权、适当性、SQL 校验等判定结果）、`confirm`（二次确认）、`event`（事件发布）、`archive`（归档）、`node`（其他图节点）。
+- `status`：`success`、`error`、`skipped`；整轮的 `status` 另有 `degraded`。
+- `attrs` 先经 `core/mask.py` 脱敏；不放系统提示词原文、不放送给 LLM 的完整消息、不放密钥与令牌。`sql` 只有员工的数据分析会有。
+- 链路存 Redis `trace:{trace_id}`，7 天（表设计第八节）。写链路失败只记日志，不影响回答。
+- SSE 的 `meta` 和 `final` 事件都带 `trace_id`。
+
 ## 三、权限总表
 
 按角色汇总第二节，"本人""名下"的含义同第二节。表中没列的组合一律 403。
