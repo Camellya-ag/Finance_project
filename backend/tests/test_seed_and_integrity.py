@@ -31,7 +31,11 @@ EXPECTED_LEVELS = {
 
 def test_integrity_check_all_zero_after_seeding():
     rows = run_integrity_check()
-    assert len(rows) == 30
+    assert len(rows) == 33
+    counts = dict(rows)
+    assert counts["conversation_session.user_id → 用户"] == 0
+    assert counts["conversation_session.customer_id → 客户"] == 0
+    assert counts["conversation_archive.session_id → 会话"] == 0
     assert [r for r in rows if r[1] != 0] == []
 
 

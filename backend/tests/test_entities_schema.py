@@ -1,6 +1,6 @@
 """自检：ORM 映射的每一列与本机 wealth 库的 information_schema 一致（FR-002、OQ-34）。
 
-比对项：表的集合（14 张）、列名集合（双向）、可空性、类型（类型族、长度/精度、UNSIGNED）、
+比对项：表的集合（15 张）、列名集合（双向）、可空性、类型（类型族、长度/精度、UNSIGNED）、
 主键、派生列。只读 information_schema，不改库。
 """
 
@@ -51,10 +51,11 @@ async def _db_columns(session) -> dict[str, dict[str, dict]]:
     return out
 
 
-async def test_fourteen_tables_match(db_session):
+async def test_fifteen_tables_match(db_session):
     db = await _db_columns(db_session)
     orm_tables = {m.__tablename__ for m in ALL_ENTITIES}
-    assert len(ALL_ENTITIES) == 14
+    assert len(ALL_ENTITIES) == 15
+    assert "conversation_session" in orm_tables
     assert set(Base.metadata.tables) == orm_tables
     assert set(db) == orm_tables, f"库里的表与 ORM 不一致: {set(db) ^ orm_tables}"
 

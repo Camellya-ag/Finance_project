@@ -1,7 +1,7 @@
-"""业务库 wealth 的 14 张表（backend/sql/01_schema.sql 为准，ORM 只映射，不建表）。
+"""业务库 wealth 的 15 张表（backend/sql/01_schema.sql 为准，ORM 只映射，不建表）。
 
 - 不建物理外键，引用列只是普通列（表设计第二节）。
-- 没有 is_deleted：业务上的"删除"是改状态；只有两张 RBAC 关联表会物理删除行。
+- 会话通过 is_deleted 软删除；其他业务删除通过状态表示，两张 RBAC 关联表可物理删除。
 - create_time / update_time 由数据库默认值维护（DEFAULT CURRENT_TIMESTAMP / ON UPDATE），
   ORM 不写这两列，只在插入或更新后按需读回。
 - 列类型与数据库一致性由 tests/test_entities_schema.py 对照 information_schema 自检。
@@ -366,6 +366,7 @@ ALL_ENTITIES: tuple[type[Base], ...] = (
     FinRiskAlert,
     BizWorkOrder,
     ConversationArchive,
+    ConversationSession,
     FinKnowledgeMeta,
     SysRole,
     SysPermission,
