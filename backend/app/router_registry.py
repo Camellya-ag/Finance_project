@@ -8,6 +8,7 @@ from app.api import (
     admin,
     auth,
     chat,
+    customer,
     graph,
     health,
     knowledge,
@@ -27,6 +28,7 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(knowledge.router)
     app.include_router(chat.router)
     app.include_router(profile.router)
+    app.include_router(customer.router)
     app.include_router(suitability.router)
     app.include_router(graph.router)
     app.include_router(operation.router)
