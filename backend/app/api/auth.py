@@ -49,6 +49,7 @@ async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)) -> ApiRe
             user_type=user.user_type,
             role=user.employee_role if user.user_type == "EMPLOYEE" else "客户",
             display_name=principal.display_name,
+            real_name=user.real_name or "",
         ),
     )
     logger.info("登录成功 user_id=%s", user.id)

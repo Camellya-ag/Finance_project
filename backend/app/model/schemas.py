@@ -36,6 +36,8 @@ class LoginUser(_Out):
     user_type: str
     role: str
     display_name: str
+    # 登录者本人全名（OQ-44），只在登录响应里给，供本人界面顶栏和欢迎语；display_name 仍是掩码值
+    real_name: str
 
 
 class LoginData(_Out):

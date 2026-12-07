@@ -40,6 +40,7 @@ async def test_login_success_returns_token_and_masked_display_name(client, world
         "user_type": "CUSTOMER",
         "role": "客户",
         "display_name": "张*",
+        "real_name": "张三",
     }
     claims = jwt.decode(data["access_token"], options={"verify_signature": False})
     assert set(claims) == {"user_id", "username", "user_type", "customer_level", "exp"}
@@ -60,6 +61,35 @@ async def test_login_failures_share_one_message(client, world, username, passwor
     resp = await client.post("/api/auth/login", json={"username": username, "password": password})
     assert resp.status_code == 401
     assert resp.json()["code"] == 401 and resp.json()["message"] == "用户名或密码错误"
+
+
+@pytest.mark.parametrize(
+    ("username", "expected_real_name", "expected_masked"),
+    [
+        ("t_cust1", "张三", "张*"),  # 客户
+        ("t_advisor1", "测试员工", "测***"),  # 员工
+    ],
+)
+async def test_login_returns_full_real_name_and_masked_display_name(
+    client, world, username, expected_real_name, expected_masked
+):
+    """OQ-44：登录响应 user.real_name 是本人全名，display_name 仍是掩码值。"""
+    resp = await client.post("/api/auth/login", json={"username": username, "password": TEST_PASSWORD})
+    assert resp.status_code == 200
+    user = resp.json()["data"]["user"]
+    assert user["real_name"] == expected_real_name
+    assert user["display_name"] == expected_masked
+    assert user["real_name"] != user["display_name"]
+
+
+@pytest.mark.parametrize(
+    ("username", "password"),
+    [("t_cust1", "wrong-pass"), ("no_such_user", TEST_PASSWORD), ("t_disabled", TEST_PASSWORD)],
+)
+async def test_login_failure_response_has_no_real_name(client, world, username, password):
+    resp = await client.post("/api/auth/login", json={"username": username, "password": password})
+    assert resp.status_code == 401
+    assert "real_name" not in resp.text
 
 
 async def test_login_validation_is_400(client):
