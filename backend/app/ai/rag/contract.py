@@ -43,6 +43,7 @@ class RetrievalHit:
     title: str  # 文档标题或切片的标题路径
     collection: CollectionName
     chunk_index: int | None = None
+    rerank_score: float | None = None  # 重排相关度，不改变余弦相似度的含义
 
 
 @dataclass(frozen=True)

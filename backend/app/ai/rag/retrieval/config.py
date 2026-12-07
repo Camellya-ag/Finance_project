@@ -38,3 +38,14 @@ SPECS: dict[CollectionName, CollectionSpec] = {
 
 # 不指定集合、也没有 top_k 时，合并结果最多返回的条数（产品、政策的默认 TopK）
 MERGED_DEFAULT_TOP_K = 5
+
+# 混合检索与重排参数（OQ-43）；阈值是暂定值，接入后须用真实评测校准。
+HYBRID_ENABLED = True
+# 本机网络下 13 题中 12 题重排超过 1 秒，默认关闭（2026-12-07 开发者定）。
+RERANK_ENABLED = False
+VECTOR_CANDIDATES_PER_COLLECTION = 20
+KEYWORD_CANDIDATES = 20
+RRF_K = 60
+RERANK_MAX_CANDIDATES = 20
+RERANK_TIMEOUT_SECONDS = 1.0
+RERANK_SCORE_THRESHOLD = 0.5

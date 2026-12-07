@@ -1,5 +1,10 @@
 {
   "_说明": "客服问答评测用例（需求 5.11、FR-102、FR-105）。product/policy 题只从知识库现有有效文档出题：facts 是必须全部出现的关键事实（产品名、数值、期限），source 是应引用的来源文件（fin_knowledge_meta.source_file）；比较前把回答去空白。out_of_kb 是业务范围内但知识库没有覆盖的问题（理财产品、基金政策类，文档里查不到），应走检索后低于阈值的兜底话术；股票行情、荐股这类超出财富管家业务范围的问题不算在内——它们走意图分类的低置信追问，是另一条正确路径。事实数值取自《个人理财产品手册.md》《个人投资者适当性管理指南.md》原文。",
+  "keyword_cases": [
+    {"id": "K1", "kind": "product", "question": "XX稳健增利债券A的最大回撤是多少？", "facts": ["0.82"], "source": "个人理财产品手册.md"},
+    {"id": "K2", "kind": "product", "question": "XX货币市场基金的基金管理费是多少？", "facts": ["0.14"], "source": "个人理财产品手册.md"},
+    {"id": "K3", "kind": "out_of_kb", "question": "产品代码 F000045 在知识手册中的起投金额是多少？", "expect_fallback": true}
+  ],
   "cases": [
     {
       "id": "P1",
