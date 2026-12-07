@@ -83,6 +83,18 @@ SELECT 'biz_work_order.transaction_id → 交易', COUNT(*)
   FROM biz_work_order c LEFT JOIN fin_transaction t ON t.id = c.transaction_id
  WHERE c.transaction_id IS NOT NULL AND t.id IS NULL
 UNION ALL
+SELECT 'conversation_session.user_id → 用户', COUNT(*)
+  FROM conversation_session c LEFT JOIN sys_user u ON u.id = c.user_id
+ WHERE u.id IS NULL
+UNION ALL
+SELECT 'conversation_session.customer_id → 客户', COUNT(*)
+  FROM conversation_session c LEFT JOIN sys_user u ON u.id = c.customer_id AND u.user_type = 'CUSTOMER'
+ WHERE c.customer_id IS NOT NULL AND u.id IS NULL
+UNION ALL
+SELECT 'conversation_archive.session_id → 会话', COUNT(*)
+  FROM conversation_archive c LEFT JOIN conversation_session s ON s.session_id = c.session_id
+ WHERE s.id IS NULL
+UNION ALL
 SELECT 'conversation_archive.user_id → 用户', COUNT(*)
   FROM conversation_archive c LEFT JOIN sys_user u ON u.id = c.user_id
  WHERE u.id IS NULL

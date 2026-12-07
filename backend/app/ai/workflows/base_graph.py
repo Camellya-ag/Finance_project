@@ -67,6 +67,7 @@ import asyncio
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, TypedDict
 
+from langchain_core.runnables import RunnableConfig, RunnableLambda
 from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
@@ -81,6 +82,7 @@ from app.ai.agents.base import (
     IntentResult,
 )
 from app.ai.memory.short_term import write_archive_row
+from app.ai.tracing import trace_span
 from app.core.mask import mask_text
 from app.core.security.policy import authorize
 
@@ -215,7 +217,9 @@ async def classify(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[s
 
 
 def route_after_classify(state: AgentGraphState) -> Literal["clarify", "authorize"]:
-    return "clarify" if state["needs_clarify"] else "authorize"
+    route = "clarify" if state["needs_clarify"] else "authorize"
+    with trace_span("意图路由", "node", {"route": route}):
+        return route
 
 
 async def clarify(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
@@ -253,6 +257,7 @@ async def respond(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[st
             "meta",
             {
                 "session_id": ctx.request.session_id,
+                "trace_id": ctx.request.trace_id,
                 "turn_no": ctx.turn_no,
                 "intent": state["intent_name"],
                 "confidence": state["intent"].confidence,
@@ -278,6 +283,7 @@ async def finalize(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[s
     final_text = mask_text(state["raw_text"]) or ""
     reply = AgentReply(
         session_id=ctx.request.session_id,
+        trace_id=ctx.request.trace_id,
         turn_no=ctx.turn_no,
         agent_type=run.agent.name,
         reply=final_text,
@@ -310,17 +316,41 @@ async def publish(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[st
 # ---------------------------------------------------------------------------
 def build_agent_graph(handler_graph: StateGraph | None = None, *, name: str = "agent") -> CompiledStateGraph:
     """组装并编译骨架图。handler_graph 是子类的子图（未编译），给出时替换 handle 节点。"""
+    def traced(fn: Any, label: str, kind: str) -> Any:
+        async def wrapped(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+            with trace_span(label, kind) as attrs:
+                result = await fn(state, runtime)
+                if kind == "intent" and runtime.context.ctx.intent is not None:
+                    intent = runtime.context.ctx.intent
+                    attrs.update(intent=intent.name, confidence=intent.confidence)
+                return result
+        return wrapped
+
+    if handler_graph is not None:
+        def trace_child(runnable: Any, node_name: str) -> RunnableLambda:
+            async def invoke(state: Any, config: RunnableConfig) -> Any:
+                kind = "confirm" if node_name in {"confirm", "await_confirm"} else (
+                    "guard" if node_name in {"authorize", "guard", "check_params"} else "node"
+                )
+                with trace_span(f"子图：{node_name}", kind):
+                    return await runnable.ainvoke(state, config)
+            return RunnableLambda(invoke, name=f"trace_{node_name}")
+
+        for node_name, spec in handler_graph.nodes.items():
+            spec.runnable = trace_child(spec.runnable, node_name)
+
     g = StateGraph(AgentGraphState, context_schema=AgentRun)
-    g.add_node("recall", recall)
-    g.add_node("archive_user", archive_user)
-    g.add_node("classify", classify)
-    g.add_node("clarify", clarify)
-    g.add_node("authorize", authorize_intent)
-    g.add_node("handle", handler_graph.compile(name=f"{name}_handler") if handler_graph is not None else handle)
-    g.add_node("respond", respond)
-    g.add_node("finalize", finalize)
-    g.add_node("archive_assistant", archive_assistant_node)
-    g.add_node("publish", publish)
+    g.add_node("recall", traced(recall, "加载短期记忆", "memory"))
+    g.add_node("archive_user", traced(archive_user, "归档用户消息", "archive"))
+    g.add_node("classify", traced(classify, "意图识别", "intent"))
+    g.add_node("clarify", traced(clarify, "追问", "node"))
+    g.add_node("authorize", traced(authorize_intent, "授权", "guard"))
+    g.add_node("handle", handler_graph.compile(name=f"{name}_handler") if handler_graph is not None
+               else traced(handle, "处理", "node"))
+    g.add_node("respond", traced(respond, "生成", "node"))
+    g.add_node("finalize", traced(finalize, "完成回复", "node"))
+    g.add_node("archive_assistant", traced(archive_assistant_node, "归档助手消息", "archive"))
+    g.add_node("publish", traced(publish, "发布事件", "event"))
 
     g.add_edge(START, "recall")
     g.add_edge("recall", "archive_user")
