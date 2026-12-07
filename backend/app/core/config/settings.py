@@ -104,6 +104,7 @@ class Settings(BaseSettings):
 
     # ---- Embedding 与 RAG（D-02，表设计第七节）----
     EMBEDDING_MODEL: str = "text-embedding-v3"
+    RERANK_MODEL: str = "gte-rerank-v2"
     EMBEDDING_DIM: int = 1024
     EMBEDDING_TIMEOUT_SECONDS: float = 1.0  # 超时与 Milvus 故障同样处理，转关键词检索（架构 4.9）
     EMBEDDING_BATCH_SIZE: int = 10
