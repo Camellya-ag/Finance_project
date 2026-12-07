@@ -18,7 +18,7 @@ from tests.conftest import World, _add_user, login
 @pytest.mark.parametrize(
     ("text", "fallback"),
     [
-        ("根据资料，起投金额为1000元。", False),
+        ("根据资料，起投金额为1000元。确认吗？是！\n可以。", False),
         (f"  {FALLBACK_MARKER}\n", True),
         (f"资料不足 {FALLBACK_MARKER} 建议拨打热线", True),
     ],
@@ -37,11 +37,15 @@ async def test_knowledge_fallback_marker(llm, stream, text, fallback):
         intent="产品咨询",
         check_fallback=True,
     )
-    assert result.text == (FALLBACK_TEXT if fallback else text + "\n\n参考来源：资料")
+    parts = [part async for part in result.stream] if result.stream is not None else []
+    output = "".join(parts) if parts else result.text
+    assert output == (FALLBACK_TEXT if fallback else text + "\n\n参考来源：资料")
+    if stream and not fallback:
+        assert parts == ["根据资料，起投金额为1000元。", "确认吗？", "是！", "\n", "可以。", "\n\n参考来源：资料"]
     assert result.extras["fallback"] is fallback
     assert result.source_references == ([] if fallback else refs)
     assert result.extras["sources"] == ([] if fallback else refs)
-    assert FALLBACK_MARKER not in result.text
+    assert FALLBACK_MARKER not in output
 
 
 async def test_stream_never_emits_split_marker(client, db_session, redis_clean, llm, retriever):
