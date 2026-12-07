@@ -33,3 +33,6 @@ frontweb/.env.local
 # Claude Code 本机设置与会话 worktree
 .claude/settings.local.json
 .claude/worktrees/
+
+# Office 打开文档时生成的锁文件
+~$*
