@@ -22,21 +22,24 @@ def rrf_fuse(
 ) -> list[RetrievalHit]:
     """按各路排名累加 RRF 分数；相同分数保持首次出现顺序。
 
-    带切片编号按来源及编号去重；无编号按来源及正文前 80 字去重，
-    因为关键词窗口没有位置，不猜测它与哪个向量切片相同。
-    同一路的重复项只按首次排名计分，保留首次出现的命中及其余弦分。
+    同来源有向量切片时，关键词的分数合入该来源向量排名最高的切片；
+    没有向量切片时，关键词窗口按来源和正文前 80 字去重。
+    不同向量切片保留，同一路重复项只按首次排名计分。
     """
     if k < 1:
         raise ValueError("RRF 的 k 必须大于 0")
     hits: dict[tuple[int, int | str], RetrievalHit] = {}
     scores: dict[tuple[int, int | str], float] = {}
-    for candidates in (vector_hits, keyword_hits):
+    best_vector: dict[int, tuple[int, int | str]] = {}
+    for candidates, is_keyword in ((vector_hits, False), (keyword_hits, True)):
         seen: set[tuple[int, int | str]] = set()
         for rank, hit in enumerate(candidates, start=1):
-            key = _key(hit)
+            key = best_vector.get(hit.source_id, _key(hit)) if is_keyword else _key(hit)
             if key in seen:
                 continue
             seen.add(key)
+            if not is_keyword:
+                best_vector.setdefault(hit.source_id, key)
             hits.setdefault(key, hit)
             scores[key] = scores.get(key, 0.0) + 1.0 / (k + rank)
     return sorted(hits.values(), key=lambda hit: -scores[_key(hit)])

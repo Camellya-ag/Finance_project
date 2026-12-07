@@ -41,8 +41,19 @@ def test_vector_score_preserved_and_rerank_score_defaults_to_none():
     assert result[0].rerank_score is None
 
 
-def test_missing_chunk_index_does_not_guess_vector_match():
-    assert len(rrf_fuse([hit(1, 0)], [hit(1, None, score=None)])) == 2
+def test_keyword_boosts_best_ranked_vector_for_same_source():
+    vector1 = hit(1, 0, "首个切片", 0.9)
+    vector2 = hit(1, 1, "第二切片", 0.8)
+    other = hit(2, 0, "其他", 0.85)
+    windows = [hit(1, None, "关键词窗口一", None), hit(1, None, "关键词窗口二", None)]
+    result = rrf_fuse([other, vector1, vector2], windows)
+    assert result == [vector1, other, vector2]
+    assert result[0].score == 0.9
+
+
+def test_keyword_only_windows_keep_distinct_prefixes():
+    windows = [hit(1, None, "甲", None), hit(1, None, "乙", None), hit(1, None, "甲", None)]
+    assert rrf_fuse([], windows) == windows[:2]
 
 
 def test_k_is_configurable_and_must_be_positive():
