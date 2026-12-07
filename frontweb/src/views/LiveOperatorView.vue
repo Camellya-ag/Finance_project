@@ -19,12 +19,8 @@ const intents = [
   ['工单创建', '客户经理（名下客户）', '手工仅支持投诉建议'],
 ]
 
-const initialMessages = [
-  {
-    id: 'op-0', role: 'assistant', time: '',
-    blocks: [{ type: 'text', content: '您好，我是业务操作助手。支持申购、赎回、转账、信息更新、风评重做、产品查询、可疑上报与工单创建 8 类意图。写操作会经过参数抽取、归属与权限校验、适当性检查和必要的二次确认，全部由服务端完成。' }],
-  },
-]
+// OQ-42：欢迎语在空会话时与示例问题一起展示（不再作为预置消息）
+const welcome = '您好，我是业务操作助手。支持申购、赎回、转账、信息更新、风评重做、产品查询、可疑上报与工单创建 8 类意图。写操作会经过参数抽取、归属与权限校验、适当性检查和必要的二次确认，全部由服务端完成。'
 const suggestions = [
   '帮测试甲申购XX稳健增利债券A',
   '帮测试甲更新手机号',
@@ -67,7 +63,7 @@ function onDecline() {
       agent-type="operator"
       :icon="ArrowLeftRight"
       color="#e08a0b"
-      :initial-messages="initialMessages"
+      :welcome="welcome"
       :suggestions="suggestions"
       placeholder="用一句话描述要办理的业务…"
       @stream-error="onStreamError"

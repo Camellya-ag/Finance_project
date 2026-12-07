@@ -74,12 +74,8 @@ async function runRouteAcceptance() {
   }
 }
 
-const initialMessages = [
-  {
-    id: 'cs-0', role: 'assistant', time: '14:20',
-    blocks: [{ type: 'text', content: '您好，我是 XX 科技智能财富管家。我可以为您解答产品信息、申购流程、监管政策等常见问题，引用知识库时会附上来源。请问有什么可以帮您？' }],
-  },
-]
+// OQ-42：欢迎语在空会话时与示例问题一起展示（不再作为预置消息）
+const welcome = '您好，我是 XX 科技智能财富管家。我可以为您解答产品信息、申购流程、监管政策等常见问题，引用知识库时会附上来源。请问有什么可以帮您？'
 
 const suggestions = [
   '查询我的持仓和交易进度',
@@ -111,7 +107,7 @@ const suggestions = [
       agent-type="customer"
       :icon="Headset"
       color="#2f6bff"
-      :initial-messages="initialMessages"
+      :welcome="welcome"
       :suggestions="suggestions"
       placeholder="输入产品、政策或流程问题…"
     >
