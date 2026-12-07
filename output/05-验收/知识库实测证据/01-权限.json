@@ -1,0 +1,285 @@
+{
+  "step": 1,
+  "name": "权限",
+  "result": "通过",
+  "detail": "",
+  "assertions": [
+    {
+      "assertion": "顾问上传返回 403",
+      "pass": true,
+      "detail": "HTTP 403, code=403"
+    },
+    {
+      "assertion": "顾问列表返回 403",
+      "pass": true,
+      "detail": "HTTP 403, code=403"
+    },
+    {
+      "assertion": "顾问删除返回 403",
+      "pass": true,
+      "detail": "HTTP 403, code=403"
+    },
+    {
+      "assertion": "管理员列表返回 200",
+      "pass": true,
+      "detail": "HTTP 200, code=200"
+    }
+  ],
+  "notes": [],
+  "events": [
+    {
+      "method": "POST",
+      "path": "/api/knowledge/upload",
+      "http_status": 403,
+      "body": {
+        "code": 403,
+        "message": "不允许执行该操作",
+        "data": null,
+        "trace_id": "a41a86cf99c5439db7710362b9f48277"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/knowledge/list",
+      "http_status": 403,
+      "body": {
+        "code": 403,
+        "message": "不允许执行该操作",
+        "data": null,
+        "trace_id": "04e5ea8cc0bd49228fa5e1618faf0981"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/knowledge/99999999",
+      "http_status": 403,
+      "body": {
+        "code": 403,
+        "message": "不允许执行该操作",
+        "data": null,
+        "trace_id": "82cbef0e1cf544eaac4d6b44fb79e1a6"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/knowledge/list",
+      "http_status": 200,
+      "body": {
+        "code": 200,
+        "message": "success",
+        "data": {
+          "items": [
+            {
+              "id": 5051,
+              "doc_key": "kb-08e98c8293c74696",
+              "title": "【D9实测】绛珠三号内部规程",
+              "knowledge_type": "操作指南",
+              "source_file": "d9_test_jiangzhu.md",
+              "version": "v1",
+              "status": "过期",
+              "access_scope": "内部",
+              "chunk_count": 2,
+              "milvus_collection": "fin_policy_collection",
+              "embedding_model": "text-embedding-v3",
+              "uploaded_by": 1187,
+              "expire_at": null,
+              "create_time": "2026-12-07T12:33:42+08:00",
+              "update_time": "2026-12-07T12:33:44+08:00"
+            },
+            {
+              "id": 5050,
+              "doc_key": "kb-4c8f549caa5e4cfc",
+              "title": "【D9实测】青柚七号操作规程",
+              "knowledge_type": "操作指南",
+              "source_file": "d9_test_qingyou_v2.md",
+              "version": "v2",
+              "status": "过期",
+              "access_scope": "公开",
+              "chunk_count": 3,
+              "milvus_collection": "fin_policy_collection",
+              "embedding_model": "text-embedding-v3",
+              "uploaded_by": 1187,
+              "expire_at": null,
+              "create_time": "2026-12-07T12:33:41+08:00",
+              "update_time": "2026-12-07T12:33:43+08:00"
+            },
+            {
+              "id": 5049,
+              "doc_key": "kb-4c8f549caa5e4cfc",
+              "title": "【D9实测】青柚七号操作规程",
+              "knowledge_type": "操作指南",
+              "source_file": "d9_test_qingyou_v1.md",
+              "version": "v1",
+              "status": "过期",
+              "access_scope": "公开",
+              "chunk_count": 3,
+              "milvus_collection": "fin_policy_collection",
+              "embedding_model": "text-embedding-v3",
+              "uploaded_by": 1187,
+              "expire_at": null,
+              "create_time": "2026-12-07T12:33:38+08:00",
+              "update_time": "2026-12-07T12:33:47+08:00"
+            },
+            {
+              "id": 5048,
+              "doc_key": "kb-ce62720338bb4218",
+              "title": "【D9实测】青柚七号操作规程",
+              "knowledge_type": "操作指南",
+              "source_file": "d9_test_qingyou_v1.md",
+              "version": "v1",
+              "status": "过期",
+              "access_scope": "公开",
+              "chunk_count": 3,
+              "milvus_collection": "fin_policy_collection",
+              "embedding_model": "text-embedding-v3",
+              "uploaded_by": 1187,
+              "expire_at": null,
+              "create_time": "2026-12-07T12:30:57+08:00",
+              "update_time": "2026-12-07T12:30:59+08:00"
+            },
+            {
+              "id": 531,
+              "doc_key": "guide-new-employee",
+              "title": "公司新人指南",
+              "knowledge_type": "操作指南",
+              "source_file": "公司新人指南.md",
+              "version": "v1",
+              "status": "有效",
+              "access_scope": "内部",
+              "chunk_count": 42,
+              "milvus_collection": "fin_policy_collection",
+              "embedding_model": "text-embedding-v3",
+              "uploaded_by": null,
+              "expire_at": null,
+              "create_time": "2026-12-04T19:53:34+08:00",
+              "update_time": "2026-12-04T19:53:34+08:00"
+            },
+            {
+              "id": 530,
+              "doc_key": "policy-wealth-sales-measures",
+              "title": "理财产品销售管理办法",
+              "knowledge_type": "政策法规",
+              "source_file": "理财产品销售管理办法.md",
+              "version": "v1",
+              "status": "有效",
+              "access_scope": "公开",
+              "chunk_count": 44,
+              "milvus_collection": "fin_policy_collection",
+              "embedding_model": "text-embedding-v3",
+              "uploaded_by": null,
+              "expire_at": "2027-12-04T19:53:31+08:00",
+              "create_time": "2026-12-04T19:53:32+08:00",
+              "update_time": "2026-12-04T19:53:32+08:00"
+            },
+            {
+              "id": 529,
+              "doc_key": "policy-aml-operation-manual",
+              "title": "反洗钱合规操作手册",
+              "knowledge_type": "政策法规",
+              "source_file": "反洗钱合规操作手册.md",
+              "version": "v1",
+              "status": "有效",
+              "access_scope": "公开",
+              "chunk_count": 48,
+              "milvus_collection": "fin_policy_collection",
+              "embedding_model": "text-embedding-v3",
+              "uploaded_by": null,
+              "expire_at": "2027-12-04T19:53:29+08:00",
+              "create_time": "2026-12-04T19:53:30+08:00",
+              "update_time": "2026-12-04T19:53:30+08:00"
+            },
+            {
+              "id": 528,
+              "doc_key": "policy-investor-suitability-guide",
+              "title": "个人投资者适当性管理指南",
+              "knowledge_type": "政策法规",
+              "source_file": "个人投资者适当性管理指南.md",
+              "version": "v1",
+              "status": "有效",
+              "access_scope": "公开",
+              "chunk_count": 36,
+              "milvus_collection": "fin_policy_collection",
+              "embedding_model": "text-embedding-v3",
+              "uploaded_by": null,
+              "expire_at": "2027-12-04T19:53:27+08:00",
+              "create_time": "2026-12-04T19:53:28+08:00",
+              "update_time": "2026-12-04T19:53:28+08:00"
+            },
+            {
+              "id": 527,
+              "doc_key": "product-high-net-worth-service",
+              "title": "高净值客户服务规范",
+              "knowledge_type": "产品说明",
+              "source_file": "高净值客户服务规范.md",
+              "version": "v1",
+              "status": "有效",
+              "access_scope": "公开",
+              "chunk_count": 30,
+              "milvus_collection": "fin_product_collection",
+              "embedding_model": "text-embedding-v3",
+              "uploaded_by": null,
+              "expire_at": "2027-06-05T19:53:25+08:00",
+              "create_time": "2026-12-04T19:53:26+08:00",
+              "update_time": "2026-12-04T19:53:26+08:00"
+            },
+            {
+              "id": 526,
+              "doc_key": "product-enterprise-finance-plan",
+              "title": "企业金融服务方案",
+              "knowledge_type": "产品说明",
+              "source_file": "企业金融服务方案.md",
+              "version": "v1",
+              "status": "有效",
+              "access_scope": "公开",
+              "chunk_count": 24,
+              "milvus_collection": "fin_product_collection",
+              "embedding_model": "text-embedding-v3",
+              "uploaded_by": null,
+              "expire_at": "2027-06-05T19:53:24+08:00",
+              "create_time": "2026-12-04T19:53:25+08:00",
+              "update_time": "2026-12-04T19:53:25+08:00"
+            },
+            {
+              "id": 525,
+              "doc_key": "product-personal-wealth-manual",
+              "title": "个人理财产品手册",
+              "knowledge_type": "产品说明",
+              "source_file": "个人理财产品手册.md",
+              "version": "v1",
+              "status": "有效",
+              "access_scope": "公开",
+              "chunk_count": 26,
+              "milvus_collection": "fin_product_collection",
+              "embedding_model": "text-embedding-v3",
+              "uploaded_by": null,
+              "expire_at": "2027-06-05T19:53:23+08:00",
+              "create_time": "2026-12-04T19:53:24+08:00",
+              "update_time": "2026-12-04T19:53:24+08:00"
+            },
+            {
+              "id": 524,
+              "doc_key": "faq-high-frequency-qa",
+              "title": "高频问答对",
+              "knowledge_type": "FAQ",
+              "source_file": "高频问答对.txt",
+              "version": "v1",
+              "status": "有效",
+              "access_scope": "公开",
+              "chunk_count": 39,
+              "milvus_collection": "fin_faq_collection",
+              "embedding_model": "text-embedding-v3",
+              "uploaded_by": null,
+              "expire_at": null,
+              "create_time": "2026-12-04T19:53:23+08:00",
+              "update_time": "2026-12-04T19:53:23+08:00"
+            }
+          ],
+          "total": 12,
+          "page": 1,
+          "page_size": 100
+        },
+        "trace_id": "8687c3b23e464ab08047d90c6febbe02"
+      }
+    }
+  ]
+}

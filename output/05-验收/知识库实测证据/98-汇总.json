@@ -1,0 +1,118 @@
+{
+  "summary": [
+    {
+      "step": 0,
+      "name": "基线统计",
+      "result": "通过",
+      "detail": ""
+    },
+    {
+      "step": 1,
+      "name": "权限",
+      "result": "通过",
+      "detail": ""
+    },
+    {
+      "step": 2,
+      "name": "上传v1",
+      "result": "通过",
+      "detail": ""
+    },
+    {
+      "step": 3,
+      "name": "检索",
+      "result": "通过",
+      "detail": ""
+    },
+    {
+      "step": 4,
+      "name": "客服问答",
+      "result": "通过",
+      "detail": ""
+    },
+    {
+      "step": 5,
+      "name": "上传v2版本切换",
+      "result": "通过",
+      "detail": ""
+    },
+    {
+      "step": 6,
+      "name": "访问范围",
+      "result": "通过",
+      "detail": ""
+    },
+    {
+      "step": 7,
+      "name": "删除",
+      "result": "通过",
+      "detail": ""
+    },
+    {
+      "step": 8,
+      "name": "异常输入",
+      "result": "通过",
+      "detail": ""
+    },
+    {
+      "step": 9,
+      "name": "其他文档不受影响",
+      "result": "通过",
+      "detail": ""
+    }
+  ],
+  "state": {
+    "uploaded_ids": [
+      5052,
+      5053,
+      5054
+    ],
+    "baseline_active_total": 8,
+    "v1_id": 5052,
+    "doc_key": "kb-8af46eeed16f4a0c",
+    "qa1_reply": "核验口令是 8472913。\n\n参考来源：《d9_test_qingyou_v1.md》",
+    "v2_id": 5053,
+    "internal_id": 5054,
+    "internal_key": "kb-07f07b451a9f426e",
+    "archive_paths": {
+      "5053": null,
+      "5052": null,
+      "5054": null
+    },
+    "final_active_total": 8
+  },
+  "sessions": {
+    "qa_first": "80e106f0499149e3be29fec17219d721",
+    "qa_after_delete": "b6171cdf3f3848b68bc2c45869b9e7a1"
+  },
+  "conversation_archive_ids": {
+    "80e106f0499149e3be29fec17219d721": [
+      31278,
+      31279
+    ],
+    "b6171cdf3f3848b68bc2c45869b9e7a1": [
+      31280,
+      31281
+    ]
+  },
+  "cleanup": [
+    {
+      "id": 5052,
+      "http_status": 200,
+      "status": "过期",
+      "deleted_vectors": 0
+    },
+    {
+      "id": 5053,
+      "http_status": 200,
+      "status": "过期",
+      "deleted_vectors": 0
+    },
+    {
+      "id": 5054,
+      "http_status": 200,
+      "status": "过期",
+      "deleted_vectors": 0
+    }
+  ]
+}
