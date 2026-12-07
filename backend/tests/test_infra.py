@@ -128,7 +128,7 @@ def test_split_real_schema_files():
     from app.core.config import BACKEND_ROOT
 
     schema = split_sql((BACKEND_ROOT / "sql" / "01_schema.sql").read_text(encoding="utf-8"))
-    assert sum(s.upper().startswith("CREATE TABLE") for s in schema) == 14
+    assert sum(s.upper().startswith("CREATE TABLE") for s in schema) == 15
     checks = split_sql((BACKEND_ROOT / "sql" / "03_integrity_check.sql").read_text(encoding="utf-8"))
     assert len(checks) == 2  # USE + 一条 UNION ALL
 
