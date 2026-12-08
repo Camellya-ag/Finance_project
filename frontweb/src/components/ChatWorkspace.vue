@@ -616,8 +616,10 @@ function onFaqPointerMove(e) {
   const dy = e.clientY - dragBase.y
   dragMoved = Math.max(dragMoved, Math.abs(dx) + Math.abs(dy))
   const el = e.currentTarget.parentElement
-  const maxLeft = Math.max(0, (el?.clientWidth || 600) - 130)
-  const maxBottom = Math.max(0, (el?.clientHeight || 600) - 50)
+  // 按钮挂在输入框区域内：横向不能拖出输入框，纵向可向上拖进对话区（参照整个对话壳）
+  const shell = el?.closest('.cw')
+  const maxLeft = Math.max(0, (el?.clientWidth || 600) - 120)
+  const maxBottom = Math.max(0, (shell?.clientHeight || 600) - 90)
   faqPos.value = {
     left: Math.min(maxLeft, Math.max(4, dragBase.left + dx)),
     bottom: Math.min(maxBottom, Math.max(4, dragBase.bottom + dy)),
@@ -1268,6 +1270,23 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send }
 
         <!-- 底部大输入框（OQ-42）：Enter 发送、Shift+Enter 换行，流式时发送键变停止 -->
         <div class="cw-input">
+          <!-- 常见问题悬浮按钮（台账2-2）：可拖动，点击打开分组问题弹框；
+               挂在输入框区域内定位，左对齐输入框、默认落在其下方 -->
+          <button
+            v-if="faqGroups.length"
+            type="button"
+            class="cw-faq-btn"
+            :class="{ dragging: faqDragging }"
+            :style="{ left: faqPos.left + 'px', bottom: faqPos.bottom + 'px', background: color }"
+            title="常见问题（可拖动）"
+            aria-label="常见问题"
+            @pointerdown="onFaqPointerDown"
+            @pointermove="onFaqPointerMove"
+            @pointerup="onFaqPointerUp"
+            @pointercancel="faqDragging = false"
+          >
+            常见问题
+          </button>
           <div class="cw-input-inner">
             <el-input
               v-model="input"
@@ -1315,23 +1334,6 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send }
 
     <!-- 调用链路抽屉（OQ-42：右侧划出） -->
     <TraceDrawer v-model="traceVisible" :trace-id="traceId" />
-
-    <!-- 常见问题悬浮按钮（台账2-2）：可拖动，点击打开分组问题弹框 -->
-    <button
-      v-if="faqGroups.length"
-      type="button"
-      class="cw-faq-btn"
-      :class="{ dragging: faqDragging }"
-      :style="{ left: faqPos.left + 'px', bottom: faqPos.bottom + 'px', background: color }"
-      title="常见问题（可拖动）"
-      aria-label="常见问题"
-      @pointerdown="onFaqPointerDown"
-      @pointermove="onFaqPointerMove"
-      @pointerup="onFaqPointerUp"
-      @pointercancel="faqDragging = false"
-    >
-      常见问题
-    </button>
 
     <el-dialog v-model="faqVisible" title="常见问题" width="min(520px, 92vw)" class="faq-dialog">
       <div class="tiny muted" style="margin-bottom:10px">问题按当前角色有权限的意图分组，点击即发送；最后一组是越权与越界测试。</div>
@@ -1502,7 +1504,7 @@ html.reduce-transparency .msg-chip { background: #f1f5f9; }
 .msg-chip-warn { color: #92650a; border-color: rgba(224, 138, 11, 0.4); }
 
 /* 底部大输入框（OQ-42：圆角大输入框） */
-.cw-input { padding: 12px 18px 10px; border-top: 1px solid var(--glass-border); background: var(--glass-bg); }
+.cw-input { padding: 12px 18px 10px; border-top: 1px solid var(--glass-border); background: var(--glass-bg); position: relative; }
 .cw-input-inner {
   display: flex; align-items: flex-end; gap: 8px;
   max-width: 800px; margin: 0 auto;
