@@ -115,13 +115,25 @@ const ATTR_LABELS = {
   keyword_candidates: '关键词候选', rrf_k: 'RRF 常数 k', elapsed_ms: '耗时（ms）',
   error: '错误原因', error_type: '异常类型', status: '状态', result: '结果',
   tool: '工具', parameters: '参数', route: '路由', sql: 'SQL',
+  history_len: '上文条数', turn_no: '轮次', content_len: '内容长度', memory_recalled: '召回记忆数',
+  memory_tags: '记忆标签', memory_injected: '注入记忆数', permission: '权限码', resource: '资源对象',
+  memory_extraction: '记忆抽取', published: '事件发布', suggestion_count: '建议问题数',
+  reply_len: '回复长度', constraints: '用户约束', product_count: '产品数', source_count: '引用来源数',
+  holding_count: '持仓数', transaction_count: '交易数',
 }
 function roleLabel(v) { return v === 'primary' ? '主模型' : v === 'backup' ? '备用模型' : v }
-function fmtScalar(key, value) {
-  if (key === 'role') return roleLabel(value)
+function fmtScalar(key, value, spanKind) {
+  if (key === 'role' && (value === 'primary' || value === 'backup')) return roleLabel(value)
   if (typeof value === 'boolean') return value ? '是' : '否'
   return String(value)
 }
+
+// role 键在 LLM 节点是主备模型（primary/backup），在归档节点是消息角色（user/assistant），按 kind 区分标签
+function keyLabel(key, span) {
+  if (key === 'role') return span.kind === 'llm' ? '主备' : '角色'
+  return ATTR_LABELS[key] || key
+}
+
 function attrsView(span) {
   const attrs = span.attrs ?? {}
   const rows = []
@@ -131,7 +143,7 @@ function attrsView(span) {
     const isScalar = typeof value !== 'object'
     const isFlatList = Array.isArray(value) && value.length && value.every((x) => typeof x !== 'object')
     if (isScalar || isFlatList) {
-      rows.push([ATTR_LABELS[key] || key, isFlatList ? value.join('、') : fmtScalar(key, value)])
+      rows.push([keyLabel(key, span), isFlatList ? value.join('、') : fmtScalar(key, value, span.kind)])
     } else {
       nested[key] = value
     }

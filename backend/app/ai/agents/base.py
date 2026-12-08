@@ -138,6 +138,10 @@ class AgentContext:
     memory_block: str = ""
     memory_units_recalled: list[dict[str, Any]] = field(default_factory=list)
     memory_customer_id: int | None = None
+    # 授权节点的判定快照（仅用于调用链路展示）：由 authorize_intent 在调用 authorize 前写入，
+    # trace 埋点只读不再二次调用钩子（钩子可能有测试替身的调用计数副作用）。
+    authz_permission: str = ""
+    authz_resource: str = ""
 
     @property
     def principal(self) -> Principal:

@@ -58,6 +58,8 @@ _EXTRACT_PROMPT = """你是投资者画像标签抽取器。从下面的客户�
 要求：
 - 只输出 JSON 对象：{"tags": [{"tag": ..., "value": ..., "evidence": ...}]}
 - tag 用英文蛇形命名，例如 risk_preference、investment_goal、max_loss_tolerance、income_level、investment_horizon。
+- 客户对产品类型的明确偏好（想买/只想买/偏好/不要某类产品），tag 用 product_preference，value 用产品类型名
+  （如 债券基金、货币基金、银行理财）；不要把产品类型偏好错当成 risk_preference——类型不等于风险等级。
 - value 用简短中文概括，例如 "保守"、"稳健增值"、"10%以内"。
 - evidence 是对话里支撑这个标签的原话摘录，原样引用，不要改写。
 - 没有可抽取的内容时输出 {"tags": []}，不要编造。

@@ -42,6 +42,7 @@ from app.ai.workflows.base_graph import AgentGraphState, AgentRun
 from app.core.exceptions import ForbiddenError
 from app.model.entities import FinCustomerProfile, FinHoldings, FinProduct, FinTransaction
 from app.service.events import publish_event  # noqa: F401 - 供旧事件测试替换发布端
+from app.service.purchasable_filter import apply_constraints, parse_constraints
 
 FALLBACK_TEXT = "抱歉，我暂时无法回答这个问题。建议您拨打客服热线 400-XXX-XXXX 咨询人工客服。"
 HANDOFF_TEXT = "人工客服需要您主动联系，我这边无法为您转接。请拨打客服热线 400-XXX-XXXX，由人工客服为您处理。"
@@ -49,7 +50,7 @@ NEED_CUSTOMER_TEXT = "请先指定要查询的客户（请求里带上 customer_
 
 KNOWLEDGE_INTENTS: dict[str, CollectionName] = {"产品咨询": "product", "政策解读": "policy", "FAQ": "faq"}
 CUSTOMER_INTENTS = ("产品咨询", "政策解读", "FAQ", "闲聊", "转人工")  # FR-104 的 5 类
-DATA_INTENTS = ("持仓查询", "交易进度", "可购产品")
+DATA_INTENTS = ("持仓查询", "交易进度", "可购产品", "风评查询")
 WRITE_INTENT = "业务办理"
 ALL_LABELS = (*CUSTOMER_INTENTS, *DATA_INTENTS, WRITE_INTENT)
 
@@ -63,6 +64,7 @@ INTENT_NODES = {
     "持仓查询": "holdings",
     "交易进度": "transactions",
     "可购产品": "purchasable",
+    "风评查询": "risk_profile",
     WRITE_INTENT: "business",
 }
 
@@ -75,6 +77,7 @@ SUGGESTIONS = {
     "持仓查询": ["我的交易进度怎么样？"],
     "交易进度": ["我现在持有哪些产品？"],
     "可购产品": ["我现在持有哪些产品？", "这款产品风险高吗？"],
+    "风评查询": ["我能购买哪些产品？", "我的持仓情况怎么样？"],
 }
 
 _MAX_REF_CHARS = 800
@@ -379,11 +382,68 @@ async def transactions(state: AgentGraphState, runtime: Runtime[AgentRun]) -> di
     }
 
 
+async def risk_profile(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    """风评查询：本人（或员工代查的）风险测评数据——等级、分数、有效期。
+
+    数据全部来自画像表服务端计算，不经 LLM 生成数字；风评缺失/过期如实说明。
+    """
+    from app.service.suitability import today_bj
+
+    ctx = runtime.context.ctx
+    target = _checked_target(ctx)
+    if target is None:
+        return {"result": HandlerResult(text=NEED_CUSTOMER_TEXT, extras={"fallback": False, "sources": []})}
+
+    profile = (
+        await ctx.db.execute(select(FinCustomerProfile).where(FinCustomerProfile.customer_id == target))
+    ).scalar_one_or_none()
+    if profile is None or not profile.risk_level_code:
+        text = "您还没有完成风险测评。请先完成风险测评问卷，之后我就能告诉您测评结果和有效期了。"
+        return {
+            "result": HandlerResult(
+                text=text, suggestions=SUGGESTIONS["风评查询"],
+                extras={"fallback": False, "sources": [], "risk_profile": None},
+            )
+        }
+
+    valid_until = profile.assessment_valid_until
+    expired = valid_until is not None and valid_until < today_bj()
+    item = {
+        "risk_level": profile.risk_level,
+        "risk_level_code": profile.risk_level_code,
+        "risk_score": profile.risk_score,
+        "assessment_valid_until": valid_until.isoformat() if valid_until else None,
+        "expired": expired,
+    }
+    parts = [f"您的风险测评结果为 {profile.risk_level or ''}（{profile.risk_level_code}）"]
+    if profile.risk_score is not None:
+        parts[0] += f"，测评得分 {profile.risk_score} 分"
+    parts[0] += "。"
+    if valid_until is None:
+        parts.append("有效期未记录，建议联系客户经理核实。")
+    elif expired:
+        parts.append(f"测评已于 {valid_until.isoformat()} 过期，需要重新完成风险测评后才能继续交易。")
+    else:
+        parts.append(f"测评有效期至 {valid_until.isoformat()}。")
+    if profile.need_manual_review:
+        parts.append("该测评当前处于人工复核中，结果以复核后为准。")
+    return {
+        "result": HandlerResult(
+            text="".join(parts),
+            suggestions=SUGGESTIONS["风评查询"],
+            extras={"fallback": False, "sources": [], "risk_profile": item},
+        )
+    }
+
+
 async def purchasable(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
     """可购产品：按客户风评等级过滤在售产品，已持有的打标。不走知识库，产品名、数字全部由服务端算出。
 
     适当性判定只调 SuitabilityService（filter_suitable 内部逐只走同一个 check，没有第二份等级比较）；
     风评缺失/过期、年龄熔断时所有产品都过不了，统一按风评口径提示，不列任何产品。
+
+    用户约束（2026-12-08）：类型/起投金额/期限/风险等级上限在适当性结果之上再过滤，
+    "费率低"是排序语义。解析是纯规则（app/service/purchasable_filter.py），不进 LLM、不拼 SQL。
     """
     from app.service.suitability import SuitabilityService, today_bj
 
@@ -391,6 +451,8 @@ async def purchasable(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dic
     target = _checked_target(ctx)
     if target is None:
         return {"result": HandlerResult(text=NEED_CUSTOMER_TEXT, extras={"fallback": False, "sources": []})}
+
+    constraints = parse_constraints(ctx.message)
 
     products = (
         await ctx.db.scalars(
@@ -433,6 +495,23 @@ async def purchasable(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dic
             select(FinHoldings.product_id).where(FinHoldings.customer_id == target, FinHoldings.status == "持有中")
         )).all()
     )
+    # 适当性过的产品再按用户约束过滤；约束是纯叠加条件，不影响适当性本身的口径
+    suitable_products = [p for p in products if p.id in suitable_ids]
+    filtered = apply_constraints(suitable_products, constraints) if not constraints.empty else suitable_products
+
+    if not constraints.empty and suitable_products and not filtered:
+        text = (
+            f"按您的要求（{constraints.describe()}），在您当前可购买的产品里没有符合条件的在售产品。"
+            "可以适当放宽条件，或联系您的理财顾问了解更多。"
+        )
+        return {
+            "result": HandlerResult(
+                text=text,
+                suggestions=SUGGESTIONS["可购产品"],
+                extras={"fallback": False, "sources": [], "purchasable": [], "constraints": constraints.describe()},
+            )
+        }
+
     items = [
         {
             "product_id": p.id,
@@ -446,15 +525,21 @@ async def purchasable(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dic
             "expected_return": None if p.expected_return is None else str(p.expected_return),
             "held": p.id in held_ids,
         }
-        for p in products
-        if p.id in suitable_ids
+        for p in filtered
     ]
     held_count = sum(1 for item in items if item["held"])
     levels = sorted({item["risk_level"] for item in items})
-    text = (
-        f"根据您的风险测评结果，您当前可购买的在售产品共 {len(items)} 只"
-        f"（{levels[0]} 至 {levels[-1]}），按风险等级从低到高排列，明细见下表。"
-    )
+    if constraints.empty:
+        text = (
+            f"根据您的风险测评结果，您当前可购买的在售产品共 {len(items)} 只"
+            f"（{levels[0]} 至 {levels[-1]}），按风险等级从低到高排列，明细见下表。"
+        )
+    else:
+        sort_note = "，已按申购费率从低到高排序" if constraints.fee_low_sort else ""
+        text = (
+            f"按您的要求（{constraints.describe()}），您当前可购买的在售产品共 {len(items)} 只"
+            f"{sort_note}，明细见下表。"
+        )
     if held_count:
         text += f"其中 {held_count} 只您已持有，已在表中标注。"
     text += "如需办理申购，请联系您的理财顾问或客户经理。"
@@ -462,7 +547,8 @@ async def purchasable(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dic
         "result": HandlerResult(
             text=text,
             suggestions=SUGGESTIONS["可购产品"],
-            extras={"fallback": False, "sources": [], "purchasable": items},
+            extras={"fallback": False, "sources": [], "purchasable": items,
+                    "constraints": constraints.describe() or None},
         )
     }
 
@@ -505,6 +591,7 @@ def build_customer_handler_graph() -> StateGraph:
     g.add_node("holdings", holdings)
     g.add_node("transactions", transactions)
     g.add_node("purchasable", purchasable)
+    g.add_node("risk_profile", risk_profile)
     g.add_node("business", reject)
     g.add_node("reject", reject)
     nodes = [*INTENT_NODES.values(), "reject"]

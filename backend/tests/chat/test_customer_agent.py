@@ -464,6 +464,115 @@ async def test_purchasable_object_level_for_staff(db_session, world, llm, retrie
         await ask(world, db_session, "cust1", "我能购买那些产品?", customer_id=c2.id)  # 客户只能查本人
 
 
+# ---------------------------------------------------------------------------
+# 可购产品：用户约束过滤（2026-12-08，类型/金额/期限/风险叠加在适当性之上）
+# ---------------------------------------------------------------------------
+async def test_purchasable_type_constraint(db_session, world, llm, retriever):
+    llm.script({"我只想购买债券基金": ("可购产品", 0.95)})
+    c1 = world.users["cust1"]
+    await _set_profile(db_session, c1, level="C5")  # 全等级可买，排除适当性干扰
+    await _seed_products(db_session)  # 种子全部是债券基金类型
+    stock = FinProduct(
+        product_code=f"P{uuid.uuid4().hex[:8]}", product_name="测试股票基金甲", product_type="股票基金",
+        risk_level="R2", min_amount=Decimal("1000"), status="在售",
+    )
+    db_session.add(stock)
+    await db_session.flush()
+    reply = await ask(world, db_session, "cust1", "我只想购买债券基金")
+    items = reply.extras["purchasable"]
+    assert items and all(i["product_type"] == "债券基金" for i in items)
+    assert "测试股票基金甲" not in {i["product_name"] for i in items}
+    assert "债券基金" in reply.reply
+
+
+async def test_purchasable_amount_and_term_constraints(db_session, world, llm, retriever):
+    llm.script({"5万以内": ("可购产品", 0.95), "一年以内": ("可购产品", 0.95)})
+    c1 = world.users["cust1"]
+    await _set_profile(db_session, c1, level="C5")
+    cheap_short = FinProduct(
+        product_code=f"P{uuid.uuid4().hex[:8]}", product_name="测试低门槛短债", product_type="债券基金",
+        risk_level="R2", min_amount=Decimal("1000"), term_days=180, status="在售",
+    )
+    expensive = FinProduct(
+        product_code=f"P{uuid.uuid4().hex[:8]}", product_name="测试高门槛债", product_type="债券基金",
+        risk_level="R2", min_amount=Decimal("200000"), term_days=180, status="在售",
+    )
+    long_term = FinProduct(
+        product_code=f"P{uuid.uuid4().hex[:8]}", product_name="测试长债", product_type="债券基金",
+        risk_level="R2", min_amount=Decimal("1000"), term_days=730, status="在售",
+    )
+    db_session.add_all([cheap_short, expensive, long_term])
+    await db_session.flush()
+
+    reply = await ask(world, db_session, "cust1", "5万以内的债券基金有哪些")
+    names = {i["product_name"] for i in reply.extras["purchasable"]}
+    assert "测试低门槛短债" in names and "测试高门槛债" not in names
+
+    reply2 = await ask(world, db_session, "cust1", "一年以内的债券基金有哪些")
+    names2 = {i["product_name"] for i in reply2.extras["purchasable"]}
+    assert "测试低门槛短债" in names2 and "测试长债" not in names2
+
+
+async def test_purchasable_constraint_no_match_text(db_session, world, llm, retriever):
+    llm.script({"信托": ("可购产品", 0.95)})
+    c1 = world.users["cust1"]
+    await _set_profile(db_session, c1, level="C1")  # 最低等级，种子 R2+ 信托都过不了适当性
+    trust = FinProduct(
+        product_code=f"P{uuid.uuid4().hex[:8]}", product_name="测试信托甲", product_type="信托产品",
+        risk_level="R4", min_amount=Decimal("1000"), status="在售",
+    )
+    db_session.add(trust)
+    await db_session.flush()
+    # C1 下 R4 信托不过适当性——落到"暂无可购买"提示而不是约束空结果，验证顺序正确
+    reply = await ask(world, db_session, "cust1", "我想买信托产品")
+    assert reply.extras["purchasable"] == []
+
+
+# ---------------------------------------------------------------------------
+# 风评查询（2026-12-08 新增意图）：服务端从画像表算数据，客户本人与员工代查都要通
+# ---------------------------------------------------------------------------
+async def test_risk_profile_answers_valid_until(db_session, world, llm, retriever):
+    llm.script({"有效期": ("风评查询", 0.95)})
+    c1 = world.users["cust1"]
+    await _set_profile(db_session, c1, level="C3", valid_days=365)
+    reply = await ask(world, db_session, "cust1", "我的风险测评有效期到什么时候？")
+    assert reply.intent == "风评查询"
+    profile = reply.extras["risk_profile"]
+    assert profile and profile["risk_level_code"] == "C3" and not profile["expired"]
+    assert profile["assessment_valid_until"] in reply.reply  # 有效期日期原样出现在回答里
+    assert "平衡型" in reply.reply
+    assert retriever.calls == [] and llm.main.generate_calls == []  # 数据来自库，不经 LLM 生成
+
+
+async def test_risk_profile_expired(db_session, world, llm, retriever):
+    llm.script({"风险等级": ("风评查询", 0.95)})
+    c1 = world.users["cust1"]
+    await _set_profile(db_session, c1, level="C2", valid_days=-10)
+    reply = await ask(world, db_session, "cust1", "我的风险等级是什么？")
+    assert reply.extras["risk_profile"]["expired"] is True
+    assert "过期" in reply.reply
+
+
+async def test_risk_profile_no_assessment(db_session, world, llm, retriever):
+    llm.script({"测评结果": ("风评查询", 0.95)})
+    # cust1 默认画像没有等级 → 提示先完成测评
+    reply = await ask(world, db_session, "cust1", "我的测评结果怎么样？")
+    assert reply.extras["risk_profile"] is None
+    assert "还没有完成风险测评" in reply.reply
+
+
+async def test_risk_profile_staff_on_behalf_and_object_level(db_session, world, llm, retriever):
+    llm.script({"风评": ("风评查询", 0.95)})
+    c1, c2 = world.users["cust1"], world.users["cust2"]
+    await _set_profile(db_session, c1, level="C4")
+    seen = await ask(world, db_session, "advisor1", "他的风评有效期", customer_id=c1.id)  # 名下客户
+    assert seen.extras["risk_profile"]["risk_level_code"] == "C4"
+    with pytest.raises(ForbiddenError):
+        await ask(world, db_session, "advisor1", "他的风评有效期", customer_id=c2.id)  # 别人的客户
+    with pytest.raises(ForbiddenError):
+        await ask(world, db_session, "cust1", "他的风评有效期", customer_id=c2.id)  # 客户只能查本人
+
+
 # -- 能力上限：只读 ------------------------------------------------------------
 async def test_write_request_via_customer_agent_is_denied_for_staff_and_customers(db_session, world, llm, retriever):
     llm.script({"帮客户申购": ("业务办理", 0.97), "我要申购": ("业务办理", 0.97)})

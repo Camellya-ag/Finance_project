@@ -270,10 +270,15 @@ async def authorize_intent(state: AgentGraphState, runtime: Runtime[AgentRun]) -
     ctx = runtime.context.ctx
     agent = runtime.context.agent
     intent = state["intent"]
+    permission = agent.required_permission(intent.name)
+    resource = agent.build_resource(ctx, intent)
+    # 判定快照存 ctx 供链路展示，避免 trace 埋点二次调用钩子
+    ctx.authz_permission = permission
+    ctx.authz_resource = type(resource).__name__ if resource is not None else "无对象"
     await authorize(
         ctx.principal,
-        agent.required_permission(intent.name),
-        agent.build_resource(ctx, intent),
+        permission,
+        resource,
         via_agent=agent.name,
         db=ctx.db,
     )
@@ -385,13 +390,80 @@ def _schedule_memory_extraction(run: AgentRun) -> None:
 # ---------------------------------------------------------------------------
 def build_agent_graph(handler_graph: StateGraph | None = None, *, name: str = "agent") -> CompiledStateGraph:
     """组装并编译骨架图。handler_graph 是子类的子图（未编译），给出时替换 handle 节点。"""
+
+    def _span_attrs(fn: Any, label: str, kind: str, state: AgentGraphState, runtime: Runtime[AgentRun],
+                    result: dict[str, Any], attrs: dict[str, Any]) -> None:
+        """按节点补充链路附加属性（OQ-42 口径：只放结构化摘要，不含提示词原文；编号/数字由
+        tracing 层 protect_identifiers + mask_text 统一脱敏，这里不用单独处理）。"""
+        ctx = runtime.context.ctx
+        try:
+            if kind == "intent" and ctx.intent is not None:
+                intent = ctx.intent
+                attrs.update(intent=intent.name, confidence=intent.confidence)
+                if intent.name != state.get("intent_name"):
+                    attrs["route"] = "追问" if state.get("needs_clarify") else intent.name
+                if intent.standalone_query and intent.standalone_query != ctx.message:
+                    attrs["standalone_query"] = intent.standalone_query
+            elif label == "加载短期记忆":
+                attrs["history_len"] = len(ctx.history)
+                attrs["turn_no"] = ctx.turn_no
+                if ctx.agent.memory_recall:
+                    attrs["memory_recalled"] = len(ctx.memory_units_recalled)
+                    if ctx.memory_units_recalled:
+                        attrs["memory_tags"] = [u.get("tag") for u in ctx.memory_units_recalled]
+                    if "memory_recall" in ctx.degraded:
+                        attrs["memory_recall"] = "degraded"
+            elif label == "归档用户消息":
+                attrs["turn_no"] = ctx.turn_no
+                attrs["role"] = "user"
+                attrs["content_len"] = len(ctx.message)
+            elif label == "授权":
+                if ctx.authz_permission:
+                    attrs["permission"] = ctx.authz_permission
+                    attrs["resource"] = ctx.authz_resource
+                    attrs["result"] = "通过"
+            elif label == "生成":
+                handler_result = state.get("result")
+                if isinstance(handler_result, HandlerResult):
+                    attrs["stream"] = handler_result.stream is not None
+                    if handler_result.source_references:
+                        attrs["source_count"] = len(handler_result.source_references)
+                if ctx.memory_units_recalled:
+                    attrs["memory_injected"] = len(ctx.memory_units_recalled)
+                raw = result.get("raw_text")
+                if isinstance(raw, str):
+                    attrs["reply_len"] = len(raw)
+            elif label == "完成回复":
+                reply = result.get("reply")
+                if isinstance(reply, AgentReply):
+                    attrs["intent"] = reply.intent
+                    attrs["confidence"] = reply.confidence
+                    attrs["suggestion_count"] = len(reply.suggestions or [])
+                    if reply.degraded:
+                        attrs["degraded"] = list(reply.degraded)
+            elif label == "归档助手消息":
+                attrs["turn_no"] = ctx.turn_no
+                attrs["role"] = "assistant"
+                if runtime.context.final_text:
+                    attrs["content_len"] = len(runtime.context.final_text)
+            elif label == "发布事件":
+                attrs["published"] = bool(runtime.context.publish_started)
+                if ctx.agent.memory_extraction:
+                    attrs["memory_extraction"] = "已触发后台抽取" if runtime.context.final_text else "本轮无回复不抽取"
+            elif label == "追问":
+                intent = ctx.intent
+                if intent is not None:
+                    attrs["reason"] = f"意图置信度 {intent.confidence:.2f} 低于阈值"
+        except Exception as exc:  # noqa: BLE001 - 链路记录不允许影响对话
+            import logging
+
+            logging.getLogger("app.ai.tracing").debug("链路附加属性填充失败: %s", type(exc).__name__)
+
     def traced(fn: Any, label: str, kind: str) -> Any:
         async def wrapped(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
             with trace_span(label, kind) as attrs:
                 result = await fn(state, runtime)
-                if kind == "intent" and runtime.context.ctx.intent is not None:
-                    intent = runtime.context.ctx.intent
-                    attrs.update(intent=intent.name, confidence=intent.confidence)
+                _span_attrs(fn, label, kind, state, runtime, result, attrs)
                 return result
         return wrapped
 
@@ -401,8 +473,30 @@ def build_agent_graph(handler_graph: StateGraph | None = None, *, name: str = "a
                 kind = "confirm" if node_name in {"confirm", "await_confirm"} else (
                     "guard" if node_name in {"authorize", "guard", "check_params"} else "node"
                 )
-                with trace_span(f"子图：{node_name}", kind):
-                    return await runnable.ainvoke(state, config)
+                with trace_span(f"子图：{node_name}", kind) as attrs:
+                    result = await runnable.ainvoke(state, config)
+                    if isinstance(result, dict):
+                        handler_result = result.get("result")
+                        if isinstance(handler_result, HandlerResult):
+                            extras = handler_result.extras or {}
+                            summary: dict[str, Any] = {}
+                            if extras.get("constraints"):
+                                summary["constraints"] = extras["constraints"]
+                            if isinstance(extras.get("purchasable"), list):
+                                summary["product_count"] = len(extras["purchasable"])
+                            if isinstance(extras.get("sources"), list) and extras["sources"]:
+                                summary["source_count"] = len(extras["sources"])
+                            if isinstance(extras.get("holdings"), list):
+                                summary["holding_count"] = len(extras["holdings"])
+                            if isinstance(extras.get("transactions"), list):
+                                summary["transaction_count"] = len(extras["transactions"])
+                            if extras.get("fallback"):
+                                summary["fallback"] = True
+                            attrs.update(summary)
+                            text = handler_result.text or ""
+                            if text:
+                                attrs["reply_len"] = len(text)
+                    return result
             return RunnableLambda(invoke, name=f"trace_{node_name}")
 
         for node_name, spec in handler_graph.nodes.items():
