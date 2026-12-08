@@ -75,7 +75,7 @@ npm run build
 - 会改真实数据的测试（风评提交、下单、确认、预警处置、知识库上传删除）只用上面的专用测试账号，不用种子客户；测完登记到待清理清单。
 - Milvus 里正式集合是 `fin_faq_collection`、`fin_policy_collection`、`fin_product_collection`，其他集合属于别的项目，一律不碰；`tests/rag` 会建 `t_d2_` 前缀的临时集合并在测完删除。
 - 优先复用已在运行的 8010 和 5173；改了代码要生效就重启原进程，不另开端口。必须另开时用完立即结束，后台 Vite 结束后按 PID 核实子进程。
-- 测试适度：平时只跑改动涉及的测试目录；全量 pytest 只在阶段收尾或改到全局共享代码（`app/core/`、`app/model/`、`app/ai/agents/base.py`、`app/ai/workflows/base_graph.py`、`tests/conftest.py`）时跑。偶发的 SAVEPOINT 报错只单独重跑那几个用例。权限组合用参数化表；测试只断言自己造的记录（库里有保留的测试数据）。
+- 测试适度：每次改完只跑改动涉及的相关测试目录/文件，不跑全量 pytest（2026-12-08 开发者定，取消原“改到全局共享代码须跑全量”的规矩）；全量只在开发者明确要求时跑。偶发的 SAVEPOINT 报错只单独重跑那几个用例。权限组合用参数化表；测试只断言自己造的记录（库里有保留的测试数据）。
 - 提交信息用 Conventional Commits 中文格式。
 
 ## 已知坑
