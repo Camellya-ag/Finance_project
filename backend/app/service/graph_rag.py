@@ -1,8 +1,9 @@
 """GraphRAG（FR-404，架构 4.8、4.9）：实体识别 → Neo4j 多跳查询 → 与向量检索结果按融合权重排序。
 
-1. 实体识别：客户（MySQL 的真实姓名，图谱里姓名已脱敏所以不能用图谱匹配；"客户 A"按演示约定对应账号 customer_a）、
+1. 实体识别：客户（MySQL 的真实姓名，图谱里姓名已脱敏所以不能用图谱匹配）、
    产品（名称、编码）、基金经理（fin_product.fund_manager）、行业（图谱词典，图库不可用时为空）。
-   同名客户（种子里有两套数据）按请求里指定的 customer_id 消歧，消歧不了就列入 ambiguous，不乱选。
+   同名客户按请求里指定的 customer_id 消歧，消歧不了就列入 ambiguous，不乱选。
+   2026-12-08 起不再有"客户 A/B"别名（OQ-50：customer_a/customer_b 账号已删除）。
    传入 principal 时，每位被点到的客户都要过 authorize 对象级判定：全部不在名下抛 403；部分在名下只留在名下的。
 2. 多跳查询（都经图谱工具，timeout 3 秒、写 tool_calls）：
    客户 → 持仓产品 → 行业 → 市场；客户行业分布；两位客户共同持仓；产品 → 基金经理 → 其他产品；
@@ -18,7 +19,6 @@
 from __future__ import annotations
 
 import logging
-import re
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -47,7 +47,6 @@ logger = logging.getLogger("app.graph_rag")
 
 GRAPH_UNAVAILABLE_NOTICE = "图谱服务不可用，无法判断行业穿透"
 GRAPH_VIEW_PERMISSION = "graph.view"
-_CUSTOMER_ALIAS = re.compile(r"客户\s*([A-Za-z])(?![A-Za-z])")
 _PRODUCT_PREFIX = "XX"  # 种子里产品名统一带 XX 前缀，提问时常省略
 _MIN_NAME_LEN = 2
 
@@ -167,11 +166,6 @@ async def recognize_entities(
             by_name.setdefault(real_name, []).append(uid)
     named, remaining = _take(text, [(n, (n, ids)) for n, ids in by_name.items()])
     groups: list[tuple[str, list[int]]] = list(named)
-    by_username = {username: (uid, real_name) for uid, real_name, username in users}
-    for letter in _CUSTOMER_ALIAS.findall(remaining):
-        hit = by_username.get(f"customer_{letter.lower()}")
-        if hit and not any(hit[0] in ids for _, ids in groups):
-            groups.append((hit[1] or f"客户{letter.upper()}", [hit[0]]))
 
     for name, ids in groups:
         allowed = ids

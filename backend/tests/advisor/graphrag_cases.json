@@ -1,18 +1,18 @@
 {
-  "_说明": "GraphRAG 与纯 RAG 对比的 5 个关系类问题（需求 5.11、FR-404）。标准答案是手写 Cypher 的查询结果（列 e 为实体名称），脚本运行时现查，不写死。customers 把标签映射到种子账号（姓名有重名，所以按账号取客户编号，并作为提问时的消歧提示）；Cypher 里 $a、$b 是对应客户的编号。",
+  "_说明": "GraphRAG 与纯 RAG 对比的 5 个关系类问题（需求 5.11、FR-404）。标准答案是手写 Cypher 的查询结果（列 e 为实体名称），脚本运行时现查，不写死。customers 把标签映射到种子账号（OQ-50 后姓名已唯一，仍按账号取客户编号，并作为提问时的消歧提示）；Cypher 里 $a、$b 是对应客户的编号。",
   "cases": [
     {
       "id": "Q1",
       "kind": "客户持仓所属行业（持仓 → 行业，2 跳）",
       "question": "王建国持有的产品属于哪些行业？",
-      "customers": {"a": "customer_a"},
+      "customers": {"a": "wangjianguo"},
       "cypher": "MATCH (c:Customer {customer_id: $a})-[:INVESTS_IN]->(:Product)-[:BELONGS_TO]->(i:Industry) RETURN DISTINCT i.industry_name AS e"
     },
     {
       "id": "Q2",
       "kind": "两位客户的共同持仓（客户 → 产品 ← 客户，2 跳）",
-      "question": "王建国和陈秀兰有没有共同持仓的产品？",
-      "customers": {"a": "customer_a", "b": "customer_b"},
+      "question": "张晓明和陈秀兰有没有共同持仓的产品？",
+      "customers": {"a": "zhangxiaoming", "b": "chenxiulan"},
       "cypher": "MATCH (:Customer {customer_id: $a})-[:INVESTS_IN]->(p:Product)<-[:INVESTS_IN]-(:Customer {customer_id: $b}) RETURN DISTINCT p.product_name AS e"
     },
     {
@@ -26,7 +26,7 @@
       "id": "Q4",
       "kind": "持仓穿透到市场（持仓 → 行业 → 市场，3 跳）",
       "question": "王建国的持仓穿透到哪些市场？",
-      "customers": {"a": "customer_a"},
+      "customers": {"a": "wangjianguo"},
       "cypher": "MATCH (c:Customer {customer_id: $a})-[:INVESTS_IN]->(:Product)-[:BELONGS_TO]->(:Industry)-[:LOCATED_IN]->(m:Market) RETURN DISTINCT m.market_name AS e"
     },
     {

@@ -35,7 +35,7 @@ npm run build
 
 | 账号 | 角色 |
 | --- | --- |
-| `customer_a` / `customer_b` | 客户（只能查看本人数据） |
+| `wangjianguo` / `chenxiulan` | 客户（只能查看本人数据；2026-12-08 起 customer_a/b 已删除，OQ-50） |
 | `advisor_li` / `advisor_zhou` | 理财顾问 |
 | `manager_sun` / `manager_wu` | 客户经理 |
 | `risk_qian` | 风控专员 |

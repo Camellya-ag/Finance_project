@@ -24,8 +24,6 @@ EXPECTED_LEVELS = {
     "chenxiulan": "C1",
     "liwei": "C3",
     "zhaopeng": "C5",
-    "customer_a": "C4",
-    "customer_b": "C1",
 }
 
 
@@ -66,9 +64,6 @@ async def test_seeded_people_and_ownership(db_session):
     # 两个顾问、两个经理都有名下客户（NFR-12 的"只能操作自己名下客户"要用到）
     assert advisors == {"advisor_li", "advisor_zhou"}
     assert managers == {"manager_sun", "manager_wu"}
-    # 同名客户手机尾号不同（FR-507）
-    assert users["wangjianguo"].phone[-4:] != users["customer_a"].phone[-4:]
-    assert users["chenxiulan"].phone[-4:] != users["customer_b"].phone[-4:]
     assert verify_password(SEED_PASSWORD, users["advisor_li"].password_hash)
 
 
@@ -150,10 +145,14 @@ async def test_seeded_holdings_and_transactions_follow_dr02(db_session):
         "(t.trade_time < date_sub(curdate(), interval 90 day) or t.trade_time >= curdate())",
         "确认日不晚于交易日": "select count(*) from fin_transaction t where t.source = '种子数据' and "
         "t.transaction_type <> '转账' and t.confirm_date <= date(t.trade_time)",
+        # 种子持仓是生成时的快照，份额只与种子流水自洽；业务操作受理的申购确认后份额入账，
+        # 但持仓快照不会随之更新（那是 OrderService 的运行时行为），所以对账只看种子流水——
+        # 校验的目标是种子数据自洽，不是"客户当前持仓等于全部流水之和"（2026-12-08 实测发现）
         "持仓份额与流水对不上": "select count(*) from fin_holdings h join sys_user u on u.id = h.customer_id "
         "where u.username in :names and abs(h.shares - ("
         "select coalesce(sum(case transaction_type when '申购' then shares when '赎回' then -shares end), 0) "
-        "from fin_transaction t where t.customer_id = h.customer_id and t.product_id = h.product_id)) > 0.0001",
+        "from fin_transaction t where t.customer_id = h.customer_id and t.product_id = h.product_id "
+        "and t.source = '种子数据')) > 0.0001",
         "持仓产品不是在售": "select count(*) from fin_holdings h join fin_product p on p.id = h.product_id "
         "where p.status <> '在售'",
     }

@@ -126,11 +126,13 @@ def minus_one_year(day: date) -> date:
         return day.replace(year=day.year - 1, month=2, day=28)
 
 
-# 7 位样例客户（表设计第十节；等级按 OQ-24）。两个数据集各有一位王建国、陈秀兰，手机尾号不同（FR-507）
+# 5 位样例客户（等级按 OQ-24）。2026-12-08 起删除用户测试数据客户 A/B（customer_a/customer_b，OQ-50）：
+# 两个数据集的"王建国、陈秀兰"重名导致业务操作对话频繁触发同名消歧，演示链路不稳定；
+# 开发者定保留示例数据集的原始账号（wangjianguo、chenxiulan），删除测试数据集的一对。
+# 同名消歧能力由业务操作子图测试自建同名客户覆盖（tests/operator/conftest.py），不再依赖种子。
 CUSTOMERS: list[dict[str, Any]] = [
-    # 年龄、职业、收入、资产、投资经验、开户时间取自 input/用户研判规则/用户信息数据示例.md（前 5 位）
-    # 和 input/用户测试数据/客户A、客户B（后 2 位）。源文件只写到月份的出生日期、开户日期取当月某日；
-    # 资产取源文件的"资产规模"，客户 A 取 AUM 3000 万、客户 B 取金融资产 120 万（需求分析 DR-03）。
+    # 年龄、职业、收入、资产、投资经验、开户时间取自 input/用户研判规则/用户信息数据示例.md。
+    # 源文件只写到月份的出生日期、开户日期取当月某日；资产取源文件的"资产规模"（需求分析 DR-03）。
     # 服务等级：源文件写"VIP""钻石VIP"的取钻石，其余为普通；本期不由系统计算（OQ-18）。
     _customer(
         "zhangxiaoming", "张晓明", "男", date(1999, 3, 15), "普通", 1, "13811020321", "6222020000000013245",
@@ -163,19 +165,6 @@ CUSTOMERS: list[dict[str, Any]] = [
         date(2021, 4, 12), "advisor_li", "manager_sun", "C5", 88,
         investment_experience="1-3年", occupation="算法工程师", annual_income_range="20-50万",
         annual_income=Decimal("300000.00"), total_assets=Decimal("450000.00"),
-    ),
-    _customer(
-        "customer_a", "王建国", "男", date(1979, 8, 15), "钻石", 6, "13700135678", "6222020000000066603",
-        date(2008, 9, 1), "advisor_zhou", "manager_wu", "C4", 70,
-        professional_investor="认定中",
-        investment_experience="10年以上", occupation="民营企业主", annual_income_range="200万以上",
-        annual_income=Decimal("2000000.00"), total_assets=Decimal("30000000.00"),
-    ),
-    _customer(
-        "customer_b", "陈秀兰", "女", date(1964, 11, 22), "普通", 7, "15800132468", "6222020000000071159",
-        date(2019, 12, 2), "advisor_li", "manager_wu", "C1", 18,
-        investment_experience="3-5年", occupation="退休教师", annual_income_range="10-20万",
-        annual_income=Decimal("138000.00"), total_assets=Decimal("1200000.00"),
     ),
 ]
 

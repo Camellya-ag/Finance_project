@@ -1,6 +1,6 @@
 """推荐流水线（FR-405、FR-406、FR-209）：先过滤后排序、客户 A/B 的验收口径、数量与理由、降级。
 
-用已提交的种子客户（customer_a：C4；customer_b：C1）；写库（改产品状态、风评有效期、插入预警）都在回滚的事务里。
+用已提交的种子客户（OQ-50 后 seed 的 customer_a 指王建国：C4；customer_b 指陈秀兰：C1）；写库（改产品状态、风评有效期、插入预警）都在回滚的事务里。
 需要真实 Neo4j 的用例依赖 graph_client，连不上时 skip；Neo4j 不可用的降级用 broken_neo4j，不需要真实 Neo4j。
 """
 

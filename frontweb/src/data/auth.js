@@ -4,8 +4,8 @@ export const DEFAULT_PASSWORD = 'Test@1234'
 
 // 真实后端的测试账号（backend/scripts/seed_data.py），登录页快捷登录用
 export const LIVE_ACCOUNTS = [
-  { username: 'customer_a', name: '王建国', title: '客户A · 钻石 · C4', initials: '王' },
-  { username: 'customer_b', name: '陈秀兰', title: '客户B · 普通 · C1', initials: '陈' },
+  { username: 'wangjianguo', name: '王建国', title: '客户 · 钻石 · C4', initials: '王' },
+  { username: 'chenxiulan', name: '陈秀兰', title: '客户 · 普通 · C1', initials: '陈' },
   { username: 'advisor_li', name: '李明哲', title: '理财顾问', initials: '李' },
   { username: 'advisor_zhou', name: '周雨桐', title: '理财顾问', initials: '周' },
   { username: 'manager_sun', name: '孙浩然', title: '客户经理', initials: '孙' },

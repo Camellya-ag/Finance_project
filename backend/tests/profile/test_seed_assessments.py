@@ -25,13 +25,11 @@ EXPECTED_LEVELS = {
     "chenxiulan": "C1",
     "liwei": "C3",
     "zhaopeng": "C5",
-    "customer_a": "C4",
-    "customer_b": "C1",
 }
 
 
 async def test_seeded_assessments_match_levels(db_session):
-    """7 位样例客户：答卷重算总分 = risk_score，问卷等级与 5.11 一致，有效期晚于今天。"""
+    """样例客户：答卷重算总分 = risk_score，问卷等级与 5.11 一致，有效期晚于今天。"""
     await seed_all(db_session)
     users = {u.username: u for u in (await db_session.scalars(select(SysUser))).all()}
     rows = {
@@ -121,4 +119,4 @@ async def test_seed_assessments_idempotent(db_session):
         select(FinRiskAssessment).join(SysUser, SysUser.id == FinRiskAssessment.customer_id)
         .where(SysUser.username.in_(names))
     )).all())
-    assert count == 31  # 7 位样例 + 8 位有画像的边界客户 + 16 位普通客户，各 1 条
+    assert count == 29  # 5 位样例（OQ-50 删除重名的两位）+ 8 位有画像的边界客户 + 16 位普通客户，各 1 条

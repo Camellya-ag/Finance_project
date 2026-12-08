@@ -11,14 +11,14 @@ from datetime import timedelta
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from app.ai.agents.advisor import FALLBACK_TEXT, AdvisorAgent
 from app.ai.llm.client import LLMUnavailableError
 from app.core.exceptions import ForbiddenError
 from app.core.security.policy import authorize
 from app.core.security.principal import principal_from_user
-from app.model.entities import ConversationArchive, FinCustomerProfile
+from app.model.entities import ConversationArchive, FinCustomerProfile, FinHoldings
 from app.service.ranking import get_weights
 from app.service.suitability import today_bj
 from tests.advisor.conftest import ask, new_sid
@@ -52,7 +52,7 @@ def all_sent(llm) -> str:
 
 # -- 4 类意图路由与内容（FR-407）----------------------------------------------------------
 async def test_recommend_intent_customer_b_only_r1(db_session, seed, llm, graph_client):
-    r = await ask(db_session, seed.users["advisor_li"], "帮客户推荐几款产品", customer_id=seed.customer_b)
+    r = await ask(db_session, seed.users["advisor_zhou"], "帮客户推荐几款产品", customer_id=seed.customer_b)
     assert (r.intent, r.agent_type) == ("产品推荐", "advisor")
     recs = r.to_data()["recommendations"]
     assert len(recs) == 3 and {x["risk_level"] for x in recs} == {"R1"}
@@ -64,24 +64,29 @@ async def test_recommend_intent_customer_b_only_r1(db_session, seed, llm, graph_
 
 
 async def test_recommend_intent_customer_a_has_no_r5(db_session, seed, llm, graph_client):
-    r = await ask(db_session, seed.users["advisor_zhou"], "给客户推荐产品", customer_id=seed.customer_a)
+    r = await ask(db_session, seed.users["advisor_li"], "给客户推荐产品", customer_id=seed.customer_a)
     recs = r.to_data()["recommendations"]
     assert recs and "R5" not in {x["risk_level"] for x in recs}
 
 
 async def test_holdings_intent_returns_industry_distribution_summing_to_100(db_session, seed, llm, graph_client):
-    r = await ask(db_session, seed.users["advisor_zhou"], "该客户的持仓集中在哪些行业", customer_id=seed.customer_a)
+    r = await ask(db_session, seed.users["advisor_li"], "该客户的持仓集中在哪些行业", customer_id=seed.customer_a)
     assert r.intent == "持仓分析"
     dist = r.to_data()["industry_distribution"]
     assert dist and sum(Decimal(str(d["ratio"])) for d in dist) == Decimal("100.00")
     prompt = generated(llm)[0]
     assert all(f"{d['industry']}：{d['ratio']:.2f}%" in prompt for d in dist)
     assert r.to_data()["markets"] and all(m in prompt for m in r.to_data()["markets"])
-    assert len(r.to_data()["holdings"]) == 3 and prompt.endswith("说明：无")
+    held = (await db_session.scalars(
+        select(func.count()).select_from(FinHoldings).where(
+            FinHoldings.customer_id == seed.customer_a, FinHoldings.status == "持有中"
+        )
+    )).one()
+    assert len(r.to_data()["holdings"]) == held and prompt.endswith("说明：无")
 
 
 async def test_allocation_intent_uses_configured_ratios(db_session, seed, llm, graph_client):
-    r = await ask(db_session, seed.users["advisor_zhou"], "该客户的资产配置比例怎么建议", customer_id=seed.customer_a)
+    r = await ask(db_session, seed.users["advisor_li"], "该客户的资产配置比例怎么建议", customer_id=seed.customer_a)
     assert r.intent == "资产配置"
     alloc = r.to_data()["allocation"]
     assert alloc["risk_level_code"] == "C4" and alloc["ratios"] == get_weights().allocation["C4"]
@@ -91,16 +96,17 @@ async def test_allocation_intent_uses_configured_ratios(db_session, seed, llm, g
 
 
 async def test_compare_intent_common_holdings_is_the_intersection(db_session, seed, llm, graph_client):
-    r = await ask(db_session, seed.users["admin"], "客户 A 和客户 B 有什么共同持仓")
+    # 王建国与陈秀兰的种子持仓没有交集；张晓明与陈秀兰共有 XX短债优选债券A（OQ-50 后改用它俩）
+    r = await ask(db_session, seed.users["admin"], "张晓明和陈秀兰有什么共同持仓")
     assert r.intent == "对比分析"
     common = r.to_data()["common_holdings"]
     cypher = await graph_client.read(
         "MATCH (:Customer {customer_id:$a})-[:INVESTS_IN]->(p:Product)<-[:INVESTS_IN]-(:Customer {customer_id:$b}) RETURN p.product_name AS n",
-        a=seed.customer_a,
+        a=seed.users["zhangxiaoming"].id,
         b=seed.customer_b,
     )
-    assert [c["product_name"] for c in common] == [x["n"] for x in cypher] == ["XX货币市场基金"]
-    assert "XX货币市场基金" in generated(llm)[0]
+    assert cypher and [c["product_name"] for c in common] == [x["n"] for x in cypher]
+    assert cypher[0]["n"] in generated(llm)[0]
 
 
 async def test_compare_intent_manager_other_products(db_session, seed, llm, graph_client):
@@ -114,14 +120,14 @@ async def test_compare_intent_manager_other_products(db_session, seed, llm, grap
 # -- 对象级授权 ---------------------------------------------------------------------
 async def test_advisor_cannot_ask_about_customers_not_under_them(db_session, seed, llm, graph_client):
     with pytest.raises(ForbiddenError):  # 请求里指定的客户：骨架的对象级授权
-        await ask(db_session, seed.users["advisor_li"], "帮客户推荐几款产品", customer_id=seed.customer_a)
+        await ask(db_session, seed.users["advisor_li"], "帮客户推荐几款产品", customer_id=seed.customer_b)
     with pytest.raises(ForbiddenError):  # 问题里点名的客户：实体识别时逐个授权
-        await ask(db_session, seed.users["advisor_li"], "客户A的持仓集中在哪些行业")
+        await ask(db_session, seed.users["advisor_li"], "陈秀兰的持仓集中在哪些行业")
     assert llm.main.generate_calls == []  # 没有任何数据送到 LLM
 
 
 async def test_advisor_can_ask_about_own_customer_by_name_or_alias(db_session, seed, llm, graph_client):
-    r = await ask(db_session, seed.users["advisor_zhou"], "客户A的持仓集中在哪些行业")
+    r = await ask(db_session, seed.users["advisor_zhou"], "陈秀兰的持仓集中在哪些行业")
     assert r.intent == "持仓分析" and r.to_data()["industry_distribution"]
 
 
@@ -140,7 +146,7 @@ async def test_unknown_intent_is_fail_closed():
 
 # -- 追问、缺客户、同名 --------------------------------------------------------------------
 async def test_low_confidence_asks_to_clarify(db_session, seed, llm):
-    r = await ask(db_session, seed.users["advisor_li"], "随便聊聊吧", customer_id=seed.customer_b)
+    r = await ask(db_session, seed.users["advisor_zhou"], "随便聊聊吧", customer_id=seed.customer_b)
     assert r.intent == "clarify" and llm.main.generate_calls == []
 
 
@@ -149,7 +155,7 @@ async def test_missing_customer_asks_for_one(db_session, seed, llm, broken_neo4j
     assert r.intent == "产品推荐" and "customer_id" in r.reply and llm.main.generate_calls == []
 
 
-async def test_same_name_customers_ask_for_customer_id(db_session, seed, llm, broken_neo4j):
+async def test_same_name_customers_ask_for_customer_id(db_session, seed, wjg_twin, llm, broken_neo4j):
     r = await ask(db_session, seed.users["admin"], "王建国的持仓集中在哪些行业", graph_client=broken_neo4j)
     assert "多位客户" in r.reply and "customer_id" in r.reply and llm.main.generate_calls == []
 
@@ -162,7 +168,7 @@ async def test_expired_assessment_gives_no_recommendation_and_says_why(db_sessio
         .values(assessment_valid_until=today_bj() - timedelta(days=1))
     )
     r = await ask(
-        db_session, seed.users["advisor_li"], "帮客户推荐几款产品", customer_id=seed.customer_b, graph_client=broken_neo4j
+        db_session, seed.users["advisor_zhou"], "帮客户推荐几款产品", customer_id=seed.customer_b, graph_client=broken_neo4j
     )
     assert r.to_data()["recommendations"] == [] and r.to_data()["reason_code"] == "ASSESSMENT_EXPIRED"
     assert "风险测评已过期" in r.reply and llm.main.generate_calls == []
@@ -171,17 +177,22 @@ async def test_expired_assessment_gives_no_recommendation_and_says_why(db_sessio
 # -- Neo4j 不可用：不静默 -------------------------------------------------------------
 async def test_holdings_without_graph_says_it_cannot_judge_industries(db_session, seed, llm, broken_neo4j):
     r = await ask(
-        db_session, seed.users["advisor_zhou"], "该客户的持仓集中在哪些行业", customer_id=seed.customer_a, graph_client=broken_neo4j
+        db_session, seed.users["advisor_li"], "该客户的持仓集中在哪些行业", customer_id=seed.customer_a, graph_client=broken_neo4j
     )
     assert "neo4j" in r.degraded
     assert NO_GRAPH_NOTICE in generated(llm)[0]  # 提示词要求原样告知
-    assert r.to_data()["industry_distribution"] == [] and len(r.to_data()["holdings"]) == 3  # 持仓仍来自 MySQL
+    held = (await db_session.scalars(
+        select(func.count()).select_from(FinHoldings).where(
+            FinHoldings.customer_id == seed.customer_a, FinHoldings.status == "持有中"
+        )
+    )).one()
+    assert r.to_data()["industry_distribution"] == [] and len(r.to_data()["holdings"]) == held  # 持仓仍来自 MySQL
     assert any(c["tool"] == "graph_industry_distribution" and c["status"] == "error" for c in r.tool_calls)
 
 
 async def test_recommend_without_graph_still_filters_and_flags_degradation(db_session, seed, llm, broken_neo4j):
     r = await ask(
-        db_session, seed.users["advisor_li"], "帮客户推荐几款产品", customer_id=seed.customer_b, graph_client=broken_neo4j
+        db_session, seed.users["advisor_zhou"], "帮客户推荐几款产品", customer_id=seed.customer_b, graph_client=broken_neo4j
     )
     recs = r.to_data()["recommendations"]
     assert "neo4j" in r.degraded and {x["risk_level"] for x in recs} == {"R1"}
@@ -189,31 +200,31 @@ async def test_recommend_without_graph_still_filters_and_flags_degradation(db_se
 
 
 async def test_compare_without_graph_flags_degradation(db_session, seed, llm, broken_neo4j):
-    r = await ask(db_session, seed.users["admin"], "客户 A 和客户 B 有什么共同持仓", graph_client=broken_neo4j)
+    r = await ask(db_session, seed.users["admin"], "张晓明和陈秀兰有什么共同持仓", graph_client=broken_neo4j)
     assert "neo4j" in r.degraded and r.to_data()["common_holdings"] is None
     assert NO_GRAPH_NOTICE in generated(llm)[0]
 
 
 # -- 脱敏与归档 ----------------------------------------------------------------------
 async def test_names_are_masked_before_reaching_llm(db_session, seed, llm, graph_client):
-    real = seed.users["customer_b"].real_name
-    r = await ask(db_session, seed.users["advisor_li"], f"帮{real}推荐几款产品", customer_id=seed.customer_b)
+    real = seed.users["chenxiulan"].real_name
+    r = await ask(db_session, seed.users["advisor_zhou"], f"帮{real}推荐几款产品", customer_id=seed.customer_b)
     sent = all_sent(llm)
     assert real not in sent and "<CUST_" in sent
-    assert seed.users["customer_b"].phone not in sent and seed.users["customer_b"].id_card not in sent
+    assert seed.users["chenxiulan"].phone not in sent and seed.users["chenxiulan"].id_card not in sent
     assert r.reply  # 回复里的占位符由客户端还原
 
 
 async def test_compare_prompt_masks_both_customer_names(db_session, seed, llm, graph_client):
-    await ask(db_session, seed.users["admin"], "客户 A 和客户 B 有什么共同持仓")
+    await ask(db_session, seed.users["admin"], "张晓明和陈秀兰有什么共同持仓")
     sent = all_sent(llm)
-    assert seed.users["customer_a"].real_name not in sent and seed.users["customer_b"].real_name not in sent
+    assert seed.users["wangjianguo"].real_name not in sent and seed.users["chenxiulan"].real_name not in sent
     assert "<CUST_1>" in sent and "<CUST_2>" in sent
 
 
 async def test_turns_are_archived_under_advisor_label(db_session, seed, llm, graph_client):
     sid = new_sid()
-    await ask(db_session, seed.users["advisor_li"], "帮客户推荐几款产品", customer_id=seed.customer_b, sid=sid)
+    await ask(db_session, seed.users["advisor_zhou"], "帮客户推荐几款产品", customer_id=seed.customer_b, sid=sid)
     rows = (await db_session.scalars(select(ConversationArchive).where(ConversationArchive.session_id == sid).order_by(ConversationArchive.id))).all()
     assert [(r.role, r.agent_type) for r in rows] == [("user", "投顾"), ("assistant", "投顾")]
     assert rows[1].intent == "产品推荐" and rows[1].customer_id == seed.customer_b
@@ -221,7 +232,7 @@ async def test_turns_are_archived_under_advisor_label(db_session, seed, llm, gra
 
 # -- 流式与 LLM 故障 -------------------------------------------------------------------
 async def test_stream_mode_returns_same_structure(db_session, seed, llm, graph_client):
-    r = await ask(db_session, seed.users["advisor_li"], "帮客户推荐几款产品", customer_id=seed.customer_b, stream=True)
+    r = await ask(db_session, seed.users["advisor_zhou"], "帮客户推荐几款产品", customer_id=seed.customer_b, stream=True)
     assert r.intent == "产品推荐" and r.reply == llm.main.answer([])
     assert {x["risk_level"] for x in r.to_data()["recommendations"]} == {"R1"}
 
@@ -230,5 +241,5 @@ async def test_llm_down_returns_fallback_data(db_session, seed, llm, graph_clien
     llm.main.fail = None
     llm.backup.fail = None
     with pytest.raises(LLMUnavailableError) as exc:
-        await ask(db_session, seed.users["advisor_li"], "帮客户推荐几款产品", customer_id=seed.customer_b)
+        await ask(db_session, seed.users["advisor_zhou"], "帮客户推荐几款产品", customer_id=seed.customer_b)
     assert exc.value.data["fallback"] is True and exc.value.data["reply"] == FALLBACK_TEXT

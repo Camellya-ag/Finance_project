@@ -1,8 +1,12 @@
 """投顾（D5）测试的公共夹具。
 
 - 假 LLM、假检索器沿用 tests/chat/conftest.py：按关键词脚本化意图分类，生成回答时记录送出的消息。不联网。
-- seed：已提交的种子数据里的客户 A（customer_a，C4，顾问周雨桐）、客户 B（customer_b，C1，顾问李明哲）和员工账号。
+- seed：已提交的种子数据里的客户王建国（wangjianguo，C4，顾问李明哲）、陈秀兰（chenxiulan，C1，顾问周雨桐）和员工账号。
+  OQ-50 删除 customer_a/customer_b 后，Seed 的 customer_a/b 字段改指这两位原始客户；
+  customer_a 是 C4 钻石（李明哲名下）、customer_b 是 C1 普通（周雨桐名下）。
   数据没有导入时用到它的用例 skip 并说明。写库的用例都在 db_session 的回滚事务里。
+- wjg_twin：临时第二位"王建国"（挂在李明哲名下），OQ-50 删除种子重名客户后，同名消歧用例改用它，
+  在 db_session 的回滚事务里创建，不外泄。
 - graph_client：真实 Neo4j（settings 里的连接），连不上时依赖它的用例 skip 并说明；
   broken_neo4j：指向没有服务的端口，用来测"Neo4j 不可用"的降级，不需要真实 Neo4j。
 - Agent 能力上限登记表在每个测试里换成空字典，结束自动还原；Redis 用 15 号库，只清本组的 session:adv-*、stream:* 键。
@@ -107,12 +111,53 @@ class Seed:
 
 @pytest.fixture
 async def seed(db_session) -> Seed:
-    names = ["customer_a", "customer_b", "advisor_li", "advisor_zhou", "manager_sun", "risk_qian", "admin"]
+    names = ["wangjianguo", "chenxiulan", "zhangxiaoming", "advisor_li", "advisor_zhou", "manager_sun", "risk_qian", "admin"]
     rows = (await db_session.scalars(select(SysUser).where(SysUser.username.in_(names)))).all()
     users = {u.username: u for u in rows}
     if set(names) - set(users):
         pytest.skip(f"种子数据没有导入（缺 {sorted(set(names) - set(users))}），先运行 scripts/seed_data.py")
-    return Seed(users["customer_a"].id, users["customer_b"].id, users)
+    return Seed(users["wangjianguo"].id, users["chenxiulan"].id, users)
+
+
+@pytest.fixture
+async def wjg_twin(db_session, seed) -> SysUser:
+    """临时第二位"王建国"，挂在周雨桐名下。
+
+    OQ-50 删除种子里的重名客户后，同名消歧用例改为自建：db_session 结束回滚，不落库。
+    原始王建国在李明哲名下，这一位在周雨桐名下，授权范围用例才能验证"按名下收窄"。
+    """
+    from decimal import Decimal
+
+    from app.model.entities import FinCustomerProfile, SysRole, SysUserRole
+
+    role = (
+        await db_session.scalars(select(SysRole).where(SysRole.code == "customer"))
+    ).first()
+    user = SysUser(
+        username=f"t_wjg_twin_{uuid.uuid4().hex[:8]}",
+        password_hash="t",
+        user_type="CUSTOMER",
+        customer_level="普通",
+        real_name="王建国",
+        phone="13799990001",
+    )
+    db_session.add(user)
+    await db_session.flush()
+    if role is not None:
+        db_session.add(SysUserRole(user_id=user.id, role_id=role.id))
+    db_session.add(
+        FinCustomerProfile(
+            customer_id=user.id,
+            advisor_id=seed.users["advisor_zhou"].id,
+            manager_id=seed.users["manager_sun"].id,
+            risk_level="进取型",
+            risk_level_code="C4",
+            annual_income=Decimal("500000"),
+            total_assets=Decimal("2000000"),
+        )
+    )
+    await db_session.flush()
+    return user
 
 
 async def ask(

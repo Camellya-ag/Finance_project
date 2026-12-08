@@ -78,7 +78,7 @@ async def _run_subgraph(ctx: AgentContext) -> tuple[list[str], dict[str, Any]]:
 
 # -- 4 个分支各 1 个 ---------------------------------------------------------------------
 async def test_recommend_branch(db_session, seed, llm):
-    ctx = _ctx(db_session, seed.users["advisor_li"], customer_id=seed.customer_b, intent="产品推荐", graph=SpyGraph())
+    ctx = _ctx(db_session, seed.users["advisor_zhou"], customer_id=seed.customer_b, intent="产品推荐", graph=SpyGraph())
     path, result = await _run_subgraph(ctx)
     assert path == ["resolve_customer", "recommend", "generate"]
     assert result.extras["recommendations"] and {r["risk_level"] for r in result.extras["recommendations"]} == {"R1"}
@@ -86,22 +86,31 @@ async def test_recommend_branch(db_session, seed, llm):
 
 
 async def test_holdings_branch(db_session, seed, llm):
-    ctx = _ctx(db_session, seed.users["advisor_zhou"], customer_id=seed.customer_a, intent="持仓分析", graph=SpyGraph())
+    ctx = _ctx(db_session, seed.users["advisor_li"], customer_id=seed.customer_a, intent="持仓分析", graph=SpyGraph())
     path, result = await _run_subgraph(ctx)
     assert path == ["resolve_customer", "holdings", "generate"]
-    assert len(result.extras["holdings"]) == 3 and result.extras["industry_distribution"] == []
+    from sqlalchemy import func, select
+
+    from app.model.entities import FinHoldings
+
+    held = (await db_session.scalars(
+        select(func.count()).select_from(FinHoldings).where(
+            FinHoldings.customer_id == seed.customer_a, FinHoldings.status == "持有中"
+        )
+    )).one()
+    assert len(result.extras["holdings"]) == held and result.extras["industry_distribution"] == []
     assert [c["tool"] for c in ctx.tool_calls] == [DIST_TOOL]  # 没有行业分布就不再查市场穿透
 
 
 async def test_allocation_branch(db_session, seed, llm):
-    ctx = _ctx(db_session, seed.users["advisor_zhou"], customer_id=seed.customer_a, intent="资产配置", graph=SpyGraph())
+    ctx = _ctx(db_session, seed.users["advisor_li"], customer_id=seed.customer_a, intent="资产配置", graph=SpyGraph())
     path, result = await _run_subgraph(ctx)
     assert path == ["resolve_customer", "allocation", "generate"]
     assert result.extras["allocation"]["risk_level_code"] == "C4"
 
 
 async def test_compare_branch(db_session, seed, llm):
-    ctx = _ctx(db_session, seed.users["admin"], customer_id=None, intent="对比分析", graph=SpyGraph(), message="客户 A 和客户 B 有什么共同持仓")
+    ctx = _ctx(db_session, seed.users["admin"], customer_id=None, intent="对比分析", graph=SpyGraph(), message="王建国和陈秀兰有什么共同持仓")
     path, result = await _run_subgraph(ctx)
     assert path == ["compare", "generate"]
     assert len(result.extras["entities"]["customers"]) == 2
@@ -130,9 +139,9 @@ async def test_unknown_intent_routes_to_reject_fail_closed(db_session, seed, llm
 # -- 持仓分析：customer_id 固定为已授权客户 -------------------------------------------------
 async def test_holdings_tools_ignore_llm_customer_id(db_session, seed):
     spy = SpyGraph()
-    ctx = _ctx(db_session, seed.users["advisor_zhou"], customer_id=seed.customer_a, intent="持仓分析", graph=spy)
+    ctx = _ctx(db_session, seed.users["advisor_li"], customer_id=seed.customer_a, intent="持仓分析", graph=spy)
     tools = holdings_tools(ctx, seed.customer_a)
-    other = seed.customer_b  # 不在周雨桐名下
+    other = seed.customer_b  # 不在李明哲名下
     for name in (DIST_TOOL, HOLDINGS_TOOL):
         # 给 LLM 的参数 schema 里根本没有 customer_id
         assert "customer_id" not in convert_to_openai_tool(tools[name])["function"]["parameters"].get("properties", {})
@@ -147,16 +156,16 @@ async def test_holdings_tools_ignore_llm_customer_id(db_session, seed):
 
 async def test_holdings_end_to_end_queries_only_authorized_customer(db_session, seed, llm):
     spy = SpyGraph()
-    r = await ask(db_session, seed.users["advisor_zhou"], "该客户的持仓集中在哪些行业", customer_id=seed.customer_a, graph_client=spy)
+    r = await ask(db_session, seed.users["advisor_li"], "该客户的持仓集中在哪些行业", customer_id=seed.customer_a, graph_client=spy)
     assert r.intent == "持仓分析" and spy.params
     assert {p["cid"] for p in spy.params} == {seed.customer_a}
 
 
 # -- 对比分析：点名的非名下客户 403 -------------------------------------------------------
 async def test_compare_with_named_customer_not_under_advisor_is_403(db_session, seed, llm, broken_neo4j):
-    # 李明哲名下只有客户 B；问题里点到客户 A，逐个 authorize 时被拒
+    # 陈秀兰在周雨桐名下：李明哲点到她，逐个 authorize 时被拒（OQ-50 后按真实姓名）
     with pytest.raises(ForbiddenError):
-        await ask(db_session, seed.users["advisor_li"], "客户 A 和客户 B 有什么共同持仓", graph_client=broken_neo4j)
+        await ask(db_session, seed.users["advisor_li"], "陈秀兰和李伟有什么共同持仓", graph_client=broken_neo4j)
     with pytest.raises(ForbiddenError):  # 请求里指定的是名下客户，问题里另点一位非名下客户
-        await ask(db_session, seed.users["advisor_li"], "和客户 A 有什么共同持仓", customer_id=seed.customer_b, graph_client=broken_neo4j)
+        await ask(db_session, seed.users["advisor_li"], "和陈秀兰有什么共同持仓", customer_id=seed.customer_a, graph_client=broken_neo4j)
     assert llm.main.generate_calls == []

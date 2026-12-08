@@ -37,6 +37,7 @@ INTENT_TARGET = 0.8
 PARAM_TARGET = 0.9
 
 # 样例客户姓名（种子数据第十节）：评测时与线上一样换成 <CUST_n> 再送 LLM
+# 王建国、陈秀兰是种子里的原始客户（OQ-50 删除了同名的 customer_a/b），这里仍作掩码词用
 CUSTOMER_NAMES = ["王建国", "陈秀兰", "李伟", "赵鹏", "张晓明"]
 NUMERIC = {"amount", "shares"}
 

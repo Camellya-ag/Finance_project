@@ -2,7 +2,7 @@
 """图谱接口（API 2.10）：统计与客户可视化的权限、返回结构，以及 Neo4j 不可用时的 500。
 
 用已提交的种子账号登录（口令 Test@1234）：advisor_li / advisor_zhou 两位理财顾问、manager_sun 客户经理、
-risk_qian 风控专员、admin 管理员、customer_b 客户。需要真实 Neo4j 的用例在连不上时 skip。
+risk_qian 风控专员、admin 管理员、chenxiulan 客户。需要真实 Neo4j 的用例在连不上时 skip。
 """
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ async def test_stats_api_matches_cypher(client, redis_clean, graph_client, impor
         ("manager_sun", 200),
         ("risk_qian", 200),
         ("admin", 200),
-        ("customer_b", 403),
+        ("chenxiulan", 403),
     ],
 )
 async def test_stats_permission(client, redis_clean, graph_client, imported_graph, username, status):
@@ -104,14 +104,14 @@ async def test_visualization_advisor_other_customer_forbidden(client, redis_clea
 
 async def test_visualization_other_roles(client, redis_clean, db_session, graph_client, imported_graph):
     cid = await _customer_of(db_session, "advisor_li")
-    for username, status in (("risk_qian", 200), ("admin", 200), ("manager_sun", 403), ("customer_b", 403)):
+    for username, status in (("risk_qian", 200), ("admin", 200), ("manager_sun", 403), ("chenxiulan", 403)):
         resp = await client.get(f"/api/graph/visualization/{cid}", headers=await _headers(client, username))
         assert resp.status_code == status, (username, resp.text)
 
 
 async def test_visualization_customer_cannot_view_self(client, redis_clean, db_session, graph_client, imported_graph):
     own = (await db_session.execute(text("select id from sys_user where username = 'customer_b'"))).scalar()
-    resp = await client.get(f"/api/graph/visualization/{own}", headers=await _headers(client, "customer_b"))
+    resp = await client.get(f"/api/graph/visualization/{own}", headers=await _headers(client, "chenxiulan"))
     assert resp.status_code == 403
 
 

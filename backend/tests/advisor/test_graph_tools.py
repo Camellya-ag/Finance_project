@@ -106,11 +106,13 @@ async def test_industry_distribution_matches_hand_written_cypher(graph_client, s
 
 
 # -- 通用查询 -----------------------------------------------------------------------
-async def test_graph_query_common_holdings_matches_cypher(graph_client, seed):
-    resp = await GraphQueryTool().run(req(GraphQueryTool, query="common_holdings", a=seed.customer_a, b=seed.customer_b))
+async def test_graph_query_common_holdings_matches_cypher(graph_client, db_session, seed):
+    # 王建国与陈秀兰没有共同持仓（OQ-50 后改用张晓明与陈秀兰）
+    zxm = seed.users["zhangxiaoming"].id
+    resp = await GraphQueryTool().run(req(GraphQueryTool, query="common_holdings", a=zxm, b=seed.customer_b))
     cypher = await graph_client.read(
         "MATCH (:Customer {customer_id:$a})-[:INVESTS_IN]->(p:Product)<-[:INVESTS_IN]-(:Customer {customer_id:$b}) RETURN p.product_name AS n",
-        a=seed.customer_a,
+        a=zxm,
         b=seed.customer_b,
     )
     assert [r["product_name"] for r in resp.result] == [r["n"] for r in cypher] and resp.result

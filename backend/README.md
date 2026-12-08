@@ -52,7 +52,7 @@ UV_PROJECT_ENVIRONMENT=.venv uv sync
 | `risk_qian` | 风控专员 |
 | `admin` | 管理员 |
 | `system` | 系统账号（禁用，不能登录） |
-| `zhangxiaoming`、`wangjianguo`、`chenxiulan`、`liwei`、`zhaopeng`、`customer_a`、`customer_b` | 样例客户 |
+| `zhangxiaoming`、`wangjianguo`、`chenxiulan`、`liwei`、`zhaopeng` | 样例客户（2026-12-08 起删除 customer_a/customer_b，保留原始账号，OQ-50） |
 
 种子数据可以重复执行，第二次不改任何行；演示前改过授权时，再跑一次 `scripts/seed_data.py` 即可恢复初始授权。
 
