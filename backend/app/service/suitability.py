@@ -324,3 +324,47 @@ class SuitabilityService:
                 data=res.model_dump(),
             )
         return res
+
+    @classmethod
+    async def effective_max_level(cls, customer_id: int, db: AsyncSession) -> dict[str, Any]:
+        """客户当前实际可买的最高产品风险等级（OQ-55：资格判断题共用矩阵口径，不复制规则）。
+
+        返回 {"max_level": str|None, "reason": str|None, "customer_level": str|None}：
+        - max_level 为 None 表示当前买不了任何产品，reason 说明原因（风评缺失/过期/年龄熔断）；
+        - reason 为 INCOME_ASSET_LIMIT 时 max_level 已被收入资产条款压低。
+        与 check 的第 2~5 步同一份矩阵逻辑，只是不针对具体产品。
+        """
+        matrix = get_matrix()
+        user = await db.get(SysUser, customer_id)
+        if user is None or user.user_type != "CUSTOMER":
+            raise NotFoundError("客户不存在")
+        profile = (
+            await db.execute(select(FinCustomerProfile).where(FinCustomerProfile.customer_id == customer_id))
+        ).scalar_one_or_none()
+        customer_level = profile.risk_level_code if profile is not None else None
+        base = {"max_level": None, "customer_level": customer_level}
+
+        if profile is None or not customer_level or profile.assessment_valid_until is None:
+            return {**base, "reason": ReasonCode.ASSESSMENT_MISSING}
+        today = today_bj()
+        if profile.assessment_valid_until < today:
+            return {**base, "reason": ReasonCode.ASSESSMENT_EXPIRED}
+        if user.birth_date is None:
+            return {**base, "reason": ReasonCode.MANUAL_REVIEW}
+        age = age_on(user.birth_date, today)
+        if age < matrix.age_min or age > matrix.age_max:
+            return {**base, "reason": ReasonCode.MANUAL_REVIEW}
+
+        matrix_max = matrix.max_product_level[customer_level]
+        allowed = matrix_max
+        income = profile.annual_income if profile.annual_income is not None else Decimal(0)
+        assets = profile.total_assets if profile.total_assets is not None else Decimal(0)
+        capped = income == 0 and assets < matrix.no_income_asset_below
+        if capped:
+            allowed = _cap(matrix_max, matrix.no_income_cap)
+        return {
+            "max_level": allowed,
+            "reason": ReasonCode.INCOME_ASSET_LIMIT if capped else None,
+            "customer_level": customer_level,
+            "matrix_max": matrix_max,
+        }

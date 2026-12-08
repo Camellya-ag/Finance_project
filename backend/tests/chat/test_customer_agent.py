@@ -573,6 +573,83 @@ async def test_risk_profile_staff_on_behalf_and_object_level(db_session, world, 
         await ask(world, db_session, "cust1", "他的风评有效期", customer_id=c2.id)  # 客户只能查本人
 
 
+# ---------------------------------------------------------------------------
+# 风险等级资格判断题（OQ-55 追加）："R4 我能买吗"要判断式回答，不是清单
+# ---------------------------------------------------------------------------
+async def test_level_eligibility_can_buy(db_session, world, llm, retriever):
+    llm.script({"能买": ("可购产品", 0.95)})
+    c1 = world.users["cust1"]
+    await _set_profile(db_session, c1, level="C4")
+    reply = await ask(world, db_session, "cust1", "R4 风险等级的产品我能买吗？")
+    assert reply.intent == "可购产品"
+    assert "purchasable" not in reply.extras  # 判断题不出清单
+    verdict = reply.extras["eligibility"]
+    assert verdict["asked_level"] == "R4" and verdict["max_level"] == "R4"
+    assert "可以。" in reply.reply and "R1 至 R4" in reply.reply
+    assert retriever.calls == [] and llm.main.generate_calls == []  # 数据全部服务端算
+
+
+async def test_level_eligibility_cannot_buy(db_session, world, llm, retriever):
+    llm.script({"能买": ("可购产品", 0.95)})
+    c1 = world.users["cust1"]
+    await _set_profile(db_session, c1, level="C1")  # 只能 R1
+    reply = await ask(world, db_session, "cust1", "我能买 R4 吗？")
+    verdict = reply.extras["eligibility"]
+    assert verdict["asked_level"] == "R4" and verdict["max_level"] == "R1"
+    assert "不可以。" in reply.reply and "最高可购买 R1" in reply.reply
+
+
+async def test_level_eligibility_expired_assessment(db_session, world, llm, retriever):
+    llm.script({"能买": ("可购产品", 0.95)})
+    c1 = world.users["cust1"]
+    await _set_profile(db_session, c1, level="C4", valid_days=-5)
+    reply = await ask(world, db_session, "cust1", "R2 的产品我能买吗？")
+    assert reply.extras["eligibility"]["max_level"] is None
+    assert "已过期" in reply.reply
+
+
+async def test_level_eligibility_income_asset_cap(db_session, world, llm, retriever):
+    llm.script({"能买": ("可购产品", 0.95)})
+    c1 = world.users["cust1"]
+    # 无收入低资产：C4 被压到 R2（矩阵 no_income_low_asset.cap）
+    await _set_profile(db_session, c1, level="C4", income="0", assets="5000")
+    reply = await ask(world, db_session, "cust1", "R4 风险等级的产品我能买吗？")
+    assert "不可以。" in reply.reply and "最高可购买 R2" in reply.reply
+    assert "按测评等级本来可到 R4" in reply.reply  # 压低说明如实告知
+
+
+async def test_level_eligibility_followup_variant(db_session, world, llm, retriever):
+    # 「R5 的产品呢？」承接式追问（省略判定动词）同样走判断式回答
+    llm.script({"产品呢": ("可购产品", 0.95)})
+    c1 = world.users["cust1"]
+    await _set_profile(db_session, c1, level="C3")
+    reply = await ask(world, db_session, "cust1", "R5 的产品呢？")
+    assert reply.extras["eligibility"]["asked_level"] == "R5"
+    assert "不可以。" in reply.reply
+
+
+async def test_level_eligibility_staff_delegate_voice(db_session, world, llm, retriever):
+    # 员工代查：称谓用"该客户"而不是"您"（OQ-55 追加：判断式回答与数据意图统一口吻）
+    llm.script({"他能买": ("可购产品", 0.95)})
+    c1 = world.users["cust1"]
+    await _set_profile(db_session, c1, level="C3")
+    reply = await ask(world, db_session, "advisor1", "他能买 R4 吗？", customer_id=c1.id)
+    assert reply.extras["eligibility"]["asked_level"] == "R4"
+    assert "该客户的风险测评为 C3" in reply.reply
+    assert "您的风险测评" not in reply.reply
+
+
+async def test_level_eligibility_filter_phrase_not_hijacked(db_session, world, llm, retriever):
+    # 「R4 以内的产品有哪些」是过滤问法，不能被判成判断题——仍然出清单
+    llm.script({"有哪些": ("可购产品", 0.95)})
+    c1 = world.users["cust1"]
+    await _set_profile(db_session, c1, level="C5")
+    await _seed_products(db_session)
+    reply = await ask(world, db_session, "cust1", "R4 以内的产品有哪些？")
+    assert "eligibility" not in reply.extras
+    assert isinstance(reply.extras["purchasable"], list)
+
+
 # -- 能力上限：只读 ------------------------------------------------------------
 async def test_write_request_via_customer_agent_is_denied_for_staff_and_customers(db_session, world, llm, retriever):
     llm.script({"帮客户申购": ("业务办理", 0.97), "我要申购": ("业务办理", 0.97)})

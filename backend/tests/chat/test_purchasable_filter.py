@@ -108,3 +108,47 @@ def test_combined_filters_are_and():
     ]
     out = apply_constraints(products, parse_constraints("一年以内5万以内的债券基金"))
     assert [p.id for p in out] == [1]
+
+
+# ---------------------------------------------------------------------------
+# 风险等级资格判断题解析（OQ-55 追加）："R4 我能买吗"是判断不是过滤
+# ---------------------------------------------------------------------------
+from app.service.purchasable_filter import parse_level_eligibility  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    ("text", "expect"),
+    [
+        ("R4 风险等级的产品我能买吗", "R4"),
+        ("我能买 R4 吗", "R4"),
+        ("R5 的产品呢，我能买吗", "R5"),
+        ("R5 的产品呢？", "R5"),  # 承接式追问，省略判定动词
+        ("R4 呢？", "R4"),
+        ("我的 R4 呢？", "R4"),
+        ("我可以购买R3级产品吗", "R3"),
+        ("R2 风险的产品适合我吗", "R2"),
+    ],
+)
+def test_eligibility_positive(text, expect):
+    assert parse_level_eligibility(text) == expect
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "R4 以内的产品有哪些",  # 过滤问法，不是判断题
+        "R3 以下能买什么",  # 过滤+列举
+        "有什么产品推荐",  # 无关
+        "债券基金有哪些",  # 类型列举
+        "",  # 空
+    ],
+)
+def test_eligibility_negative(text):
+    assert parse_level_eligibility(text) is None
+
+
+def test_eligibility_and_filter_exclusive():
+    # 判断题不应当同时被解析成风险过滤——"R4 风险等级的产品我能买吗"不带"以内"，
+    # parse_constraints 本来就不匹配，双重保险验证两个解析器不抢话
+    assert parse_constraints("R4 风险等级的产品我能买吗").max_risk_level is None
+    assert parse_level_eligibility("R4 以内的产品我能买吗") is None  # 带"以内"算过滤

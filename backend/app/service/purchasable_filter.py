@@ -235,3 +235,52 @@ def apply_constraints(products: list[Any], constraints: PurchasableConstraints) 
 
         out.sort(key=_fee_key)
     return out
+
+
+# ---------------------------------------------------------------------------
+# 风险等级资格判断题（OQ-55 追加）：「R4 风险等级的产品我能买吗」是"能不能"的判断，
+# 不是"有哪些"的列举——命中时不走清单话术，由 customer_graph 生成判断式回答。
+# 与过滤问法的边界：
+# - 「R4 风险等级的产品我能买吗」「我能买 R4 吗」「R5 的呢」→ 判断题（本函数）
+# - 「R4 以内的产品有哪些」「R3 以下能买什么」→ 过滤请求（parse_constraints 的 max_risk_level）
+# 判定词出现（能买/可以买/能不能/可不可以/买不买/适合/能买吗）即判定题；省略动词的承接式追问
+# （「R5 的产品呢？」）也算，前提都是不沾"以内/以下/有哪些"等过滤词。
+# ---------------------------------------------------------------------------
+_LVL = r"[Rr]([1-5])\s*(?:级|风险|风险等级)?"
+_ELIGIBILITY_RE = re.compile(
+    rf"{_LVL}\s*(?:的)?(?:产品|基金|理财)?\s*(?:呢|啊|呀)?\s*[，,]?\s*(?:我|他|她|客户)?\s*(能买|可以买|能购买|可以购买|能不能买|可不可以买|买不买|能买吗|适合我买|适合)"
+    rf"|(?:我|他|她|客户)\s*(能买|可以买|能购买|可以购买|能不能买|可不可以买)\s*{_LVL}"
+)
+# 承接式追问：「R5 的产品呢？」「R4 呢」——省略判定动词但带追问语气词，且句中有"我"才认，
+# 避免"R4 的产品"这类陈述被误判。过滤词（以内/有哪些）仍由外层 _FILTER_HINTS 先挡掉。
+_ELIGIBILITY_FOLLOWUP_RE = re.compile(
+    rf"{_LVL}\s*(?:的)?(?:产品|基金|理财)?\s*(?:呢|啊|呀)\s*[？?]?\s*$"
+    rf"|我[^。\n]{{0,20}}[，,]?\s*{_LVL}\s*(?:的)?(?:产品|基金|理财)?\s*(?:呢|啊|呀)\s*[？?]?\s*$"
+)
+_FILTER_HINTS = ("以内", "之内", "以下", "以里", "有哪些", "有什么", "哪些", "推荐")
+
+
+def parse_level_eligibility(message: str) -> str | None:
+    """判断题解析：返回用户询问的风险等级（如 "R4"），不是判断题返回 None。
+
+    纯规则、保守优先：带过滤语义的（"以内""有哪些"）一律不算判断题，避免抢走过滤问法。
+    """
+    if not message:
+        return None
+    if any(hint in message for hint in _FILTER_HINTS):
+        return None
+    hit = _ELIGIBILITY_RE.search(message)
+    if hit:
+        # 分支一：组1=等级数字、组2=动词；分支二：组3=动词、组4=等级数字
+        level_num = hit.group(1) or hit.group(4)
+        if level_num:
+            return f"R{level_num}"
+        return None
+    # 承接式追问：「R5 的产品呢？」「我的 R4 呢」——省略判定动词的追问语气。
+    # 判错代价低（判断式回答如实告知能/不能，不会泄露清单），故不要求句中必有"我"。
+    followup = _ELIGIBILITY_FOLLOWUP_RE.search(message)
+    if followup:
+        level_num = followup.group(1) or followup.group(2)
+        if level_num:
+            return f"R{level_num}"
+    return None

@@ -42,7 +42,7 @@ from app.ai.workflows.base_graph import AgentGraphState, AgentRun
 from app.core.exceptions import ForbiddenError
 from app.model.entities import FinCustomerProfile, FinHoldings, FinProduct, FinTransaction
 from app.service.events import publish_event  # noqa: F401 - 供旧事件测试替换发布端
-from app.service.purchasable_filter import apply_constraints, parse_constraints
+from app.service.purchasable_filter import apply_constraints, parse_constraints, parse_level_eligibility
 
 FALLBACK_TEXT = "抱歉，我暂时无法回答这个问题。建议您拨打客服热线 400-XXX-XXXX 咨询人工客服。"
 HANDOFF_TEXT = "人工客服需要您主动联系，我这边无法为您转接。请拨打客服热线 400-XXX-XXXX，由人工客服为您处理。"
@@ -436,6 +436,63 @@ async def risk_profile(state: AgentGraphState, runtime: Runtime[AgentRun]) -> di
     }
 
 
+async def _answer_level_eligibility(ctx: Any, target: int, asked_level: str) -> HandlerResult:
+    """风险等级资格判断题的回答（OQ-55 追加）："R4 的产品我能买吗"是判断题。
+
+    能/不能与依据全部由服务端数据算出：客户风评等级、矩阵允许上限（含收入资产压低、
+    年龄熔断、风评过期）走 SuitabilityService.effective_max_level，与下单判定同一份矩阵逻辑。
+    """
+    from app.model.enums import risk_rank
+    from app.service.suitability import ReasonCode, SuitabilityService
+
+    verdict = await SuitabilityService.effective_max_level(target, ctx.db)
+    customer_level = verdict.get("customer_level")
+    max_level = verdict.get("max_level")
+    extras = {
+        "fallback": False,
+        "sources": [],
+        "eligibility": {
+            "asked_level": asked_level,
+            "customer_level": customer_level,
+            "max_level": max_level,
+        },
+    }
+
+    # 称谓口径：客户本人问用"您"，员工代查用"该客户"——与持仓查询等数据意图的统一口吻一致
+    self_view = bool(ctx.principal.is_customer)
+    you = "您" if self_view else "该客户"
+    your = "您的" if self_view else "该客户的"
+
+    if max_level is None:
+        reason = verdict.get("reason")
+        if reason == ReasonCode.ASSESSMENT_MISSING:
+            text = f"{you}还没有完成风险测评，暂时无法判断能购买哪些风险等级的产品。请先完成风险测评问卷。"
+        elif reason == ReasonCode.ASSESSMENT_EXPIRED:
+            text = f"{your}风险测评已过期，暂时无法购买任何产品。请重新完成风险测评后再试。"
+        else:
+            text = f"{your}账户当前需要人工审核，暂时无法线上判断可购买的产品等级，请联系客户经理。"
+        return HandlerResult(text=text, suggestions=SUGGESTIONS["可购产品"], extras=extras)
+
+    can_buy = risk_rank(asked_level) <= risk_rank(max_level)
+    level_text = customer_level or "未知"
+    matrix_max = verdict.get("matrix_max") or max_level
+    range_text = "R1" if max_level == "R1" else f"R1 至 {max_level}"
+    if can_buy:
+        text = (
+            f"可以。{your}风险测评为 {level_text}，按照适当性规则可购买 {range_text} 风险等级的产品，"
+            f"{asked_level} 在可购买范围内。"
+        )
+    else:
+        text = (
+            f"不可以。{your}风险测评为 {level_text}，按照适当性规则最高可购买 {max_level} 风险等级的产品，"
+            f"{asked_level} 超出了可购买范围。"
+        )
+    if verdict.get("reason") == ReasonCode.INCOME_ASSET_LIMIT and matrix_max != max_level:
+        text += f"（注：按测评等级本来可到 {matrix_max}，因收入与资产情况上限调整为 {max_level}。）"
+    text += "如需调整风险测评结果或了解详情，请联系理财顾问或客户经理。"
+    return HandlerResult(text=text, suggestions=SUGGESTIONS["可购产品"], extras=extras)
+
+
 async def purchasable(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
     """可购产品：按客户风评等级过滤在售产品，已持有的打标。不走知识库，产品名、数字全部由服务端算出。
 
@@ -451,6 +508,12 @@ async def purchasable(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dic
     target = _checked_target(ctx)
     if target is None:
         return {"result": HandlerResult(text=NEED_CUSTOMER_TEXT, extras={"fallback": False, "sources": []})}
+
+    # 资格判断题（OQ-55 追加）：「R4 风险等级的产品我能买吗」要判断式回答，不是清单。
+    # 等级上限与客户画像全部走 SuitabilityService 同一份矩阵逻辑，不复制规则。
+    asked_level = parse_level_eligibility(ctx.message)
+    if asked_level is not None:
+        return {"result": await _answer_level_eligibility(ctx, target, asked_level)}
 
     constraints = parse_constraints(ctx.message)
 
