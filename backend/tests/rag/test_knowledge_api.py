@@ -222,7 +222,8 @@ async def test_customer_search_also_hides_internal_in_degraded_mode(rag_client, 
     staff = await headers(rag_client, "advisor1")
     resp = (await rag_client.post("/api/knowledge/search", headers=staff, json={"query": "新员工入职第一天"})).json()
     assert resp["code"] == 200 and resp["data"]["degraded"] == ["milvus"]
-    assert resp["data"]["results"][0]["score"] is None
+    # OQ-47：关键词命中按"命中词覆盖率"给 0–1 相对相关度（与向量分不同源，仅供展示排序），不再是 None
+    assert 0 < resp["data"]["results"][0]["score"] <= 1
 
 
 async def test_degraded_when_embedding_fails(rag_client, admin_h, embedder):

@@ -85,6 +85,10 @@ from app.ai.memory.short_term import write_archive_row
 from app.ai.tracing import trace_span
 from app.core.mask import mask_text
 from app.core.security.policy import authorize
+from app.service.memory_loop import run_extraction_pass
+
+# 后台抽取任务的强引用集合：防止任务被 GC 提前回收（OQ-52）
+_EXTRACTION_TASKS: set[asyncio.Task] = set()
 
 if TYPE_CHECKING:
     from langgraph.graph.state import CompiledStateGraph
@@ -193,6 +197,30 @@ async def recall(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[str
     mem = ctx.agent.memory
     ctx.history = await mem.recall(ctx.request.session_id)
     ctx.turn_no = await mem.next_turn(ctx.request.session_id)
+    # 长期记忆召回（OQ-52）：只对声明 memory_recall 的 Agent 启用；按"被咨询客户"取记忆，
+    # 场景键取自 weights.yaml memory_rerank（中文键，见 app/service/memory_scene.py 的映射）。
+    # 任何失败都降级为空记忆继续对话——记忆是增强信息，不能阻塞主链路。
+    if ctx.agent.memory_recall:
+        from app.service.memory_loop import recall_memories, touch_recall_counts
+        from app.service.memory_scene import scene_for_agent
+
+        customer_id = ctx.request.customer_id or ctx.principal.customer_id
+        try:
+            block, adopted = await recall_memories(ctx.db, customer_id, scene_for_agent(ctx.agent.name))
+            ctx.memory_block = block
+            ctx.memory_units_recalled = adopted
+            ctx.memory_customer_id = customer_id if adopted else None
+            if adopted and customer_id is not None:
+                await touch_recall_counts(ctx.db, customer_id, adopted)
+        except Exception:  # noqa: BLE001 - 召回失败降级为空记忆，不阻断对话
+            import logging
+
+            logging.getLogger("app.memory_loop").warning("长期记忆召回失败，降级为空记忆", exc_info=True)
+            ctx.add_degraded("memory_recall")
+            try:
+                await ctx.db.rollback()
+            except Exception as rb_exc:  # noqa: BLE001 - 回滚失败也只降级，不阻断对话
+                logging.getLogger("app.memory_loop").debug("记忆召回失败后的会话回滚也失败: %s", type(rb_exc).__name__)
     return {}
 
 
@@ -319,7 +347,37 @@ async def archive_assistant_node(state: AgentGraphState, runtime: Runtime[AgentR
 
 async def publish(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
     await publish_reply(runtime.context)
+    _schedule_memory_extraction(runtime.context)
     return {}
+
+
+def _schedule_memory_extraction(run: AgentRun) -> None:
+    """记忆自动抽取的触发（OQ-52）：fire-and-forget 后台任务，不等待、不阻塞对话。
+
+    触发口径：
+    - 只对声明 memory_extraction 的 Agent（客服/投顾）；
+    - 必须有确定归属的客户对象（被咨询客户，含员工代查）且本轮有助手回复文本；
+    - clarify 轮（意图低置信追问）也抽取——客户在追问答复里同样可能自述偏好，是否
+      有内容可抽由抽取提示词的"没有可抽取内容输出空"兜底；
+    - 抽取失败、画像不存在、并发冲突都在 service 层降级，不影响这里。
+    """
+    ctx = run.ctx
+    if not ctx.agent.memory_extraction or not run.final_text:
+        return
+    customer_id = ctx.request.customer_id or ctx.principal.customer_id
+    if customer_id is None or not ctx.message.strip():
+        return
+    history = [{"role": m["role"], "content": m["content"]} for m in ctx.history[-6:]]
+    task = asyncio.create_task(
+        run_extraction_pass(
+            customer_id=customer_id,
+            user_message=ctx.message,
+            assistant_text=run.final_text,
+            history=history,
+        )
+    )
+    _EXTRACTION_TASKS.add(task)
+    task.add_done_callback(_EXTRACTION_TASKS.discard)
 
 
 # ---------------------------------------------------------------------------

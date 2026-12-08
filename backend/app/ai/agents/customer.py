@@ -109,6 +109,9 @@ class CustomerAgent(AgentBase):
     entry_permission: ClassVar[str] = "chat.customer"
     capabilities: ClassVar[frozenset[str]] = frozenset({"chat.customer", "profile.view", "transaction.view"})
     fallback_text: ClassVar[str] = FALLBACK_TEXT
+    # 记忆闭环（OQ-52）：召回长期记忆注入生成提示词 + 对话后自动抽取
+    memory_recall: ClassVar[bool] = True
+    memory_extraction: ClassVar[bool] = True
 
     # -- 钩子 -------------------------------------------------------------------
     def _scenario_name(self) -> str:

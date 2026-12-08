@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_redis, get_sessionmaker
 from app.model.entities import FinCustomerProfile
-from app.service.confidence import base_confidence, unit_age_days
+from app.service.confidence import base_confidence, base_confidence_detail, unit_age_days
 
 logger = logging.getLogger("app.calibration")
 
@@ -87,6 +87,15 @@ def recalculate_units(
             ),
             4,
         )
+        # 计算过程明细随单元落库（需求 §6.4.1 calc_detail 出参，OQ-52）：
+        # 重算是唯一重算置信分的入口，明细与分数同源，审计"分数怎么来的"不用重算。
+        detail = base_confidence_detail(
+            str(unit.get("source", "默认值")),
+            age_days=unit_age_days(unit, now=now_dt),
+            evidence_count=int(unit.get("evidence_count") or 0),
+            conflict_count=int(unit.get("conflict_count") or 0),
+        )["calc_detail"]
+        new_unit["calc_detail"] = detail
         recalculated += 1
         if unit.get("status") == "active":
             valid_until = _parse_date(unit.get("valid_until"))

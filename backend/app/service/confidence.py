@@ -72,11 +72,39 @@ def time_decay(age_days: int) -> float:
     return max(0.0, 1.0 - (max(age_days, 0) / DAYS_PER_YEAR) * ANNUAL_DECAY_RATE)
 
 
+def base_confidence_detail(
+    source: str, age_days: int = 0, evidence_count: int = 0, conflict_count: int = 0
+) -> dict[str, Any]:
+    """基础置信分 + 计算过程明细（需求 §6.4.1 BaseConfidenceCalc 的 calc_detail 出参，OQ-52 补齐）。
+
+    返回 {"base_confidence": float, "calc_detail": {...}}；calc_detail 含来源初值、证据增益、
+    冲突惩罚、时间衰减、计龄天数与钳制前原始分，便于审计"这个分数是怎么算出来的"。
+    """
+    initial = source_initial(source)
+    gain, penalty = gain_penalty(evidence_count, conflict_count)
+    decay = time_decay(age_days)
+    raw = (initial + gain - penalty) * decay
+    score = max(0.0, min(1.0, raw))
+    return {
+        "base_confidence": score,
+        "calc_detail": {
+            "source": source,
+            "source_initial": initial,
+            "evidence_count": max(evidence_count, 0),
+            "gain": gain,
+            "conflict_count": max(conflict_count, 0),
+            "penalty": penalty,
+            "age_days": max(age_days, 0),
+            "decay": decay,
+            "raw_score": round(raw, 6),
+            "clamped": score != raw,
+        },
+    }
+
+
 def base_confidence(source: str, age_days: int = 0, evidence_count: int = 0, conflict_count: int = 0) -> float:
     """基础置信分 = (来源初值 + 证据增益 − 冲突惩罚) × 时间衰减，钳制到 [0, 1]（FR-703）。"""
-    gain, penalty = gain_penalty(evidence_count, conflict_count)
-    score = (source_initial(source) + gain - penalty) * time_decay(age_days)
-    return max(0.0, min(1.0, score))
+    return base_confidence_detail(source, age_days, evidence_count, conflict_count)["base_confidence"]
 
 
 # ---------------------------------------------------------------------------

@@ -150,4 +150,8 @@ async def test_real_retriever_hit_threshold_scope_and_degrade(seeded, db_session
 
     mem_store.fail = True
     degraded = await r.ainvoke("基金申购后多久确认")
-    assert degraded and all(d.metadata["degraded"] == ["milvus"] and d.metadata["score"] is None for d in degraded)
+    # OQ-47：关键词降级命中的 score 是命中词覆盖率的 0–1 相对相关度（与向量分不同源），不再是 None
+    assert degraded and all(
+        d.metadata["degraded"] == ["milvus"] and isinstance(d.metadata["score"], float) and 0 < d.metadata["score"] <= 1
+        for d in degraded
+    )

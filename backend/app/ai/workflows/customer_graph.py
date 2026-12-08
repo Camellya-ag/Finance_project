@@ -130,6 +130,14 @@ def _unique_sources(refs: list[dict[str, Any]]) -> list[str]:
     return list(dict.fromkeys(r["source"] for r in refs))
 
 
+def _memory_section(ctx: AgentContext) -> str:
+    """客户长期记忆分节（OQ-52）：recall 节点已把重排后的记忆放在 ctx.memory_block，
+    这里只做包装；没有记忆时返回空串，提示词里就不出现这个分节。"""
+    if not ctx.memory_block:
+        return ""
+    return f"【客户长期记忆】\n{ctx.memory_block}"
+
+
 def _note_backup(ctx: AgentContext) -> RunnableLambda:
     """放在 chat_model 之后的透传环节：这次用了备用模型就记 llm_backup。"""
 
@@ -166,6 +174,9 @@ async def _generate(
     intent: str,
     check_fallback: bool = False,
 ) -> HandlerResult:
+    # 记忆分节缺省为空串（OQ-52）：调用方不传 memory 时模板也能渲染，
+    # 测试里用 SimpleNamespace 伪造的 ctx 没有 memory_block 属性，getattr 兜底。
+    variables.setdefault("memory", _memory_section(ctx) if hasattr(ctx, "memory_block") else "")
     model = ctx.llm.chat_model(masker=ctx.masker)  # 主备切换、1/2/4 秒重试、占位符脱敏与还原都在这里面
     extras = {"fallback": False, "sources": refs}
     suggestions = SUGGESTIONS.get(intent, [])
@@ -225,6 +236,7 @@ async def _answer_knowledge(ctx: AgentContext, collection: CollectionName) -> Ha
         "references": _format_docs(docs),
         "history": history_as_messages(ctx.history),
         "question": ctx.message,
+        "memory": _memory_section(ctx),
     }
     return await _generate(
         ctx, prompts.KNOWLEDGE_PROMPT, variables, suffix=suffix, refs=refs, intent=ctx.intent.name, check_fallback=True
@@ -243,7 +255,11 @@ def _knowledge_node(collection: CollectionName):  # noqa: ANN202 - 返回 LangGr
 # ---------------------------------------------------------------------------
 async def chitchat(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
     ctx = runtime.context.ctx
-    variables = {"history": history_as_messages(ctx.history, _CHITCHAT_HISTORY), "question": ctx.message}
+    variables = {
+        "history": history_as_messages(ctx.history, _CHITCHAT_HISTORY),
+        "question": ctx.message,
+        "memory": _memory_section(ctx),
+    }
     return {"result": await _generate(ctx, prompts.CHITCHAT_PROMPT, variables, suffix="", refs=[], intent="闲聊")}
 
 

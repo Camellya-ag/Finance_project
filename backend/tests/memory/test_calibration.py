@@ -53,6 +53,12 @@ async def test_recalculate_updates_confidence_and_counts(db_session, world):
     assert profile.memory_units[0]["confidence"] == pytest.approx(0.56, abs=0.01)
     # confidence_score：active 标签 confidence 的算术平均，两位小数（表设计 3.2）
     assert float(profile.confidence_score) == pytest.approx(round(profile.memory_units[0]["confidence"], 2), abs=0.01)
+    # calc_detail（需求 §6.4.1，OQ-52）：重算后明细随单元落库，与分数同源
+    detail = profile.memory_units[0]["calc_detail"]
+    assert detail["source"] == "AI对话提取" and detail["source_initial"] == 0.6
+    assert detail["gain"] == pytest.approx(0.2) and detail["penalty"] == pytest.approx(0.1)
+    assert detail["age_days"] == pytest.approx(365, abs=1)
+    assert detail["decay"] == pytest.approx(0.8, abs=0.01)
 
 
 async def test_expired_units_marked_archived(db_session, world):

@@ -133,6 +133,11 @@ class AgentContext:
     degraded: list[str] = field(default_factory=list)
     tracer: TraceRecorder | None = None
     masker: PlaceholderMasker = field(default_factory=PlaceholderMasker)  # 每个请求一个，不落盘
+    # 长期记忆召回的产出（OQ-52）：memory_block 是注入提示词的文本块，memory_units_recalled
+    # 是被采用的记忆单元（含 final_score），召回失败时 memory_recall_failed 置真并降级为空。
+    memory_block: str = ""
+    memory_units_recalled: list[dict[str, Any]] = field(default_factory=list)
+    memory_customer_id: int | None = None
 
     @property
     def principal(self) -> Principal:
@@ -160,6 +165,11 @@ class AgentBase(ABC):
     entry_permission: ClassVar[str]  # 进入对话的权限码，如 chat.customer（路由层做角色级判定）
     capabilities: ClassVar[frozenset[str]] = frozenset()  # 能力上限（权限码集合）
     fallback_text: ClassVar[str] = ""  # LLM 主备都失败时的兜底话术
+    # 记忆闭环开关（OQ-52）：默认关，客服/投顾显式打开。
+    # memory_recall：recall 节点顺带召回长期记忆（场景重排后放 ctx.memory_block / ctx.memory_units_recalled）
+    # memory_extraction：publish 节点后异步触发自动抽取（后台任务，绝不阻塞对话）
+    memory_recall: ClassVar[bool] = False
+    memory_extraction: ClassVar[bool] = False
 
     def __init__(self, llm: LLMClient | None = None, memory: ShortTermMemory | None = None) -> None:
         self._llm = llm

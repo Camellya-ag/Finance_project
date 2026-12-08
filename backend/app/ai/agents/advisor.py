@@ -57,6 +57,9 @@ class AdvisorAgent(AgentBase):
         {"chat.advisor", "product.recommend", "graph.view", "profile.view"}
     )
     fallback_text: ClassVar[str] = FALLBACK_TEXT
+    # 记忆闭环（OQ-52）：召回被咨询客户的长期记忆注入生成提示词 + 对话后自动抽取
+    memory_recall: ClassVar[bool] = True
+    memory_extraction: ClassVar[bool] = True
 
     def __init__(self, llm=None, memory=None, graph_client: Neo4jClient | None = None) -> None:
         super().__init__(llm, memory)

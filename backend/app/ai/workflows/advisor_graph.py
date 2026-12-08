@@ -180,6 +180,14 @@ def _risk_text(profile: FinCustomerProfile | None) -> str:
     return f"{profile.risk_level or ''}（{profile.risk_level_code}）"
 
 
+def _memory_var(ctx: AgentContext) -> str:
+    """客户长期记忆分节（OQ-52）：recall 节点已按"被咨询客户"召回重排好的记忆，
+    没有时返回空串，提示词里不出现这个分节。"""
+    if not ctx.memory_block:
+        return ""
+    return f"【客户长期记忆】\n{ctx.memory_block}"
+
+
 async def _holdings_rows(ctx: AgentContext, customer_id: int):
     stmt = (
         select(FinHoldings, FinProduct)
@@ -294,6 +302,7 @@ async def recommend_node(state: AdvisorState, runtime: Runtime[AgentRun]) -> dic
         "risk_level": _risk_text(profile),
         "extra": "说明：" + "；".join(notes) if notes else "",
         "recommendations": "\n".join(lines),
+        "memory": _memory_var(ctx),
     }
     return {"answer": AnswerDraft("产品推荐", prompt_vars, names, extras)}
 
@@ -362,6 +371,7 @@ async def holdings_node(state: AdvisorState, runtime: Runtime[AgentRun]) -> dict
         "holdings": "\n".join(holding_lines),
         "industry": industry_text,
         "notice": notice,
+        "memory": _memory_var(ctx),
     }
     return {"answer": AnswerDraft("持仓分析", prompt_vars, names, extras)}
 
@@ -397,6 +407,7 @@ async def allocation_node(state: AdvisorState, runtime: Runtime[AgentRun]) -> di
         "risk_level": _risk_text(profile) + notes,
         "allocation": "\n".join(f"- {k} {v}%" for k, v in ratios.items()),
         "current": current,
+        "memory": _memory_var(ctx),
     }
     return {"answer": AnswerDraft("资产配置", prompt_vars, names, extras)}
 

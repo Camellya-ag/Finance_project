@@ -93,15 +93,29 @@ def normalize_extraction(item: dict[str, Any]) -> ExtractedTag | None:
     )
 
 
-async def extract_tags(dialogue_text: str) -> list[ExtractedTag]:
-    """从对话文本抽取标签。LLM 失败或输出不可解析时返回空列表（降级，不阻断主流程）。"""
+async def extract_tags(
+    dialogue_text: str,
+    *,
+    masker: Any = None,
+    customer_names: tuple[str, ...] | list[str] = (),
+) -> list[ExtractedTag]:
+    """从对话文本抽取标签。LLM 失败或输出不可解析时返回空列表（降级，不阻断主流程）。
+
+    masker / customer_names（OQ-52）：送外部 LLM 前姓名必须换占位符，与对话主链路同口径。
+    调用方传入的 masker 与本轮对话共用一套编号，返回内容里的占位符由客户端自动还原。
+    """
     if not dialogue_text or not dialogue_text.strip():
         return []
     from app.ai.llm.client import get_llm_client
 
     messages = [{"role": "user", "content": _EXTRACT_PROMPT + dialogue_text.strip()}]
     try:
-        data, _res = await get_llm_client().chat_json(messages)
+        kw: dict[str, Any] = {}
+        if masker is not None:
+            kw["masker"] = masker
+        if customer_names:
+            kw["customer_names"] = customer_names
+        data, _res = await get_llm_client().chat_json(messages, **kw)
     except Exception as exc:  # noqa: BLE001 - 降级路径：任何失败都不阻断画像写入
         logger.warning("标签抽取失败，按空结果降级: %s", type(exc).__name__)
         return []

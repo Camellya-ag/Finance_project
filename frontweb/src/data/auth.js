@@ -6,6 +6,7 @@ export const DEFAULT_PASSWORD = 'Test@1234'
 export const LIVE_ACCOUNTS = [
   { username: 'wangjianguo', name: '王建国', title: '客户 · 钻石 · C4', initials: '王' },
   { username: 'chenxiulan', name: '陈秀兰', title: '客户 · 普通 · C1', initials: '陈' },
+  { username: 'atong', name: '阿通', title: '客户 · 普通 · 未风评', initials: '阿' },
   { username: 'advisor_li', name: '李明哲', title: '理财顾问', initials: '李' },
   { username: 'advisor_zhou', name: '周雨桐', title: '理财顾问', initials: '周' },
   { username: 'manager_sun', name: '孙浩然', title: '客户经理', initials: '孙' },

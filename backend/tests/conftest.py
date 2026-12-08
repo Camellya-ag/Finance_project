@@ -70,6 +70,24 @@ async def redis_clean():
     await _clear()
 
 
+@pytest.fixture(autouse=True)
+def _no_background_extraction(monkeypatch):
+    """记忆自动抽取的任务体（OQ-52）在所有测试里换成记录器：真任务开的是独立会话，
+    不受 db_session 回滚保护，真跑会污染库里专用测试账号的画像；
+    而且任务异步完成后 LLM 夹具可能已卸载，行为不可控。
+    触发编排（_schedule_memory_extraction 的归属与门槛判断）照常执行，
+    调用参数记录在 base_graph._extraction_calls，测试可断言。"""
+    from app.ai.workflows import base_graph
+
+    calls: list[dict] = []
+
+    async def _record(**kwargs):
+        calls.append(kwargs)
+
+    base_graph._extraction_calls = calls  # type: ignore[attr-defined]
+    monkeypatch.setattr(base_graph, "run_extraction_pass", _record)
+
+
 class World:
     """在回滚事务里造的一组用户：6 种角色各若干，以及带归属的客户。"""
 
