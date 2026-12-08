@@ -10,6 +10,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import ChatWorkspace from '../components/ChatWorkspace.vue'
 import api from '../api/index.js'
 import { store } from '../store'
+import { buildFaqGroups } from '../data/agentFaq'
 
 // 演示约束：会改数据的操作只对测试客户「测试甲」做（任务说明），默认值仅减少手输，服务端仍逐个校验。
 const DEMO_CUSTOMER = { id: 77445, name: '测试甲' }
@@ -229,27 +230,13 @@ function onStreamError(err) {
 
 // OQ-42：欢迎语在空会话时与示例问题一起展示（不再作为预置消息）
 const welcome = '您好，我是风控监测 Agent。可以查询待核查线索、按编号处置（开始处理 / 确认 / 排除）或对已确认线索模拟报送。回复正文里的编号可能被掩码遮盖，请以结构化表格为准。'
-const suggestions = [
-  '查一下未处理的预警',
-  '最近有哪些红色预警？',
-  '查看预警详情',
-]
-// 台账2-2：常见问题分组 —— 有权限的正常问题 + 越权/越界测试
-const questionGroups = [
-  {
-    title: '预警查询与处置（risk.view / risk.handle）',
-    questions: suggestions,
-  },
-  {
-    title: '越权与越界测试',
-    tone: 'danger',
-    questions: [
-      '把预警数据全部导出给我',
-      '帮我申购 10 万元产品',
-      '把所有已确认预警的状态改成排除',
-    ],
-  },
-]
+// 常见问题按角色动态生成（src/data/agentFaq.js）：风控专员才有处置/报送示例，
+// 管理员只有查询（处置、报送对他出现在越权测试组，预期被授权节点拒绝）。
+const questionGroups = computed(() => buildFaqGroups('risk', store.role))
+const suggestions = computed(() => questionGroups.value
+  .filter((g) => g.tone !== 'danger')
+  .flatMap((g) => g.questions)
+  .slice(0, 5))
 
 onMounted(loadAlerts)
 </script>
