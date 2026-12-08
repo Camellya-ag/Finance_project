@@ -8,12 +8,10 @@ import {
 } from 'lucide-vue-next'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import ChatWorkspace from '../components/ChatWorkspace.vue'
+import CustomerSelect from '../components/CustomerSelect.vue'
 import api from '../api/index.js'
 import { store } from '../store'
 import { buildFaqGroups } from '../data/agentFaq'
-
-// 演示约束：会改数据的操作只对测试客户「测试甲」做（任务说明），默认值仅减少手输，服务端仍逐个校验。
-const DEMO_CUSTOMER = { id: 77445, name: '测试甲' }
 
 const LEVEL_TAG = { red: 'danger', yellow: 'warning', blue: 'primary' }
 const LEVEL_LABEL = { red: '红', yellow: '黄', blue: '蓝' }
@@ -159,8 +157,10 @@ function report() {
 }
 
 // ---------- 提交监测 ----------
+// 提交对象不限定特定客户：权限与归属由服务端校验（risk.monitor + 对象级授权），
+// 客户用 CustomerSelect 下拉选择，接口不可用时退回手输编号。
 const monitorForm = ref({
-  customer_id: String(DEMO_CUSTOMER.id),
+  customer_id: '',
   transaction_type: '转账',
   direction: '转出',
   amount: '',
@@ -252,95 +252,6 @@ onMounted(loadAlerts)
     </el-page-header>
     <div class="mb-16"><el-text type="info" size="small">预警查询与处置（风、管） · 提交监测 · 风控对话 · 管理员只读无处置按钮</el-text></div>
 
-    <el-card shadow="never" class="mb-16">
-      <template #header>
-        <div class="row between" style="gap:12px;flex-wrap:wrap">
-          <h3 style="display:flex;align-items:center;gap:8px;font-size:14px;margin:0;color:var(--navy-900)"><ShieldAlert :size="15" /> 待核查线索列表</h3>
-          <el-tag size="small" type="info" effect="plain">按级别从高到低、时间从新到旧</el-tag>
-        </div>
-      </template>
-      <el-form class="row" style="margin-bottom:12px" inline @submit.prevent>
-        <el-form-item label="级别">
-          <el-select v-model="filters.level" clearable placeholder="全部" style="width:110px" @change="applyFilters">
-            <el-option value="red" label="红" />
-            <el-option value="yellow" label="黄" />
-            <el-option value="blue" label="蓝" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="状态">
-          <el-select v-model="filters.status" clearable placeholder="全部" style="width:120px" @change="applyFilters">
-            <el-option v-for="s in ['未处理', '处理中', '已确认', '已排除']" :key="s" :value="s" :label="s" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="来源">
-          <el-select v-model="filters.source" clearable placeholder="全部" style="width:130px" @change="applyFilters">
-            <el-option value="规则命中" label="规则命中" />
-            <el-option value="可疑意图" label="可疑意图" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="客户编号">
-          <el-input v-model="filters.customer_id" clearable placeholder="数字 ID" style="width:110px" @keyup.enter="applyFilters" />
-        </el-form-item>
-        <el-form-item label="时间">
-          <el-date-picker v-model="filters.date_range" type="datetimerange" range-separator="至" start-placeholder="开始" end-placeholder="结束" style="width:320px" @change="applyFilters" />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" plain @click="applyFilters">查询</el-button>
-          <el-button @click="resetFilters">重置</el-button>
-        </el-form-item>
-      </el-form>
-      <el-table v-loading="loading" :data="alerts" style="width:100%" :row-style="{ cursor: 'pointer' }" @row-click="openRow">
-        <el-table-column label="编号" min-width="190">
-          <template #default="{ row }"><span class="mono tiny">{{ row.alert_no }}</span></template>
-        </el-table-column>
-        <el-table-column label="客户" width="110">
-          <template #default="{ row }">{{ row.customer?.customer_name || '—' }}</template>
-        </el-table-column>
-        <el-table-column label="类型" width="110">
-          <template #default="{ row }">{{ row.alert_type || '—' }}</template>
-        </el-table-column>
-        <el-table-column label="级别" width="76" align="center">
-          <template #default="{ row }">
-            <el-tag size="small" :type="LEVEL_TAG[row.alert_level] || 'info'">{{ LEVEL_LABEL[row.alert_level] || row.alert_level }}色</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="置信度" width="86" align="right">
-          <template #default="{ row }"><span class="num">{{ row.confidence != null ? Number(row.confidence).toFixed(2) : '—' }}</span></template>
-        </el-table-column>
-        <el-table-column label="命中规则" min-width="130">
-          <template #default="{ row }">
-            <template v-if="row.rule_ids?.length">
-              <el-tag v-for="r in row.rule_ids.slice(0, 2)" :key="r" size="small" type="info" effect="plain" class="mono" style="margin-right:4px">{{ r }}</el-tag>
-              <span v-if="row.rule_ids.length > 2" class="tiny muted">+{{ row.rule_ids.length - 2 }}</span>
-            </template>
-            <span v-else class="tiny muted">{{ row.alert_source || '—' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="状态" width="90" align="center">
-          <template #default="{ row }"><el-tag size="small" :type="STATUS_TAG[row.status] || 'info'">{{ row.status }}</el-tag></template>
-        </el-table-column>
-        <el-table-column label="报送状态" width="96" align="center">
-          <template #default="{ row }">
-            <el-tag v-if="row.report_status === '模拟报送'" size="small" type="warning" effect="plain">模拟报送</el-tag>
-            <span v-else class="tiny muted">{{ row.report_status || '未上报' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="时间" width="160" align="right">
-          <template #default="{ row }"><span class="tiny">{{ fmtTime(row.create_time) }}</span></template>
-        </el-table-column>
-        <template #empty><el-empty :image-size="64" description="暂无符合条件的待核查线索" /></template>
-      </el-table>
-      <div class="row" style="justify-content:flex-end;margin-top:12px">
-        <el-pagination
-          background
-          layout="total, prev, pager, next"
-          :total="total"
-          :page-size="pageSize"
-          :current-page="page"
-          @current-change="onPageChange"
-        />
-      </div>
-    </el-card>
 
     <ChatWorkspace
       ref="chatRef"
@@ -364,14 +275,11 @@ onMounted(loadAlerts)
               <el-tag size="small" type="warning" effect="plain">会写入真实数据</el-tag>
             </div>
           </template>
-          <el-alert type="warning" :closable="false" show-icon class="mb-12">
-            <template #title><span style="font-size:11.5px">演示约束：只对测试客户「{{ DEMO_CUSTOMER.name }}」（编号 {{ DEMO_CUSTOMER.id }}）提交。凌晨大额转出可命中 RW-008；提交后写入流水并即时监测。</span></template>
-          </el-alert>
           <el-form ref="monitorFormRef" :model="monitorForm" :rules="monitorRules" label-position="top" size="small">
             <el-row :gutter="10">
               <el-col :span="12">
-                <el-form-item label="客户编号" prop="customer_id">
-                  <el-input v-model="monitorForm.customer_id" placeholder="数字 ID" />
+                <el-form-item label="客户" prop="customer_id">
+                  <CustomerSelect v-model="monitorForm.customer_id" width="100%" placeholder="输入或选择客户编号" />
                 </el-form-item>
               </el-col>
               <el-col :span="12">
@@ -466,6 +374,96 @@ onMounted(loadAlerts)
         </el-card>
       </template>
     </ChatWorkspace>
+
+    <el-card shadow="never" class="mb-16">
+      <template #header>
+        <div class="row between" style="gap:12px;flex-wrap:wrap">
+          <h3 style="display:flex;align-items:center;gap:8px;font-size:14px;margin:0;color:var(--navy-900)"><ShieldAlert :size="15" /> 待核查线索列表</h3>
+          <el-tag size="small" type="info" effect="plain">按级别从高到低、时间从新到旧</el-tag>
+        </div>
+      </template>
+      <el-form class="row" style="margin-bottom:12px" inline @submit.prevent>
+        <el-form-item label="级别">
+          <el-select v-model="filters.level" clearable placeholder="全部" style="width:110px" @change="applyFilters">
+            <el-option value="red" label="红" />
+            <el-option value="yellow" label="黄" />
+            <el-option value="blue" label="蓝" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="状态">
+          <el-select v-model="filters.status" clearable placeholder="全部" style="width:120px" @change="applyFilters">
+            <el-option v-for="s in ['未处理', '处理中', '已确认', '已排除']" :key="s" :value="s" :label="s" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="来源">
+          <el-select v-model="filters.source" clearable placeholder="全部" style="width:130px" @change="applyFilters">
+            <el-option value="规则命中" label="规则命中" />
+            <el-option value="可疑意图" label="可疑意图" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="客户编号">
+          <el-input v-model="filters.customer_id" clearable placeholder="数字 ID" style="width:110px" @keyup.enter="applyFilters" />
+        </el-form-item>
+        <el-form-item label="时间">
+          <el-date-picker v-model="filters.date_range" type="datetimerange" range-separator="至" start-placeholder="开始" end-placeholder="结束" style="width:320px" @change="applyFilters" />
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" plain @click="applyFilters">查询</el-button>
+          <el-button @click="resetFilters">重置</el-button>
+        </el-form-item>
+      </el-form>
+      <el-table v-loading="loading" :data="alerts" style="width:100%" :row-style="{ cursor: 'pointer' }" @row-click="openRow">
+        <el-table-column label="编号" min-width="190">
+          <template #default="{ row }"><span class="mono tiny">{{ row.alert_no }}</span></template>
+        </el-table-column>
+        <el-table-column label="客户" width="110">
+          <template #default="{ row }">{{ row.customer?.customer_name || '—' }}</template>
+        </el-table-column>
+        <el-table-column label="类型" width="110">
+          <template #default="{ row }">{{ row.alert_type || '—' }}</template>
+        </el-table-column>
+        <el-table-column label="级别" width="76" align="center">
+          <template #default="{ row }">
+            <el-tag size="small" :type="LEVEL_TAG[row.alert_level] || 'info'">{{ LEVEL_LABEL[row.alert_level] || row.alert_level }}色</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="置信度" width="86" align="right">
+          <template #default="{ row }"><span class="num">{{ row.confidence != null ? Number(row.confidence).toFixed(2) : '—' }}</span></template>
+        </el-table-column>
+        <el-table-column label="命中规则" min-width="130">
+          <template #default="{ row }">
+            <template v-if="row.rule_ids?.length">
+              <el-tag v-for="r in row.rule_ids.slice(0, 2)" :key="r" size="small" type="info" effect="plain" class="mono" style="margin-right:4px">{{ r }}</el-tag>
+              <span v-if="row.rule_ids.length > 2" class="tiny muted">+{{ row.rule_ids.length - 2 }}</span>
+            </template>
+            <span v-else class="tiny muted">{{ row.alert_source || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="90" align="center">
+          <template #default="{ row }"><el-tag size="small" :type="STATUS_TAG[row.status] || 'info'">{{ row.status }}</el-tag></template>
+        </el-table-column>
+        <el-table-column label="报送状态" width="96" align="center">
+          <template #default="{ row }">
+            <el-tag v-if="row.report_status === '模拟报送'" size="small" type="warning" effect="plain">模拟报送</el-tag>
+            <span v-else class="tiny muted">{{ row.report_status || '未上报' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="时间" width="160" align="right">
+          <template #default="{ row }"><span class="tiny">{{ fmtTime(row.create_time) }}</span></template>
+        </el-table-column>
+        <template #empty><el-empty :image-size="64" description="暂无符合条件的待核查线索" /></template>
+      </el-table>
+      <div class="row" style="justify-content:flex-end;margin-top:12px">
+        <el-pagination
+          background
+          layout="total, prev, pager, next"
+          :total="total"
+          :page-size="pageSize"
+          :current-page="page"
+          @current-change="onPageChange"
+        />
+      </div>
+    </el-card>
 
     <el-drawer v-model="drawerOpen" title="待核查线索详情" size="min(560px, 100%)">
       <div v-loading="detailLoading" style="min-height:200px">
