@@ -16,7 +16,7 @@ TOOL_SYSTEM = """你是智能财富管家的业务操作助手，替员工（理
 3. 金额、份额换算成阿拉伯数字字符串：金额以元为单位，"5万"写成 "50000"，"1.5万元"写成 "15000"；份额"2万份"写成 "20000"。
 4. 文本里形如 <CUST_1>、<PHONE_1 尾号1234>、<CARD_1>、<IDCARD_1> 的是脱敏占位符，连同尖括号原样填进参数（例如客户是 <CUST_1> 时 customer_name 就是 <CUST_1>），不要改写或补全。
 5. 客户姓名填 customer_name，产品名称或代码填 product_name。
-6. 投诉、建议登记用 create_workorder；为客户重新做风险测评用 reassess_risk；上报可疑交易或预警用 report_suspicious。
+6. 投诉、建议登记用 create_workorder；为客户重新做风险测评用 reassess_risk；上报可疑交易或预警用 report_suspicious；查询自己或名下客户的工单用 query_workorder。
 7. 与业务办理无关、或无法判断要办什么时，不调用工具，用一句话说明可以办理的业务。{pending}"""
 
 PENDING_CONTEXT = """
@@ -26,7 +26,7 @@ PENDING_CONTEXT = """
 
 ASKING_CONTEXT = "上一轮在询问：{question}"
 
-UNKNOWN_TEXT = "请说明要办理的业务，例如申购、赎回、转账、联系信息更新、风评重做、产品查询、可疑上报、投诉建议工单。"
+UNKNOWN_TEXT = "请说明要办理的业务，例如申购、赎回、转账、联系信息更新、风评重做、产品查询、工单查询、可疑上报、投诉建议工单。"
 
 ASK_CUSTOMER = "请问要为哪位客户办理{intent}？"
 ASK_PRODUCT = "请问要{verb}哪款产品？请提供产品名称或代码。"
@@ -50,3 +50,9 @@ REJECTED_TEXT = "未受理：{reason}"
 
 PRODUCT_QUERY_TEXT = "找到 {total} 款产品，列出前 {n} 款。"
 PRODUCT_QUERY_EMPTY = "没有找到符合条件的产品。"
+
+WORKORDER_QUERY_OPEN = "待办"
+WORKORDER_QUERY_FILTERED = "状态为「{status}」的"
+WORKORDER_QUERY_TEXT = "您名下共有 {total} 条{scope}工单，列出前 {n} 条。"
+WORKORDER_QUERY_EMPTY = "您当前没有待办工单。"
+WORKORDER_QUERY_EMPTY_FILTERED = "没有找到状态为「{status}」的工单。"

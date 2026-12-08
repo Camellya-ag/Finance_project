@@ -97,7 +97,7 @@ def pick_candidate(text: str, candidates: list[dict[str, Any]], kind: str) -> di
 # ---------------------------------------------------------------------------
 # Function Calling
 # ---------------------------------------------------------------------------
-# 真实评测里 DeepSeek 常把 <CUST_2> 填成 CUST_2（丢了尖括号），PlaceholderMasker.restore 只认带尖括号的写法
+# 真实评测里 LLM 常把 <CUST_2> 填成 CUST_2（丢了尖括号），PlaceholderMasker.restore 只认带尖括号的写法
 # 也见过全角括号 ＜CUST_1＞、带引号 "<CUST_1>" 的写法，一并认
 _BARE_PLACEHOLDER_RE = re.compile(r"(?<![A-Za-z0-9_])[<＜《]?(CUST|PHONE|IDCARD|CARD)_(\d+)((?: 尾号\d{4})?)[>＞》]?")
 

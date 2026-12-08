@@ -84,12 +84,15 @@ async def list_work_orders(
     principal: Principal,
     *,
     status: str | None,
+    statuses: tuple[str, ...] | None = None,
     order_type: str | None,
     offset: int,
     limit: int,
 ) -> tuple[list[dict[str, Any]], int]:
     """按角色定范围（API 2.9）：顾问、经理看名下客户的工单和指派给自己的；
-    风控专员只看可疑交易上报；管理员看全部。"""
+    风控专员只看可疑交易上报；管理员看全部。
+
+    status 精确匹配单个状态；statuses 匹配多个状态（对话工单查询的"待办"用它），两者同时给时以 status 为准。"""
     conds = []
     if principal.role in (RoleCode.ADVISOR, RoleCode.MANAGER):
         p = FinCustomerProfile.__table__.alias("scope_profile")
@@ -101,6 +104,8 @@ async def list_work_orders(
     # 管理员、其他（风控已覆盖 staff 全部岗位；客户没有 workorder.view 到不了这里）不加范围条件
     if status:
         conds.append(BizWorkOrder.status == status)
+    elif statuses:
+        conds.append(BizWorkOrder.status.in_(statuses))
     if order_type:
         conds.append(BizWorkOrder.order_type == order_type)
 

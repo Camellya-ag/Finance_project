@@ -91,7 +91,7 @@ class Settings(BaseSettings):
     # ---- 健康检查 ----
     HEALTH_TIMEOUT_SECONDS: float = 2.0
 
-    # ---- LLM（D-01：DeepSeek 主，通义千问备，都走 OpenAI 兼容接口）----
+    # ---- LLM（D-01 原为 DeepSeek 主、千问备；2026-12-08 开发者定改为只用百炼千问，DeepSeek 配置保留但不再使用）----
     DEEPSEEK_API_KEY: SecretStr = SecretStr("")
     DEEPSEEK_BASE_URL: str = "https://api.deepseek.com"
     DEEPSEEK_MODEL: str = "deepseek-chat"

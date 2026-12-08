@@ -1,4 +1,4 @@
-"""权限（FR-503、NFR-12、OQ-06）：每种角色对 8 种意图各测 1 次。允许的执行，不允许的 status=rejected、code=403；
+"""权限（FR-503、NFR-12、OQ-06）：每种角色对 9 种意图各测 1 次。允许的执行，不允许的 status=rejected、code=403；
 客户与管理员没有 chat.operator，在路由层就是 HTTP 403。另测客户经理代办申购、理财顾问发起转账、非名下客户。"""
 
 # ruff: noqa: E501  测试里的长断言行不折行，保持可读
@@ -15,11 +15,11 @@ from tests.operator.conftest import CARD, CUST, new_sid, txn_count
 
 pytestmark = pytest.mark.db
 
-INTENTS = ("申购", "赎回", "转账", "信息更新", "风评重做", "产品查询", "可疑上报", "工单创建")
+INTENTS = ("申购", "赎回", "转账", "信息更新", "风评重做", "产品查询", "可疑上报", "工单创建", "工单查询")
 ALLOWED = {
-    "advisor1": {"申购", "赎回", "风评重做", "产品查询"},
-    "manager1": {"转账", "信息更新", "工单创建"},
-    "risk": {"可疑上报"},
+    "advisor1": {"申购", "赎回", "风评重做", "产品查询", "工单查询"},
+    "manager1": {"转账", "信息更新", "工单创建", "工单查询"},
+    "risk": {"可疑上报", "工单查询"},
 }
 
 
@@ -34,6 +34,7 @@ def _script(llm, ow) -> dict[str, str]:
     llm.on("查一下", "query_product", product_type="债券基金")
     llm.on("上报", "report_suspicious", alert_id="ALT20261204000041")
     llm.on("投诉", "create_workorder", customer_name=CUST, sub_type="投诉", description="客服态度差")
+    llm.on("待办工单", "query_workorder")
     return {
         "申购": f"帮张三申购{name}5000元",
         "赎回": f"帮张三赎回{name}100份",
@@ -43,6 +44,7 @@ def _script(llm, ow) -> dict[str, str]:
         "产品查询": "查一下债券基金",
         "可疑上报": "上报预警 ALT20261204000041",
         "工单创建": "张三投诉客服态度差，登记一下",
+        "工单查询": "我有什么待办工单",
     }
 
 

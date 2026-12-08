@@ -62,6 +62,7 @@ CANDIDATE_LIMIT = 10  # 候选最多列几个
 SAME_NAME_LIMIT = 20  # 同名客户最多取几个再逐个授权
 PRODUCT_LOOKUP_LIMIT = 50
 PRODUCT_QUERY_LIMIT = 10
+WORKORDER_QUERY_LIMIT = 10
 CONFIRM_ACTION = "POST /api/operation/confirm"
 
 # 响应 params 里按字段掩码（API 2.2：已抽取的参数，已脱敏）
@@ -452,6 +453,50 @@ async def _exec_product_query(state: OperatorState, ctx: AgentContext, spec: Int
     return {"outcome": "accepted", "op_result": {"total": total, "products": products}, "reply": reply}
 
 
+async def _exec_workorder_query(state: OperatorState, ctx: AgentContext, spec: IntentSpec, agent: str) -> dict[str, Any]:
+    """工单查询（2026-12-08 新增意图）：只读，直接调工单服务的列表查询，可见范围由服务按角色定
+    （顾问、经理看名下客户的工单和指派给自己的；风控专员只看可疑交易上报；管理员看全部）。
+    用户没有指定状态时默认查未结工单（待处理、处理中、待审核），即"待办"。"""
+    p = state.get("params") or {}
+    items, total = await workorder_svc.list_work_orders(
+        ctx.db,
+        ctx.principal,
+        status=p.get("status"),
+        statuses=None if p.get("status") else ("待处理", "处理中", "待审核"),
+        order_type=p.get("order_type"),
+        offset=0,
+        limit=WORKORDER_QUERY_LIMIT,
+    )
+    orders = items
+
+    shown = [
+        {
+            "work_order_no": o["work_order_no"],
+            "order_type": o["order_type"],
+            "sub_type": o["sub_type"],
+            "customer_name": o["customer_name"],
+            "status": o["status"],
+            "current_node": o["current_node"],
+            "priority": o["priority"],
+            "create_time": o["create_time"],
+        }
+        for o in orders
+    ]
+    if not orders:
+        reply = prompts.WORKORDER_QUERY_EMPTY if not p.get("status") else prompts.WORKORDER_QUERY_EMPTY_FILTERED.format(status=p["status"])
+        return {"outcome": "accepted", "op_result": {"total": 0, "orders": []}, "reply": reply}
+    lines = ["| 工单号 | 类型 | 客户 | 状态 | 优先级 | 创建时间 |", "| --- | --- | --- | --- | --- | --- |"]
+    for o in shown:
+        when = (o["create_time"] or "")[:16].replace("T", " ")
+        lines.append(
+            f"| {o['work_order_no']} | {o['order_type']}{('/' + o['sub_type']) if o['sub_type'] else ''}"
+            f" | {o['customer_name'] or '-'} | {o['status']}（{o['current_node']}） | {o['priority']} | {when} |"
+        )
+    scope = prompts.WORKORDER_QUERY_OPEN if not p.get("status") else prompts.WORKORDER_QUERY_FILTERED.format(status=p["status"])
+    reply = prompts.WORKORDER_QUERY_TEXT.format(scope=scope, total=total, n=len(shown)) + "\n\n" + "\n".join(lines)
+    return {"outcome": "accepted", "op_result": {"total": total, "orders": shown}, "reply": reply}
+
+
 async def _exec_suspicious(state: OperatorState, ctx: AgentContext, spec: IntentSpec, agent: str) -> dict[str, Any]:
     """可疑上报（D7）：调用预警服务的 report。授权已在子图 authorize 节点按 alert.report 判过角色与能力上限，
     这里再做对象级判定后报送；预警未确认、不存在或已报送时按业务异常转成 rejected。"""
@@ -476,6 +521,7 @@ _EXECUTORS = {
     "reassess_risk": _exec_work_order,
     "create_workorder": _exec_work_order,
     "query_product": _exec_product_query,
+    "query_workorder": _exec_workorder_query,
     "report_suspicious": _exec_suspicious,
 }
 

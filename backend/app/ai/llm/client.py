@@ -1,9 +1,9 @@
 """LLM 客户端（架构 4.9、4.10，FR-806，OQ-39）。
 
-- 主模型 DeepSeek，备用模型千问（百炼 OpenAI 兼容接口），传输层都是 langchain_openai.ChatOpenAI
-  （max_retries=0，SDK 自己不重试，重试由本模块控制）。
-- 超时、连接错误、429、5xx：主模型按 LLM_RETRY_DELAYS（1、2、4 秒）重试，仍失败切备用模型（备用只试一次）；
-  两个都失败抛 LLMUnavailableError（业务码 1001，HTTP 200）。鉴权失败、参数错误不重试，直接换下一个模型。
+- 2026-12-08 起只有一个模型：百炼千问 qwen-plus（开发者定，不用 DeepSeek），传输层是 langchain_openai.ChatOpenAI
+  （max_retries=0，SDK 自己不重试，重试由本模块控制）。此前是主 DeepSeek 备千问的双模型主备，主备编排保留。
+- 超时、连接错误、429、5xx：按 LLM_RETRY_DELAYS（1、2、4 秒）重试，仍失败抛 LLMUnavailableError
+  （业务码 1001，HTTP 200）。鉴权失败、参数错误不重试，直接换下一个模型（若配置多个 provider）。
 - 没配 API Key 的模型直接跳过，不重试、不睡眠；都没配时同样抛 1001，不在导入时崩溃。
 - 送出前用每个请求一个的 PlaceholderMasker 把证件号、手机号、银行卡、客户姓名换成占位符，
   收到后还原；流式输出里被分块拆开的占位符也能还原。
@@ -652,12 +652,10 @@ _client: LLMClient | None = None
 
 def build_default_client() -> LLMClient:
     s = get_settings()
+    # 2026-12-08 开发者定：不再使用 DeepSeek，全部走百炼（qwen-plus）。
+    # 只有一个 provider 时它享受主模型的 1/2/4 秒重试（共 4 次），仍失败抛 1001；
+    # used_backup 恒为 False，链路里的"备用模型"降级标记不会再出现。
     providers = [
-        Provider(
-            "deepseek",
-            s.DEEPSEEK_MODEL,
-            ChatOpenAITransport(s.DEEPSEEK_API_KEY.get_secret_value(), s.DEEPSEEK_BASE_URL, "DeepSeek"),
-        ),
         Provider(
             "dashscope",
             s.BACKUP_LLM_MODEL,

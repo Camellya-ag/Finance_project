@@ -9,7 +9,7 @@
 - 前端 `frontweb/`：Vue 3 + Vite + Element Plus + ECharts，Vite 把 `/api` 代理到 8010，端口 **5173**。
 - 数据：本机 MySQL 8.0.27（127.0.0.1:3306，**不在 Docker**），业务库 `wealth` 15 张表，只读库 `wealth_ro` 8 个视图。Docker 里已在运行 Redis 6379、Milvus 19530（含 MinIO）、Neo4j 7687；`docker-compose.yml` 只给干净机器用。
 - 凭证都在仓库根的 `.env`（不提交，不打印）。应用账号 `app_rw`（SELECT、INSERT、UPDATE，除两张 RBAC 关联表外没有 DELETE）和 `nl2sql_ro`（只读）；`MYSQL_ADMIN_USER/PASSWORD` 是管理账号，只在开发者明确要求时使用。
-- 外部模型：DeepSeek 主模型、百炼千问备用模型与 Embedding（`DASHSCOPE_API_KEY`）。
+- 外部模型：百炼千问 qwen-plus 唯一聊天模型（2026-12-08 开发者定，不用 DeepSeek）与 Embedding（`DASHSCOPE_API_KEY`）。
 
 ## 常用命令
 

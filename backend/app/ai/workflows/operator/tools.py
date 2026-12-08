@@ -30,6 +30,8 @@ PRIORITIES = ("普通", "紧急", "特急")
 PRODUCT_TYPES = ("货币基金", "债券基金", "混合基金", "股票基金", "银行理财", "保险产品", "信托产品", "结构性存款")
 RISK_LEVELS = ("R1", "R2", "R3", "R4", "R5")
 PRODUCT_STATUSES = ("在售", "暂停", "到期", "清盘")
+WORK_ORDER_STATUSES = ("待处理", "处理中", "待审核", "已完成", "已驳回")
+WORK_ORDER_TYPE_LIST = ("产品申购", "产品赎回", "资金转账", "信息变更", "投诉建议", "风评重做", "可疑交易上报")
 
 _CUSTOMER = {"type": "string", "description": "客户姓名；文本里是 <CUST_n> 这样的占位符时原样填写"}
 _PRODUCT = {"type": "string", "description": "产品名称或产品代码，按用户原话填写，不要补全或改写"}
@@ -152,6 +154,18 @@ INTENT_SPECS: tuple[IntentSpec, ...] = (
             "product_type": {"type": "string", "enum": list(PRODUCT_TYPES)},
             "risk_level": {"type": "string", "enum": list(RISK_LEVELS)},
             "status": {"type": "string", "enum": list(PRODUCT_STATUSES)},
+        },
+        needs_customer=False,
+    ),
+    IntentSpec(
+        intent="工单查询",
+        tool="query_workorder",
+        action="GET /api/workorder/list",
+        permission="workorder.view",
+        description="查询自己的待办工单或工单列表，可按状态、类型筛选；不涉及具体某位客户",
+        properties={
+            "status": {"type": "string", "enum": list(WORK_ORDER_STATUSES), "description": "工单状态，用户没说就不填"},
+            "order_type": {"type": "string", "enum": list(WORK_ORDER_TYPE_LIST), "description": "工单类型，用户没说就不填"},
         },
         needs_customer=False,
     ),
