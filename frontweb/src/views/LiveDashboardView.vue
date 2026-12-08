@@ -4,6 +4,7 @@ import {
   LayoutGrid, Sparkles, Database, UserRound,
 } from 'lucide-vue-next'
 import { store } from '../store.js'
+import TodoWorkOrderPanel from '../components/TodoWorkOrderPanel.vue'
 
 // 工作台统计卡：只展示前端可推导的真实信息（可用菜单数、当前身份、平台事实），不编造业务 KPI。
 const MENU_KEYS = ['customer-service', 'advisor', 'analyst', 'operator', 'products', 'profile', 'assessment', 'graph', 'workorders', 'knowledge']
@@ -36,6 +37,9 @@ const stats = computed(() => [
         </div>
       </div>
     </div>
+
+    <!-- 个人待办（2026-12-08）：需要当前用户处理的工单，面板内即可完成全部流转操作 -->
+    <TodoWorkOrderPanel />
 
     <el-card>
       <template #header><h2 class="row small strong">可用功能</h2></template>

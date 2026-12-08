@@ -4,7 +4,7 @@
   其余类型 400。角色级权限码 workorder.create.complaint / workorder.create.reassess，
   对象级归属统一走 authorize + CustomerResource。
 - GET /api/workorder/list：顾问、经理看名下客户的工单和指派给自己的；风控专员看可疑交易上报；
-  管理员看全部。客户信息掩码。
+  管理员看全部；客户只看提交人是本人的工单（OQ-51）。客户信息掩码。
 - PUT /api/workorder/{id}：{action, handler_id?, note?}，操作人判定在 service/workorder.py。
 """
 
@@ -103,7 +103,9 @@ async def transition_work_order(
 ) -> ApiResponse[dict]:
     """操作人按 API 2.9 的表：assign/approve/reject/send_back 只能管理员，submit/request_info
     只能当前处理人，resubmit 只能提交人。人物级判定没有权限码，统一在 service 里做；
-    路由的 workorder.view 只挡住客户（staff 才有）。"""
+    路由的 workorder.view 是入口权限，客户也有（OQ-51），但客户只能对本人提交的工单
+    执行 resubmit——其余动作在 service 的人物级判定下天然不可能（客户不是员工做不了
+    处理人，角色不是管理员做不了审批）。"""
     order = await workorder_svc.transition_work_order(
         db,
         principal,

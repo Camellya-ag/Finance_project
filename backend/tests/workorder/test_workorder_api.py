@@ -352,10 +352,80 @@ async def test_list_scope(client, world, login_as, make_order):
     assert o1.id in ids_status
 
 
-async def test_list_customer_forbidden(client, world, login_as):
+# ---------------------------------------------------------------------------
+# 客户范围（OQ-51）：客户有 workorder.view，只能看提交人是本人的工单，
+# 并可对已驳回的本人工单重新提交
+# ---------------------------------------------------------------------------
+async def test_list_customer_only_own_submitted(client, world, login_as, make_order):
+    # o1：cust1 本人提交（客户自诉场景）；o2：cust1 的工单但提交人是客户经理；
+    # o3：cust2 本人提交。cust1 登录只能看到 o1，o2/o3 都不可见（含他人工单与他户工单）
+    o1 = await make_order(customer="cust1", order_type="投诉建议", submitter="cust1", status="已驳回")
+    o2 = await make_order(customer="cust1", order_type="投诉建议", submitter="manager1")
+    o3 = await make_order(customer="cust2", order_type="投诉建议", submitter="cust2")
     h = await login_as("cust1")
+    resp = await client.get("/api/workorder/list", params={"page": 1, "page_size": 100}, headers=h)
+    assert resp.status_code == 200, resp.text
+    ids = {item["id"] for item in resp.json()["data"]["items"]}
+    assert o1.id in ids
+    assert o2.id not in ids
+    assert o3.id not in ids
+    # 客户视角下掩码口径不变
+    item = next(i for i in resp.json()["data"]["items"] if i["id"] == o1.id)
+    assert item["customer_name"] == "张*"
+
+
+async def test_list_analyst_still_forbidden(client, world, login_as):
+    # 内部员工（经营分析）没有 workorder.view，依旧 403（OQ-38 只能查聚合统计）
+    h = await login_as("analyst")
     resp = await client.get("/api/workorder/list", headers=h)
     assert resp.status_code == 403, resp.text
+
+
+async def test_resubmit_by_customer_owner(client, world, login_as, make_order, db_session):
+    order = await make_order(status="已驳回", submitter="cust1", handler="advisor1", current_node="复核")
+    h = await login_as("cust1")
+    resp = await _put(client, h, order.id, "resubmit", note="补充材料后重新提交")
+    assert resp.status_code == 200, resp.text
+    order = await db_session.get(BizWorkOrder, order.id)
+    assert order.status == "待处理"
+    assert order.handler_id is None
+    assert order.flow_log[-1]["action"] == "resubmit"
+
+
+async def test_resubmit_by_customer_not_own_forbidden(client, world, login_as, make_order):
+    # cust2 对 cust1 提交的工单执行 resubmit：提交人不是本人 → 403
+    order = await make_order(status="已驳回", customer="cust1", submitter="cust1", handler="advisor1")
+    h = await login_as("cust2")
+    resp = await _put(client, h, order.id, "resubmit")
+    assert resp.status_code == 403, resp.text
+
+
+async def test_resubmit_by_customer_on_staff_order_forbidden(client, world, login_as, make_order):
+    # 工单客户是 cust1 但提交人是客户经理：cust1 不是提交人，不能 resubmit（OQ-51 按提交人）
+    order = await make_order(status="已驳回", customer="cust1", submitter="manager1", handler="advisor1")
+    h = await login_as("cust1")
+    resp = await _put(client, h, order.id, "resubmit")
+    assert resp.status_code == 403, resp.text
+
+
+@pytest.mark.parametrize("action", ["approve", "reject", "send_back", "assign"])
+async def test_customer_admin_actions_forbidden(client, world, login_as, make_order, action):
+    # 客户不是管理员，即使对自己的工单也不能执行审批类动作（人物级判定不依赖权限码）
+    order = await make_order(
+        status="待审核", customer="cust1", submitter="cust1", handler="advisor1", current_node="复核"
+    )
+    h = await login_as("cust1")
+    resp = await _put(client, h, order.id, action, handler_id=world.users["advisor1"].id, note="x")
+    assert resp.status_code == 403, resp.text
+
+
+async def test_customer_handler_actions_forbidden(client, world, login_as, make_order):
+    # submit/request_info 要求是当前处理人；客户是 CUSTOMER 不可能是处理人 → 403
+    order = await make_order(status="处理中", customer="cust1", submitter="cust1", handler="advisor1")
+    h = await login_as("cust1")
+    for action in ("submit", "request_info"):
+        resp = await _put(client, h, order.id, action, note="x")
+        assert resp.status_code == 403, resp.text
 
 
 async def test_list_customer_info_masked(client, world, login_as, make_order):

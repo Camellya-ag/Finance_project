@@ -45,7 +45,7 @@ permissions:
   - {code: alert.handle, name: 预警处置, module: alert, grant: [risk_officer]}
   - {code: alert.report, name: 模拟报送, module: alert, grant: [risk_officer]}
   # ---- 工单 ----
-  - {code: workorder.view, name: 工单列表, module: workorder, grant: [staff]}
+  - {code: workorder.view, name: 工单列表, module: workorder, grant: [staff, customer]}
   - {code: workorder.create.reassess, name: 创建风评重做工单, module: workorder, grant: [advisor]}
   - {code: workorder.create.complaint, name: 创建投诉建议工单, module: workorder, grant: [manager]}
   - {code: workorder.review, name: 工单分配、审核、驳回、退回, module: workorder, grant: [admin]}

@@ -52,7 +52,7 @@ ROLE_MATRIX = {
     "order.transfer": (0, 0, 1, 0, 0, 0),
     "alert.handle": (0, 0, 0, 1, 0, 0),
     "alert.view": (0, 0, 0, 1, 1, 0),
-    "workorder.view": (0, 1, 1, 1, 1, 0),
+    "workorder.view": (1, 1, 1, 1, 1, 0),
     "workorder.review": (0, 0, 0, 0, 1, 0),
     "knowledge.manage": (0, 0, 0, 0, 1, 0),
     "notification.view": (0, 1, 1, 1, 1, 1),

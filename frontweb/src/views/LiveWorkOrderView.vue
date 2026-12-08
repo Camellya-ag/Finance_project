@@ -3,24 +3,17 @@ import { ref, computed, onMounted } from 'vue'
 import { ClipboardList, Plus, Clock3, ShieldCheck, X, FileText } from 'lucide-vue-next'
 import api from '../api/index.js'
 import { store } from '../store'
+import {
+  WO_STATUSES as STATUSES, WO_ORDER_TYPES as ORDER_TYPES, WO_PRIORITIES as PRIORITIES,
+  WO_TRACE_TYPES as BUSINESS_TRACE_TYPES, WO_FLOW_ACTION_LABELS as FLOW_ACTION_LABELS,
+  visibleWoActions, validateWoAction, buildWoActionPayload,
+  woStatusTone as statusTone, woPriorityTone as priorityTone,
+  fmtWoTime as fmtTime, woBizRows as bizRows,
+} from '../data/workorderFlow.js'
 
 // 工单中心（API 2.9 / FR-606）：列表范围与流转权限全部由后端判定，
 // 页面只按"当前状态 + 我是不是管理员/处理人/提交人"决定显示哪些按钮，后端 403/400 时如实提示。
-const STATUSES = ['待处理', '处理中', '待审核', '已完成', '已驳回']
-const ORDER_TYPES = ['投诉建议', '风评重做', '产品申购', '产品赎回', '资金转账', '信息变更', '可疑交易上报']
-const BUSINESS_TRACE_TYPES = new Set(['产品申购', '产品赎回', '资金转账', '信息变更'])
-const PRIORITIES = ['普通', '紧急', '特急']
-
-// 7 条合法迁移（API 2.9 的表）。who：admin=仅管理员，handler=仅当前处理人，submitter=仅提交人。
-const ACTIONS = [
-  { action: 'assign', label: '分派', who: 'admin', status: '待处理', needHandler: true },
-  { action: 'submit', label: '提交审核', who: 'handler', status: '处理中' },
-  { action: 'request_info', label: '补充材料', who: 'handler', status: '处理中', needNote: true },
-  { action: 'approve', label: '审核通过', who: 'admin', status: '待审核' },
-  { action: 'reject', label: '驳回', who: 'admin', status: '待审核', danger: true, needNote: true },
-  { action: 'send_back', label: '退回处理', who: 'admin', status: '待审核' },
-  { action: 'resubmit', label: '重新提交', who: 'submitter', status: '已驳回' },
-]
+// 流转规则与展示辅助统一走 data/workorderFlow.js，与 Dashboard 个人待办共用。
 
 const orders = ref([])
 const total = ref(0)
@@ -75,33 +68,15 @@ const myId = computed(() => Number(store.user?.id) || 0)
 const isTrace = computed(() => selected.value && BUSINESS_TRACE_TYPES.has(selected.value.order_type))
 
 // 按钮是否显示只看当前状态和"我是不是管理员 / 当前处理人 / 提交人"；权限最终由后端判定。
-function visibleActions(order) {
-  if (!order || BUSINESS_TRACE_TYPES.has(order.order_type)) return []
-  return ACTIONS.filter((a) => {
-    if (a.status !== order.status) return false
-    if (a.who === 'admin') return store.role === 'admin'
-    if (a.who === 'handler') return order.handler_id === myId.value
-    if (a.who === 'submitter') return order.submitter_id === myId.value
-    return false
-  })
-}
+const visibleActions = (order) => visibleWoActions(order, { role: store.role, userId: myId.value })
 
 async function doAction(rule) {
   if (!selected.value || acting.value) return
-  let handlerId
-  if (rule.needHandler) {
-    const n = Number(handlerInput.value)
-    if (!Number.isInteger(n) || n < 1) { store.notify('分派必须先填写处理人员工 ID', 'error'); return }
-    handlerId = n
-  }
-  if (rule.needNote && !note.value.trim()) { store.notify(`执行「${rule.label}」需要填写处置备注`, 'error'); return }
+  const invalid = validateWoAction(rule, { handlerInput: handlerInput.value, note: note.value })
+  if (invalid) { store.notify(invalid, 'error'); return }
   acting.value = true
   error.value = ''
-  const res = await api.workOrderUpdate(selected.value.id, {
-    action: rule.action,
-    ...(handlerId ? { handler_id: handlerId } : {}),
-    ...(note.value.trim() ? { note: note.value.trim() } : {}),
-  })
+  const res = await api.workOrderUpdate(selected.value.id, buildWoActionPayload(rule, { handlerInput: handlerInput.value, note: note.value }))
   acting.value = false
   if (res.code !== 200) { error.value = fail(res); return }
   note.value = ''
@@ -138,23 +113,10 @@ async function createOrder() {
   await load()
 }
 
-function fmtTime(t) {
-  return t ? String(t).slice(0, 19).replace('T', ' ') : '—'
-}
 function fmtUser(id) {
   if (id == null) return '—'
   return id === myId.value ? `${store.user?.name || '我'}（#${id}）` : `员工 #${id}`
 }
-function bizRows(content) {
-  if (!content || typeof content !== 'object') return []
-  return Object.entries(content).map(([k, v]) => [k, typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v)])
-}
-const FLOW_ACTION_LABELS = {
-  create: '创建', assign: '分派', submit: '提交审核', request_info: '补充材料',
-  approve: '审核通过', reject: '驳回', send_back: '退回处理', resubmit: '重新提交',
-}
-const priorityTone = (p) => p === '特急' ? 'danger' : p === '紧急' ? 'warning' : 'info'
-const statusTone = (s) => s === '已完成' ? 'success' : s === '已驳回' ? 'danger' : s === '待审核' ? 'info' : s === '处理中' ? 'primary' : 'warning'
 const stepActive = computed(() => {
   if (!selected.value) return 0
   if (selected.value.status === '已完成') return 4
