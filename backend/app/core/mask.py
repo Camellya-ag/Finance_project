@@ -21,6 +21,10 @@ _ID_CARD_RE = re.compile(r"(?<![0-9A-Za-z])\d{17}[\dXx](?![0-9A-Za-z])")
 _BANK_CARD_RE = re.compile(r"(?<!\d)\d{16,19}(?!\d)")
 # 大陆手机号：1[3-9] 开头的 11 位，可带 +86 / 86 前缀
 _PHONE_RE = re.compile(r"(?<!\d)(?:\+?86[- ]?)?(1[3-9]\d{9})(?!\d)")
+# 业务编号（预警 ALT…、工单 WO…、流水 T…、会话等）：大写字母前缀紧跟数字与 hex 尾缀的整词，
+# 不是敏感数据，掩码/占位符替换时整词跳过（否则编号中连续 16 位数字段会被银行卡正则误伤，OQ 横扫实测复现）。
+# 判定保守：要求前缀是 1–3 个大写字母、后接至少 8 位数字，词边界不含小写字母之外的其他字母数字。
+_BIZ_NO_RE = re.compile(r"(?<![0-9A-Za-z])[A-Z]{1,3}\d{8,}[0-9a-z]*(?![0-9A-Za-z])")
 
 
 def _keep(value: str, head: int, tail: int) -> str:
@@ -75,7 +79,19 @@ def mask_text(text: str | None) -> str | None:
     """
     if not text:
         return text
-    out = _ID_CARD_RE.sub(lambda m: mask_id_card(m.group(0)), text)
+    parts: list[str] = []
+    pos = 0
+    for hit in _BIZ_NO_RE.finditer(text):
+        parts.append(_mask_segment(text[pos : hit.start()]))
+        parts.append(hit.group(0))  # 业务编号原样保留，不参与掩码
+        pos = hit.end()
+    parts.append(_mask_segment(text[pos:]))
+    return "".join(parts)
+
+
+def _mask_segment(segment: str) -> str:
+    """非业务编号区段的掩码逻辑（原 mask_text 主体）。"""
+    out = _ID_CARD_RE.sub(lambda m: mask_id_card(m.group(0)), segment)
     out = _BANK_CARD_RE.sub(lambda m: mask_bank_card(m.group(0)), out)
     out = _PHONE_RE.sub(lambda m: m.group(0)[: m.start(1) - m.start(0)] + mask_phone(m.group(1)), out)
     return out
@@ -115,9 +131,22 @@ class PlaceholderMasker:
     def mask(self, text: str, customer_names: list[str] | tuple[str, ...] = ()) -> str:
         if not text:
             return text
-        out = _ID_CARD_RE.sub(lambda m: self._token("IDCARD", m.group(0)), text)
-        out = _BANK_CARD_RE.sub(lambda m: self._token("CARD", m.group(0)), out)
-        out = _PHONE_RE.sub(lambda m: self._token("PHONE", m.group(1)), out)
+
+        def _mask_piece(piece: str) -> str:
+            piece = _ID_CARD_RE.sub(lambda m: self._token("IDCARD", m.group(0)), piece)
+            piece = _BANK_CARD_RE.sub(lambda m: self._token("CARD", m.group(0)), piece)
+            return _PHONE_RE.sub(lambda m: self._token("PHONE", m.group(1)), piece)
+
+        # 业务编号整词跳过：编号中的数字段不能被当成银行卡/手机号换成占位符，
+        # 否则 LLM 引用编号时会带上占位符、还原后语义混乱（与 mask_text 同一口径）
+        parts: list[str] = []
+        pos = 0
+        for hit in _BIZ_NO_RE.finditer(text):
+            parts.append(_mask_piece(text[pos : hit.start()]))
+            parts.append(hit.group(0))
+            pos = hit.end()
+        parts.append(_mask_piece(text[pos:]))
+        out = "".join(parts)
         # 长名字先替换，避免"王建"把"王建国"拆开
         for name in sorted({n for n in customer_names if n}, key=len, reverse=True):
             out = out.replace(name, self._token("CUST", name))

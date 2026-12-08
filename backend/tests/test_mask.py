@@ -61,6 +61,30 @@ def test_mask_text_does_not_cut_longer_digit_runs_as_phone():
     assert mask_text("12345678901234567890") == "12345678901234567890"
 
 
+def test_mask_text_keeps_business_numbers_intact():
+    # 业务编号（预警/工单/流水）不是敏感数据：编号中连续 16 位以上的数字段不得被银行卡正则吃掉
+    # （2026-12-08 横扫实测复现：ALT2026120815391750b1b0 被显示为 ALT************1750b1b0）
+    text = "预警 ALT2026120815391750b1b0 已确认，流水号 T20261208182939c2a94a7b，工单号 WO20261208182939cc71f8"
+    assert mask_text(text) == text
+
+
+def test_mask_text_business_number_does_not_shield_adjacent_card():
+    # 同一句话里业务编号保留、真正的银行卡号仍要掩码
+    out = mask_text("预警 ALT2026120815391750b1b0 涉及卡号 6222020000000013245 和手机 13812345678")
+    assert "ALT2026120815391750b1b0" in out
+    assert "6222020000000013245" not in out
+    assert "13812345678" not in out
+
+
+def test_placeholder_masker_skips_business_numbers():
+    # 送 LLM 的文本里业务编号原样保留（不换成占位符），敏感卡号仍占位
+    m = PlaceholderMasker()
+    masked = m.mask("预警 ALT2026120815391750b1b0 关联卡号 6222020000000013245")
+    assert "ALT2026120815391750b1b0" in masked
+    assert "6222020000000013245" not in masked
+    assert m.restore(masked) == "预警 ALT2026120815391750b1b0 关联卡号 6222020000000013245"
+
+
 def test_placeholder_roundtrip_and_reuse():
     m = PlaceholderMasker()
     text = f"王建国（手机{PHONE}，证件{ID}，卡{CARD}）要买基金；再确认一次王建国的手机{PHONE}"

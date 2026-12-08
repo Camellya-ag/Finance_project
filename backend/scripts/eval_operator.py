@@ -70,6 +70,17 @@ CASES: list[Case] = [
 
 NO_FABRICATION = Case("帮赵鹏申购稳健增利债券A", "申购", {"customer_name": "赵鹏", "product_name": "稳健增利债券A"})
 
+# 参数残缺/口语化也要识别出意图（缺参不填，由系统追问）：2026-12-08 横扫发现这类句子被整体判为
+# "无法判断"（不调用任何工具），根因是模型把"没说的参数不填"误读成"参数不全就不要调工具"。
+# 这批用例只校验意图命中与已出现参数的提取，不要求凑齐必填参数。
+INCOMPLETE_CASES: list[Case] = [
+    Case("申购", "申购", {}, "裸意图"),
+    Case("给李伟转一笔钱出去", "转账", {"customer_name": "李伟"}, "口语转账缺金额缺收款方"),
+    Case("更新一下赵鹏的联系方式", "信息更新", {"customer_name": "赵鹏"}, "缺新值"),
+    Case("帮我赎回债券", "赎回", {}, "口语赎回缺客户缺产品"),
+    Case("查一下稳健增利债券A的起投金额", "产品查询", {"keyword": "稳健增利债券A"}, "产品属性问法"),
+]
+
 
 def _same(name: str, expected: str, got: Any) -> bool:
     if got is None:
@@ -125,11 +136,23 @@ async def run(args: argparse.Namespace) -> int:
     print(f"不自行补值：「{NO_FABRICATION.text}」→ 意图={nf_intent}，{'抽到了金额 ' + repr(nf_args['amount']) if fabricated else '没有金额（正确）'}")
     print("（LLM 即使编造了金额，线上子图也会因原话里找不到该数值而丢弃并追问。）")
 
+    inc_ok = 0
+    for case in INCOMPLETE_CASES:
+        intent, got = await _extract(case.text)
+        hit = intent == case.intent
+        missing_param = [n for n, e in case.params.items() if not (hit and _same(n, e, got.get(n)))]
+        ok = hit and not missing_param
+        inc_ok += ok
+        print(f"残缺参数「{case.text}」[{case.note}]→ 意图={intent} {'对' if ok else '错' + repr(missing_param)}")
+        if not ok:
+            errors.append(f"残缺参数「{case.text}」：意图期望 {case.intent}，得到 {intent}，参数问题 {missing_param}")
+    print(f"残缺参数识别 {inc_ok}/{len(INCOMPLETE_CASES)}")
+    passed = (intent_acc > INTENT_TARGET and param_acc > PARAM_TARGET) and inc_ok == len(INCOMPLETE_CASES)
+
     if errors:
         print("\n错例：")
         for e in errors:
             print(f"- {e}")
-    passed = intent_acc > INTENT_TARGET and param_acc > PARAM_TARGET
     print("\n结论：" + ("通过" if passed else "不通过"))
     return 0 if passed else 1
 
