@@ -5,6 +5,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   ShieldAlert, ShieldCheck, Radio, AlertTriangle, Clock3, CheckCircle2, XCircle, Send, Zap,
+  UsersRound,
 } from 'lucide-vue-next'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import ChatWorkspace from '../components/ChatWorkspace.vue'
@@ -20,6 +21,14 @@ const ACTION_LABEL = { start: '开始处理', confirm: '确认', dismiss: '排�
 
 const route = useRoute()
 const chatRef = ref(null)
+
+// 意图清单是后端 risk.py `_PERMISSION_BY_INTENT` 的前端展示副本——后端新增意图时这里要同步。
+// 管理员能进对话（chat.risk）但没有处置、报送权限，会在授权节点被拒。
+const intents = [
+  ['查预警', 'alert.view', '只读：列表筛选与编号详情'],
+  ['处置预警', 'alert.handle', '开始处理 / 确认 / 排除，确认与排除必填结论'],
+  ['可疑上报', 'alert.report', '把已确认线索模拟报送监管，需预警编号'],
+]
 
 // ---------- 预警列表 ----------
 const alerts = ref([])
@@ -359,6 +368,19 @@ onMounted(loadAlerts)
             </template>
             <el-alert v-else type="success" :closable="false" show-icon title="未命中任何规则，未生成待核查线索" />
           </template>
+        </el-card>
+
+        <el-card shadow="never">
+          <template #header>
+            <h3 style="display:flex;align-items:center;gap:8px;font-size:14px;margin:0;color:var(--navy-900)"><UsersRound :size="15" /> 3 类意图与权限</h3>
+          </template>
+          <div v-for="it in intents" :key="it[0]" style="padding:7px 0;border-bottom:1px dashed var(--border)">
+            <div class="row between"><span class="strong small">{{ it[0] }}</span><el-tag size="small" type="info" effect="plain" class="mono">{{ it[1] }}</el-tag></div>
+            <div class="tiny muted" style="margin-top:3px">{{ it[2] }}</div>
+          </div>
+          <el-alert class="mt-12" type="info" :closable="false" show-icon>
+            <template #title><span style="font-size:11px">管理员可对话与查询，但无处置、报送权限；处置按钮仅风控专员可用。</span></template>
+          </el-alert>
         </el-card>
 
         <el-card shadow="never">

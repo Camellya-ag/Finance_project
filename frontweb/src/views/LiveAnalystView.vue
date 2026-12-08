@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { Database, ShieldCheck, Table2 } from 'lucide-vue-next'
+import { Database, ShieldCheck, Table2, UsersRound } from 'lucide-vue-next'
 import ChatWorkspace from '../components/ChatWorkspace.vue'
 import { store } from '../store.js'
 import { buildFaqGroups } from '../data/agentFaq'
@@ -22,6 +22,19 @@ const views = [
   ['v_product', '产品统计', '产品类型、风险等级、净值'],
   ['v_work_order', '工单', '工单状态与处理'],
   ['v_risk_alert', '风控线索（仅风控、管理员）', '风控预警'],
+]
+
+// 意图清单是后端 analyst.py `_PERMISSION_BY_INTENT`（catalog.py 的 INTENT_VIEWS 六类 + 写操作拒绝）
+// 的前端展示副本——后端新增意图时这里要同步。所有查询意图共用 chat.analyst 入口权限码，
+// 行范围按角色在服务端改写，analyst 仅能聚合统计（OQ-38）。
+const intents = [
+  ['持仓', 'chat.analyst', '持仓份额、市值、盈亏分布'],
+  ['收益', 'chat.analyst', '盈亏金额与收益统计'],
+  ['交易', 'chat.analyst', '交易流水明细与汇总'],
+  ['客户统计', 'chat.analyst', '客户数、风险等级分布、按顾问经理分组'],
+  ['产品统计', 'chat.analyst', '产品类型、风险等级、净值规模'],
+  ['工单', 'chat.analyst', '工单状态与处理统计（内部员工不可查）'],
+  ['写操作', 'nl2sql.write', '没有任何角色持有：一律拒绝并审计'],
 ]
 </script>
 
@@ -59,6 +72,13 @@ const views = [
             <span class="tiny muted">{{ v[1] }}</span>
           </div>
           <div class="tiny muted mt-12">每次提问由服务端按意图注入 ≤3 张视图说明和 4 条 few-shot；页面不拼装 SQL。</div>
+        </el-card>
+        <el-card shadow="never">
+          <template #header><h3 class="row small strong" style="margin:0"><UsersRound :size="15" /> 意图与权限</h3></template>
+          <div v-for="it in intents" :key="it[0]" style="padding:7px 0;border-bottom:1px dashed var(--border)">
+            <div class="row between"><span class="strong small">{{ it[0] }}</span><el-tag size="small" type="info" effect="plain" class="mono">{{ it[1] }}</el-tag></div>
+            <div class="tiny muted" style="margin-top:3px">{{ it[2] }}</div>
+          </div>
         </el-card>
         <el-card shadow="never">
           <template #header><h3 class="row small strong" style="margin:0"><ShieldCheck :size="15" /> 安全口径</h3></template>

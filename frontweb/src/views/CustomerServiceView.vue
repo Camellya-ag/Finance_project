@@ -23,7 +23,7 @@ const customerId = computed(() => {
 const isCustomer = computed(() => store.role === 'customer')
 const isAnalyst = computed(() => store.role === 'analyst')
 
-// 5 类对外意图 + 数据查询内部意图（后端 customer.py 的意图表），权限码与后端一致。
+// 意图清单是后端 customer.py `_PERMISSION_BY_INTENT` 的前端展示副本——后端新增意图时这里要同步。
 // 写操作（申购/赎回等）不在客服能力上限内，一律被拒。
 const intents = [
   ['产品咨询', 'chat.customer', '检索产品知识集合，低分走固定兜底话术'],
@@ -33,6 +33,8 @@ const intents = [
   ['转人工', 'chat.customer', '只给联系入口，不声称已接通'],
   ['持仓查询', 'profile.view', '只读：客户限本人，员工限名下客户'],
   ['交易进度', 'transaction.view', '只读：流水明细与确认进度'],
+  ['风评查询', 'profile.view', '只读：测评等级、得分与有效期'],
+  ['可购产品', 'chat.customer', '适当性按风评过滤在售产品，支持类型/金额/期限约束'],
 ]
 
 // OQ-42：欢迎语在空会话时与示例问题一起展示（不再作为预置消息）
@@ -55,12 +57,12 @@ const suggestions = computed(() => questionGroups.value
         <el-tag type="primary" effect="light"><ShieldCheck :size="12" style="vertical-align:-2px;margin-right:3px" />只读检索</el-tag>
       </template>
     </el-page-header>
-    <div class="mb-16"><el-text type="info" size="small">RAG 检索增强 · 5 类意图路由 · 来源引用 · 低分兜底 · 跨 Agent 关注线索</el-text></div>
+    <div class="mb-16"><el-text type="info" size="small">RAG 检索增强 · 意图路由 · 来源引用 · 低分兜底 · 跨 Agent 关注线索</el-text></div>
 
     <ChatWorkspace
       ref="chatRef"
       agent-name="智能客服"
-      agent-subtitle="5 类意图 · 3 个知识集合 · 低分兜底"
+      agent-subtitle="9 类意图 · 3 个知识集合 · 低分兜底"
       agent-type="customer"
       :customer-id="customerId"
       :icon="Headset"
@@ -116,7 +118,7 @@ const suggestions = computed(() => questionGroups.value
         <el-card shadow="never">
           <template #header>
             <div class="row between" style="gap:12px;flex-wrap:wrap">
-              <h3 style="display:flex;align-items:center;gap:8px;font-size:14px;margin:0;color:var(--navy-900)"><UsersRound :size="15" /> 5 类意图与权限</h3>
+              <h3 style="display:flex;align-items:center;gap:8px;font-size:14px;margin:0;color:var(--navy-900)"><UsersRound :size="15" /> 9 类意图与权限</h3>
             </div>
           </template>
           <div v-for="it in intents" :key="it[0]" style="padding:7px 0;border-bottom:1px dashed var(--border)">

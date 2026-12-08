@@ -6,7 +6,7 @@ import CustomerSelect from '../components/CustomerSelect.vue'
 import { store } from '../store'
 import { buildFaqGroups } from '../data/agentFaq'
 
-// 业务操作 Agent（FR-501 至 FR-507）：8 类意图，全部写操作由后端子图完成参数抽取、
+// 业务操作 Agent（FR-501 至 FR-507 + OQ-49 工单查询）：9 类意图，全部写操作由后端子图完成参数抽取、
 // 授权、适当性与二次确认；页面只展示状态化结果（追问 / 候选 / 确认卡片 / 结果 / 拒绝）。
 const chatRef = ref(null)
 
@@ -30,10 +30,11 @@ const intents = [
   ['产品查询', '理财顾问', '只读，不产生流水'],
   ['可疑上报', '风控专员', '需指明预警编号，风控模块上线后办理'],
   ['工单创建', '客户经理（名下客户）', '手工仅支持投诉建议'],
+  ['工单查询', '员工（范围按工单服务）', '只读：待办与进度查询'],
 ]
 
 // OQ-42：欢迎语在空会话时与示例问题一起展示（不再作为预置消息）
-const welcome = '您好，我是业务操作助手。支持申购、赎回、转账、信息更新、风评重做、产品查询、可疑上报与工单创建 8 类意图。写操作会经过参数抽取、归属与权限校验、适当性检查和必要的二次确认，全部由服务端完成。'
+const welcome = '您好，我是业务操作助手。支持申购、赎回、转账、信息更新、风评重做、产品查询、可疑上报、工单创建与工单查询 9 类意图。写操作会经过参数抽取、归属与权限校验、适当性检查和必要的二次确认，全部由服务端完成。'
 // 常见问题按角色动态生成（src/data/agentFaq.js）：理财顾问有申购/赎回/风评重做/产品查询，
 // 客户经理有转账/信息更新/投诉工单，风控专员只有工单查询/可疑上报；越权测试组随角色适配。
 // 代办话术统一"当前咨询客户"口径，先在这里选好客户再点示例问题即可闭环。
@@ -69,7 +70,7 @@ function onDecline() {
         <el-tag size="small" type="info" effect="plain" style="margin-left:8px">NL2API</el-tag>
       </template>
     </el-page-header>
-    <div class="mb-16"><el-text type="info" size="small">8 类意图 · 归属与权限服务端判定 · 同名消歧 · 二次确认 5 分钟有效</el-text></div>
+    <div class="mb-16"><el-text type="info" size="small">9 类意图 · 归属与权限服务端判定 · 同名消歧 · 二次确认 5 分钟有效</el-text></div>
 
     <ChatWorkspace
       ref="chatRef"
