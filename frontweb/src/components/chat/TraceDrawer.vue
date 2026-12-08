@@ -102,8 +102,41 @@ function fmtMs(ms) {
 function hasAttrs(span) {
   return Boolean(span.attrs) && Object.keys(span.attrs).length > 0
 }
-function fmtAttrs(span) {
-  return JSON.stringify(span.attrs ?? {}, null, 2)
+
+// 链路 attrs 展示（台账2-1）：标量字段渲染成键值表，嵌套字段保留 JSON 原文；
+// 两类数据分开展示，模型、温度、token 用量这类关键参数一眼可见
+const ATTR_LABELS = {
+  model: '模型', role: '主备', attempt: '第几次尝试', temperature: '温度', timeout_seconds: '超时（秒）',
+  json_mode: 'JSON 模式', stream: '流式', tool_count: '工具数', message_count: '消息数',
+  prompt_tokens: '输入 tokens', completion_tokens: '输出 tokens', reply_chars: '回复字符数',
+  chunks: '输出分块数', tool_calls: '调用的工具', collection: '集合', collections: '集合',
+  top_k: 'TopK', min_score: '最低分阈值', keyword_fallback: '关键词兜底', degraded: '降级',
+  hit_count: '命中数', candidate_count: '候选数', vector_candidates: '向量候选',
+  keyword_candidates: '关键词候选', rrf_k: 'RRF 常数 k', elapsed_ms: '耗时（ms）',
+  error: '错误原因', error_type: '异常类型', status: '状态', result: '结果',
+  tool: '工具', parameters: '参数', route: '路由', sql: 'SQL',
+}
+function roleLabel(v) { return v === 'primary' ? '主模型' : v === 'backup' ? '备用模型' : v }
+function fmtScalar(key, value) {
+  if (key === 'role') return roleLabel(value)
+  if (typeof value === 'boolean') return value ? '是' : '否'
+  return String(value)
+}
+function attrsView(span) {
+  const attrs = span.attrs ?? {}
+  const rows = []
+  const nested = {}
+  for (const [key, value] of Object.entries(attrs)) {
+    if (value == null) continue
+    const isScalar = typeof value !== 'object'
+    const isFlatList = Array.isArray(value) && value.length && value.every((x) => typeof x !== 'object')
+    if (isScalar || isFlatList) {
+      rows.push([ATTR_LABELS[key] || key, isFlatList ? value.join('、') : fmtScalar(key, value)])
+    } else {
+      nested[key] = value
+    }
+  }
+  return { rows, nestedJson: Object.keys(nested).length ? JSON.stringify(nested, null, 2) : '' }
 }
 </script>
 
@@ -168,9 +201,15 @@ function fmtAttrs(span) {
                 <span class="tiny muted">kind: {{ span.kind }} · status: {{ span.status }} · start {{ span.start_ms }}ms</span>
                 <button type="button" class="trace-icon-btn" title="复制 attrs" @click.stop="copyAttrs(span)"><Copy :size="11" /></button>
               </div>
+              <div v-if="attrsView(span).rows.length" class="trace-attrs-table">
+                <div v-for="row in attrsView(span).rows" :key="row[0]" class="trace-attrs-kv">
+                  <span class="trace-attrs-key">{{ row[0] }}</span>
+                  <span class="trace-attrs-value">{{ row[1] }}</span>
+                </div>
+              </div>
               <pre v-if="span.kind === 'sql' && span.attrs?.sql" class="trace-sql mono">{{ span.attrs.sql }}</pre>
-              <pre v-if="hasAttrs(span)" class="trace-attrs-json mono">{{ fmtAttrs(span) }}</pre>
-              <div v-else class="tiny muted">该节点无附加属性</div>
+              <pre v-if="attrsView(span).nestedJson" class="trace-attrs-json mono">{{ attrsView(span).nestedJson }}</pre>
+              <div v-if="!hasAttrs(span)" class="tiny muted">该节点无附加属性</div>
             </div>
           </div>
           <div v-if="!rows.length" class="trace-state tiny muted">链路中没有任何节点</div>
@@ -232,6 +271,10 @@ html.reduce-transparency .trace-row:hover { background: #f1f5f9; }
   font-size: 11px;
 }
 .trace-attrs-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
+.trace-attrs-table { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
+.trace-attrs-kv { display: flex; gap: 8px; line-height: 1.6; }
+.trace-attrs-key { flex: 0 0 92px; color: var(--muted); }
+.trace-attrs-value { flex: 1; min-width: 0; color: var(--navy-900); word-break: break-all; }
 .trace-attrs-json, .trace-sql {
   margin: 4px 0 0; padding: 8px 10px; border-radius: 7px;
   background: rgba(15, 27, 51, 0.86); color: #d8e3f5;

@@ -34,7 +34,7 @@ from app.ai.rag.retrieval.reranker import DashScopeReranker, Reranker
 from app.ai.rag.retrieval.vector_store import VectorHit, VectorStore
 from app.ai.tracing import trace_span
 from app.core.config import Settings, get_settings
-from app.core.mask import PlaceholderMasker, mask_name
+from app.core.mask import PlaceholderMasker
 from app.model.entities import FinKnowledgeMeta
 
 logger = logging.getLogger(__name__)
@@ -87,7 +87,12 @@ class RagRetriever:
             result = await self._retrieve(query, collection=collection, top_k=top_k,
                                           min_score=min_score, access_scopes=access_scopes)
             attrs["keyword_fallback"] = any(reason in ("embedding", "milvus") for reason in result.degraded)
-            attrs["hits"] = [{"title": mask_name(hit.title), "score": hit.score, "source_id": hit.source_id}
+            attrs["degraded"] = list(result.degraded)
+            attrs["elapsed_ms"] = result.elapsed_ms
+            attrs["hit_count"] = len(result.hits)
+            attrs["hits"] = [{"title": hit.title, "score": hit.score, "source_id": hit.source_id,
+                              "collection": hit.collection, "chunk_index": hit.chunk_index,
+                              "snippet": (hit.content or "")[:80]}
                              for hit in result.hits]
             return result
 
@@ -143,40 +148,49 @@ class RagRetriever:
         degraded: list[str] = []
         vector_hits: list[RetrievalHit] = []
         vector_failed = False
-        try:
-            vector = await asyncio.wait_for(
-                self._embedder.embed_query(query), timeout=self._s.EMBEDDING_TIMEOUT_SECONDS
-            )
-        except Exception as exc:  # noqa: BLE001 - 外部服务失败须降级
-            degraded.append("embedding")
-            vector_failed = True
-            logger.warning("RAG 检索降级 degraded=embedding cause=%s", type(exc).__name__)
-        if not vector_failed:
+        with trace_span("向量召回", "retrieval") as vattrs:
             try:
-                parts = await asyncio.wait_for(
-                    asyncio.gather(*[
-                        self._store.search(
-                            collection, vector, limit=hybrid_config.VECTOR_CANDIDATES_PER_COLLECTION,
-                            access_scopes=scopes, timeout_s=self._s.MILVUS_TIMEOUT_SECONDS,
-                        ) for collection in collections
-                    ]),
-                    timeout=self._s.MILVUS_TIMEOUT_SECONDS,
+                vector = await asyncio.wait_for(
+                    self._embedder.embed_query(query), timeout=self._s.EMBEDDING_TIMEOUT_SECONDS
                 )
             except Exception as exc:  # noqa: BLE001 - 外部服务失败须降级
-                degraded.append("milvus")
+                degraded.append("embedding")
                 vector_failed = True
-                logger.warning("RAG 检索降级 degraded=milvus cause=%s", type(exc).__name__)
+                vattrs["status"] = "error"
+                vattrs["error"] = f"embedding {type(exc).__name__}"
+                logger.warning("RAG 检索降级 degraded=embedding cause=%s", type(exc).__name__)
             else:
-                raw = [
-                    (collection, hit)
-                    for collection, part in zip(collections, parts, strict=True)
-                    for hit in part
-                    if hit.access_scope in scopes and (min_score is None or hit.score >= min_score)
-                ]
-                active = await self._active_sources({hit.source_id for _, hit in raw}) if raw else {}
-                vector_hits = [self._to_hit(hit, collection, active[hit.source_id])
-                               for collection, hit in raw if hit.source_id in active]
-                vector_hits.sort(key=lambda hit: -(hit.score if hit.score is not None else 0.0))
+                try:
+                    parts = await asyncio.wait_for(
+                        asyncio.gather(*[
+                            self._store.search(
+                                collection, vector, limit=hybrid_config.VECTOR_CANDIDATES_PER_COLLECTION,
+                                access_scopes=scopes, timeout_s=self._s.MILVUS_TIMEOUT_SECONDS,
+                            ) for collection in collections
+                        ]),
+                        timeout=self._s.MILVUS_TIMEOUT_SECONDS,
+                    )
+                except Exception as exc:  # noqa: BLE001 - 外部服务失败须降级
+                    degraded.append("milvus")
+                    vector_failed = True
+                    vattrs["status"] = "error"
+                    vattrs["error"] = f"milvus {type(exc).__name__}"
+                    logger.warning("RAG 检索降级 degraded=milvus cause=%s", type(exc).__name__)
+                else:
+                    raw = [
+                        (collection, hit)
+                        for collection, part in zip(collections, parts, strict=True)
+                        for hit in part
+                        if hit.access_scope in scopes and (min_score is None or hit.score >= min_score)
+                    ]
+                    active = await self._active_sources({hit.source_id for _, hit in raw}) if raw else {}
+                    vector_hits = [self._to_hit(hit, collection, active[hit.source_id])
+                                   for collection, hit in raw if hit.source_id in active]
+                    vector_hits.sort(key=lambda hit: -(hit.score if hit.score is not None else 0.0))
+                    vattrs["collections"] = list(collections)
+                    vattrs["candidate_count"] = len(vector_hits)
+                    vattrs["top"] = [{"source_id": hit.source_id, "score": hit.score,
+                                      "title": hit.title} for hit in vector_hits[:5]]
 
         keyword_hits: list[RetrievalHit] = []
         with trace_span("关键词召回", "retrieval", {"degraded": vector_failed}) as attrs:
@@ -192,11 +206,18 @@ class RagRetriever:
                 logger.warning("关键词召回失败 cause=%s", type(exc).__name__)
                 attrs["status"] = "error"
             attrs["candidate_count"] = len(keyword_hits)
+            attrs["top"] = [{"source_id": hit.source_id, "score": hit.score,
+                             "title": hit.title} for hit in keyword_hits[:5]]
 
         with trace_span("融合", "retrieval", {"degraded": vector_failed}) as attrs:
             fused = rrf_fuse(vector_hits, keyword_hits, k=hybrid_config.RRF_K)
             attrs["candidate_count"] = len(fused)
-            attrs["source_ids"] = [{"source_id": hit.source_id} for hit in fused[:3]]
+            attrs["vector_candidates"] = len(vector_hits)
+            attrs["keyword_candidates"] = len(keyword_hits)
+            attrs["rrf_k"] = hybrid_config.RRF_K
+            attrs["top"] = [{"source_id": hit.source_id, "score": hit.score,
+                             "title": hit.title,
+                             "snippet": (hit.content or "")[:80]} for hit in fused[:5]]
         limit = top_k or (SPECS[collections[0]].top_k if len(collections) == 1 else MERGED_DEFAULT_TOP_K)
         if not fused:
             return RetrievalResult(hits=[], below_threshold=True, degraded=degraded, elapsed_ms=_ms(started))

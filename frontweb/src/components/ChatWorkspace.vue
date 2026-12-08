@@ -3,6 +3,7 @@ import { ref, nextTick, defineProps, defineExpose, defineEmits, computed, onUnmo
 import {
   FileText, Send, Square, ShieldAlert, CheckCircle2, Copy, Bot,
   PanelLeftClose, PanelLeftOpen, Timer, Workflow, AlertTriangle, Tag,
+  CircleHelp,
 } from 'lucide-vue-next'
 import { ElMessage } from 'element-plus'
 import api from '../api/index.js'
@@ -150,6 +151,9 @@ const props = defineProps({
   color: { type: String, default: '#2f6bff' },
   initialMessages: { type: Array, default: () => [] },
   suggestions: { type: Array, default: () => [] },
+  // 台账2-2：常见问题分组 [{ title, tone?, questions: [] }]，tone='danger' 是越权/越界测试类。
+  // 未传时退化为单一"常见问题"分组（仍走同一个悬浮按钮 + 弹框交互）。
+  questionGroups: { type: Array, default: null },
   // 空会话的欢迎语（OQ-42：空会话显示 Agent 图标、欢迎语和示例问题）
   welcome: { type: String, default: '' },
   // 页面只声明 Agent 类型，业务判断全部由后端完成
@@ -261,7 +265,8 @@ function pushAssistant(blocks, time) {
 function buildPayloadBlocks(d, fullText, { restored = false } = {}) {
   const blocks = fullText ? [makeTextBlock(fullText)] : []
   const sources = d.fallback ? [] : (d.source_references || d.sources || [])
-  if (sources.length) blocks.push({ type: 'sources', items: sources.map((r) => ({ ...r, name: r.title && r.source ? `${r.title} · ${r.source}` : (r.title || r.source || '知识来源') })) })
+  // 台账2-3：引用来源默认展开，命中分数为空（历史数据）时显示 — 而不是 0.00
+  if (sources.length) blocks.push({ type: 'sources', openNames: ['sources'], items: sources.map((r) => ({ ...r, name: r.title && r.source ? `${r.title} · ${r.source}` : (r.title || r.source || '知识来源') })) })
   // 数据分析 Agent：实际执行的 SQL 与查询结果，解读已在正文里
   if (d.sql || d.query_result) {
     const columns = d.query_result?.columns || []
@@ -574,6 +579,62 @@ function fmtElapsed(ms) {
   return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`
 }
 
+// 降级原因的可读说明（台账2-3）：用户看到"降级"要知道具体是哪一环、退到了什么方案
+const DEGRADED_REASON_LABELS = {
+  embedding: '向量化服务超时或失败，改用关键词检索，语义匹配精度下降',
+  milvus: '向量库（Milvus）超时或出错，改用关键词检索，语义匹配精度下降',
+  rerank: '百炼重排服务失败，退回 RRF 融合排序结果',
+  llm_backup: '主模型（DeepSeek）不可用，本次由备用模型（千问）回答',
+  neo4j: '图数据库（Neo4j）不可用，图谱证据缺失，退回向量检索结果',
+}
+function degradedReasonText(codes) {
+  return (codes || []).map((c) => `${DEGRADED_REASON_LABELS[c] ? DEGRADED_REASON_LABELS[c] + '（' + c + '）' : c}`).join('\n')
+}
+
+// ---------- 常见问题悬浮按钮（台账2-2）：可拖动，点击弹出分组问题，点击问题直接发送 ----------
+const faqGroups = computed(() => {
+  const groups = Array.isArray(props.questionGroups) && props.questionGroups.length
+    ? props.questionGroups
+    : (props.suggestions.length ? [{ title: '常见问题', tone: '', questions: props.suggestions }] : [])
+  return groups.filter((g) => Array.isArray(g.questions) && g.questions.length)
+})
+const faqVisible = ref(false)
+const faqPos = ref({ right: 28, bottom: 168 })
+const faqDragging = ref(false)
+let dragMoved = 0
+let dragBase = null
+
+function onFaqPointerDown(e) {
+  dragMoved = 0
+  dragBase = { x: e.clientX, y: e.clientY, right: faqPos.value.right, bottom: faqPos.value.bottom }
+  faqDragging.value = true
+  e.currentTarget.setPointerCapture(e.pointerId)
+}
+function onFaqPointerMove(e) {
+  if (!faqDragging.value || !dragBase) return
+  const dx = e.clientX - dragBase.x
+  const dy = e.clientY - dragBase.y
+  dragMoved = Math.max(dragMoved, Math.abs(dx) + Math.abs(dy))
+  const el = e.currentTarget.parentElement
+  const maxRight = Math.max(0, (el?.clientWidth || 600) - 60)
+  const maxBottom = Math.max(0, (el?.clientHeight || 600) - 60)
+  faqPos.value = {
+    right: Math.min(maxRight, Math.max(4, dragBase.right - dx)),
+    bottom: Math.min(maxBottom, Math.max(4, dragBase.bottom + dy)),
+  }
+}
+function onFaqPointerUp() {
+  if (!faqDragging.value) return
+  faqDragging.value = false
+  dragBase = null
+  // 位移小于 6px 视为点击而不是拖动
+  if (dragMoved < 6) faqVisible.value = true
+}
+function sendFaqQuestion(q) {
+  faqVisible.value = false
+  send(q)
+}
+
 // v-html 里的代码块复制按钮：容器事件代理（OQ-42）
 function onBodyClick(e) {
   if (isMarkdownCopyTarget(e.target)) {
@@ -691,14 +752,9 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send }
                   <component :is="icon" :size="30" />
                 </div>
                 <div class="cw-welcome-text">{{ welcome || `您好，我是${agentName}。请问有什么可以帮您？` }}</div>
-                <div v-if="suggestions.length" class="cw-welcome-suggestions">
-                  <button
-                    v-for="s in suggestions"
-                    :key="s"
-                    type="button"
-                    class="cw-suggestion-chip"
-                    @click="send(s)"
-                  >{{ s }}</button>
+                <!-- 台账2-2：示例问题不再铺在欢迎区，改由右下角可拖动的常见问题按钮打开 -->
+                <div v-if="faqGroups.length" class="tiny muted" style="margin-top:14px">
+                  不知道问什么？点右侧浮动按钮，按权限分组查看常见问题和测试问题
                 </div>
               </div>
 
@@ -738,8 +794,8 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send }
                       </div>
                     </div>
 
-                    <!-- 来源引用：默认折叠，带文件图标（OQ-42） -->
-                    <el-collapse v-else-if="block.type === 'sources'" class="msg-block sources-collapse">
+                    <!-- 来源引用：默认展开（台账2-3），带文件图标（OQ-42） -->
+                    <el-collapse v-else-if="block.type === 'sources'" v-model="block.openNames" class="msg-block sources-collapse">
                       <el-collapse-item name="sources">
                         <template #title>
                           <span class="row small" style="color:#8a6b1f;gap:6px">
@@ -748,8 +804,8 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send }
                         </template>
                         <div v-for="(s, i) in block.items" :key="i" class="source-row">
                           <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">【{{ i + 1 }}】{{ s.name }}</span>
-                          <span class="muted tiny" style="width:52px;text-align:right">{{ Number(s.score).toFixed(2) }}</span>
-                          <el-progress :percentage="Math.max(0, Math.min(100, Number(s.score) * 100))" :stroke-width="4" :show-text="false" color="#c9a84c" style="width:52px" />
+                          <span class="muted tiny" style="width:52px;text-align:right">{{ s.score == null ? '—' : Number(s.score).toFixed(2) }}</span>
+                          <el-progress :percentage="s.score == null ? 0 : Math.max(0, Math.min(100, Number(s.score) * 100))" :stroke-width="4" :show-text="false" color="#c9a84c" style="width:52px" />
                         </div>
                       </el-collapse-item>
                     </el-collapse>
@@ -1190,7 +1246,8 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send }
                     </el-tooltip>
                     <span v-if="msg.meta?.elapsedMs != null" class="msg-chip" title="本轮回答耗时"><Timer :size="11" />{{ fmtElapsed(msg.meta.elapsedMs) }}</span>
                     <span v-if="msg.meta?.intent" class="msg-chip" :title="msg.meta.confidence != null ? `置信度 ${Number(msg.meta.confidence).toFixed(2)}` : '意图'"><Tag :size="11" />{{ msg.meta.intent }}</span>
-                    <el-tooltip v-if="msg.meta?.degraded?.length" :content="`降级：${msg.meta.degraded.join('、')}`" placement="top">
+                    <el-tooltip v-if="msg.meta?.degraded?.length" placement="top" :show-after="100">
+                      <template #content><div style="max-width:320px;white-space:pre-line">降级原因：{{ degradedReasonText(msg.meta.degraded) }}</div></template>
                       <span class="msg-chip msg-chip-warn"><AlertTriangle :size="11" />降级</span>
                     </el-tooltip>
                   </div>
@@ -1258,6 +1315,43 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send }
 
     <!-- 调用链路抽屉（OQ-42：右侧划出） -->
     <TraceDrawer v-model="traceVisible" :trace-id="traceId" />
+
+    <!-- 常见问题悬浮按钮（台账2-2）：可拖动，点击打开分组问题弹框 -->
+    <button
+      v-if="faqGroups.length"
+      type="button"
+      class="cw-faq-btn"
+      :class="{ dragging: faqDragging }"
+      :style="{ right: faqPos.right + 'px', bottom: faqPos.bottom + 'px', background: color }"
+      title="常见问题（可拖动）"
+      aria-label="常见问题"
+      @pointerdown="onFaqPointerDown"
+      @pointermove="onFaqPointerMove"
+      @pointerup="onFaqPointerUp"
+      @pointercancel="faqDragging = false"
+    >
+      <CircleHelp :size="18" />
+    </button>
+
+    <el-dialog v-model="faqVisible" title="常见问题" width="min(520px, 92vw)" class="faq-dialog">
+      <div class="tiny muted" style="margin-bottom:10px">问题按当前角色有权限的意图分组，点击即发送；最后一组是越权与越界测试。</div>
+      <div v-for="g in faqGroups" :key="g.title" class="faq-group">
+        <div class="faq-group-title">
+          <el-tag v-if="g.tone === 'danger'" size="small" type="danger" effect="plain" class="faq-group-tag">越权测试</el-tag>
+          <span class="small strong">{{ g.title }}</span>
+        </div>
+        <div class="faq-group-items">
+          <button
+            v-for="q in g.questions"
+            :key="q"
+            type="button"
+            class="cw-suggestion-chip faq-chip"
+            :class="{ 'faq-chip-danger': g.tone === 'danger' }"
+            @click="sendFaqQuestion(q)"
+          >{{ q }}</button>
+        </div>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -1268,6 +1362,7 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send }
   display: flex; gap: 16px; align-items: stretch;
   height: calc(100vh - 190px);
   min-height: 580px;
+  position: relative;
 }
 .cw-shell {
   flex: 1;
@@ -1317,7 +1412,6 @@ html.reduce-transparency .cw-body { background: var(--surface-soft); }
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
 }
 .cw-welcome-text { margin-top: 16px; font-size: 14px; line-height: 1.9; color: var(--text); max-width: 560px; }
-.cw-welcome-suggestions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 20px; max-width: 640px; }
 .cw-suggestion-chip {
   border: 1px solid var(--glass-border);
   background: var(--glass-content-bg);
@@ -1335,6 +1429,25 @@ html.reduce-transparency .cw-body { background: var(--surface-soft); }
   transform: translateY(-1px);
 }
 html.reduce-transparency .cw-suggestion-chip { background: #fff; }
+/* 常见问题悬浮按钮（台账2-2） */
+.cw-faq-btn {
+  position: absolute; z-index: 20;
+  width: 42px; height: 42px; border-radius: 50%;
+  border: none; color: #fff; cursor: grab;
+  display: grid; place-items: center;
+  box-shadow: 0 6px 18px rgba(15, 27, 51, 0.28);
+  touch-action: none; user-select: none;
+  transition: box-shadow 160ms ease-out, transform 160ms ease-out;
+}
+.cw-faq-btn:hover { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(15, 27, 51, 0.34); }
+.cw-faq-btn.dragging { cursor: grabbing; transition: none; transform: scale(1.05); }
+.faq-group { margin-bottom: 14px; }
+.faq-group-title { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.faq-group-tag { flex: 0 0 auto; }
+.faq-group-items { display: flex; flex-wrap: wrap; gap: 8px; }
+.faq-chip { margin: 0; }
+.faq-chip-danger { border-color: rgba(220, 38, 38, 0.4); color: #b91c1c; }
+.faq-chip-danger:hover { background: rgba(254, 242, 242, 0.9); }
 
 /* 消息：用户右气泡，助手无气泡带头像（OQ-42） */
 .msg { display: flex; gap: 10px; margin-bottom: 22px; align-items: flex-start; }

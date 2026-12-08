@@ -359,13 +359,19 @@ class LLMClient:
         temp = self._temperature if temperature is None else temperature
         extra: dict[str, Any] = {"tool_choice": tool_choice} if tools and tool_choice is not None else {}
         last: Exception | None = None
+        # 链路 attrs：只记参数与用量，不记消息原文和系统提示词（OQ-42）
+        base_attrs = {
+            "temperature": temp, "timeout_seconds": self._timeout,
+            "json_mode": json_mode, "tool_count": len(tools or []), "message_count": len(masked),
+        }
         for idx, prov in enumerate(self._providers):
             total = self._attempts(idx, prov)
             for attempt in range(total):
                 try:
                     with trace_span("LLM 调用", "llm", {
                         "model": prov.model, "role": "backup" if idx else "primary", "attempt": attempt + 1,
-                    }):
+                        **base_attrs,
+                    }) as span_attrs:
                         async with asyncio.timeout(self._timeout + 1):
                             res = await prov.transport.chat(
                                 model=prov.model,
@@ -376,6 +382,11 @@ class LLMClient:
                                 tools=tools,
                                 **extra,
                             )
+                        if res.usage:
+                            span_attrs.update(res.usage)
+                        span_attrs["reply_chars"] = len(res.content or "")
+                        if res.tool_calls:
+                            span_attrs["tool_calls"] = [tc.get("name") or "" for tc in res.tool_calls]
                 except LLMPermanentError as exc:
                     logger.warning("LLM %s 不可用（不重试）: %s", prov.name, exc)
                     last = exc
@@ -421,25 +432,38 @@ class LLMClient:
 
         async def _gen() -> AsyncIterator[str]:
             last: Exception | None = None
+            base_attrs = {
+                "temperature": temp, "timeout_seconds": self._timeout, "stream": True,
+                "message_count": len(masked),
+            }
             for idx, prov in enumerate(self._providers):
                 total = self._attempts(idx, prov)
                 for attempt in range(total):
                     restorer = _StreamRestorer(masker)
                     started = False
+                    streamed_chars = 0
+                    chunks = 0
                     try:
                         with trace_span("LLM 调用", "llm", {
                             "model": prov.model, "role": "backup" if idx else "primary", "attempt": attempt + 1,
-                        }):
+                            **base_attrs,
+                        }) as span_attrs:
                             async for piece in prov.transport.stream(
                                 model=prov.model, messages=masked, temperature=temp, request_timeout=self._timeout
                             ):
                                 started = True
                                 out = restorer.feed(piece)
                                 if out:
+                                    streamed_chars += len(out)
+                                    chunks += 1
                                     yield out
                             tail = restorer.flush()
                             if tail:
+                                streamed_chars += len(tail)
+                                chunks += 1
                                 yield tail
+                            span_attrs["reply_chars"] = streamed_chars
+                            span_attrs["chunks"] = chunks
                         state.update(model=prov.model, used_backup=idx > 0)
                         return
                     except LLMPermanentError as exc:

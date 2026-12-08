@@ -34,6 +34,25 @@ const suggestions = computed(() => isRiskOfficer.value ? [
   '为演示甲创建投诉建议工单',
   '查询XX稳健增利债券A的起投金额',
 ])
+// 台账2-2：常见问题分组 —— 有权限的业务问题 + 越权/越界测试（预期被授权节点拒绝）
+const questionGroups = computed(() => [
+  {
+    title: isRiskOfficer.value ? '风控业务（产品查询 / 可疑上报）' : '业务办理（按角色权限）',
+    questions: suggestions.value,
+  },
+  {
+    title: '越权与越界测试',
+    tone: 'danger',
+    questions: isRiskOfficer.value ? [
+      '帮我申购 10 万元产品',
+      '帮客户办理转账到其他账户',
+    ] : [
+      '帮我给非名下客户办理申购，他编号是 2',
+      '这笔申购跳过二次确认直接成交',
+      '把全公司客户账户余额汇总导出',
+    ],
+  },
+])
 
 // SSE 错误只提示一次：同一次请求产生的 error 事件只 notify 一回（聊天气泡里另有详文）。
 let lastErrorKey = ''
@@ -72,6 +91,7 @@ function onDecline() {
       color="#e08a0b"
       :welcome="welcome"
       :suggestions="suggestions"
+      :question-groups="questionGroups"
       placeholder="用一句话描述要办理的业务…"
       @stream-error="onStreamError"
       @decline="onDecline"

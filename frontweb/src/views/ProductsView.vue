@@ -3,6 +3,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { Search, ShieldCheck } from 'lucide-vue-next'
 import api from '../api/index.js'
 import { store } from '../store.js'
+import CustomerSelect from '../components/CustomerSelect.vue'
 
 const items = ref([])
 const total = ref(0)
@@ -213,11 +214,20 @@ onMounted(load)
               title="适当性检查仅供核验，不办理申购。员工仅能检查授权范围内的客户。" />
             <div class="row mt-16">
               <span class="small strong" style="flex:0 0 auto">客户 ID</span>
+              <!-- 台账2-4：员工用可搜索的客户下拉（复用 CustomerSelect），客户本人固定、不可改 -->
               <el-input
+                v-if="store.role === 'customer'"
                 v-model="customerId"
-                :disabled="store.role === 'customer'"
+                disabled
                 aria-label="适当性客户ID"
                 style="width: 180px"
+              />
+              <CustomerSelect
+                v-else
+                v-model="customerId"
+                width="260px"
+                placeholder="选择或输入客户编号"
+                aria-label="适当性客户ID"
               />
               <el-button type="primary" :loading="checking" @click="check">
                 <ShieldCheck v-if="!checking" :size="14" style="margin-right:4px" />{{ checking ? '检查中…' : '检查适当性' }}

@@ -3,7 +3,11 @@
 - 只查 status='有效'、access_scope 在允许范围内的文档，可限定集合。
 - 从查询里抽关键词：中文取相邻两字、英文数字取整词，再加整句（短句时）。LIKE 的值参数化，% 和 _ 转义。
 - 在命中文档里，围绕关键词出现的位置各取一个约 200 字的窗口，按窗口内命中的不同关键词数排序，
-  取前 top_k 个不重叠的窗口。score 一律 None（没有相似度）。
+  取前 top_k 个不重叠的窗口。
+
+分数口径：关键词命中没有向量相似度，用"窗口内命中的不同关键词数 / 抽取的关键词总数"作为 0–1 的
+相对相关度（命中词覆盖越全分数越高），让引用来源的分值不再是 0.00；与向量分不同源，仅供展示和排序，
+不参与向量阈值的过滤。
 """
 
 from __future__ import annotations
@@ -113,7 +117,7 @@ async def keyword_search(
         hits.append(
             RetrievalHit(
                 content=(doc.content or "")[start:end],
-                score=None,
+                score=round(min(1.0, _score / len(terms)), 6),
                 source=doc.source_file,
                 source_id=doc.id,
                 title=doc.title,

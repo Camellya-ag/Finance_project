@@ -346,7 +346,7 @@ async def test_milvus_error_falls_back_to_keyword(seeded, db_session, embedder, 
     out = await make_retriever(db_session, embedder, mem_store).retrieve("基金申购后多久确认", collection="faq")
     assert out.degraded == ["milvus"] and not out.below_threshold
     hit = out.hits[0]
-    assert hit.score is None and hit.source_id == faq.id and hit.collection == "faq" and hit.chunk_index is None
+    assert hit.score is not None and 0 < hit.score <= 1 and hit.source_id == faq.id and hit.collection == "faq" and hit.chunk_index is None
     assert "申购" in hit.content and len(hit.content) <= 200
 
 
@@ -356,7 +356,7 @@ async def test_milvus_timeout_falls_back(seeded, db_session, embedder, mem_store
     t0 = time.perf_counter()
     out = await r.retrieve("基金申购后多久确认", collection="faq")
     assert time.perf_counter() - t0 < 0.8
-    assert out.degraded == ["milvus"] and out.hits and out.hits[0].score is None
+    assert out.degraded == ["milvus"] and out.hits and 0 < out.hits[0].score <= 1
 
 
 async def test_embedding_error_and_timeout_fall_back(seeded, db_session, embedder, mem_store):
@@ -408,7 +408,7 @@ async def test_real_milvus_timeout_falls_back(milvus_store, service_milvus_seed)
     db_session, embedder = service_milvus_seed
     r = make_retriever(db_session, embedder, milvus_store, MILVUS_TIMEOUT_SECONDS=0.001)
     out = await r.retrieve("基金申购后多久确认", collection="faq")
-    assert out.degraded == ["milvus"] and out.hits and out.hits[0].score is None
+    assert out.degraded == ["milvus"] and out.hits and 0 < out.hits[0].score <= 1
 
 
 async def test_unreachable_milvus_falls_back(service_milvus_seed):
