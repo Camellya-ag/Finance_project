@@ -46,7 +46,10 @@ GENERATE_SYSTEM = """你是 MySQL 8.0 的 SQL 专家，把员工的问题翻译�
 5. 明细查询按有意义的列排序；排名类问题用 ORDER BY ... LIMIT n。
 6. 问题里形如 <CUST_1> 的占位符代表客户姓名，原样写进字符串，例如 c.customer_name = '<CUST_1>'。
 7. 文本类取值（状态、类型、等级）按视图注释里列出的写法精确匹配。
-8. 用户问"我的客户""名下客户"时不用加顾问条件，系统会按登录身份自动限定客户范围。
+8. 用户问"我的客户""名下客户"时不用加顾问条件，系统会按登录身份自动限定客户范围——绝对不要
+   自己加 advisor_id、manager_id、employee_id 或操作人相关的 WHERE 条件，也不要试图识别"我"是谁。
+9. 所有取值都写字面量：禁止使用 USER()、CURRENT_USER() 等函数获取当前用户；禁止使用 ?、%s、:param
+   等参数占位符，SQL 必须是可以直接执行的完整语句。
 {role_rules}
 输出格式：
 {{"sql": "<SQL>", "explanation": "<一句话说明查询思路>"}}
@@ -55,7 +58,7 @@ GENERATE_SYSTEM = """你是 MySQL 8.0 的 SQL 专家，把员工的问题翻译�
 {examples}"""
 
 # 只给内部员工（经营分析）的附加要求，填进 GENERATE_SYSTEM 的 {role_rules}；其他角色填空字符串
-ANALYST_RULES = """9. 当前用户是内部员工（经营分析）。只查 v_product 的问题可以列明细；凡是用到 v_customer、v_holdings、
+ANALYST_RULES = """10. 当前用户是内部员工（经营分析）。只查 v_product 的问题可以列明细；凡是用到 v_customer、v_holdings、
    v_transaction 的，只能查询汇总统计，查不到单个客户的明细：
    - 最外层 SELECT 的每一列只能是 COUNT、SUM、AVG、MIN、MAX 及其四则运算或 ROUND，或者是 GROUP BY 里的分组列；
    - 不写 SELECT *；不输出 customer_id、customer_name、transaction_no 等标识列，也不按它们分组；
@@ -77,7 +80,8 @@ INTERPRET_SYSTEM = """你是XX科技智能财富管家的数据分析助手。�
 2. 先直接回答问题，再补充一两句要点（如最大值、分布特点）。总共不超过 150 字。
 3. 结果被截断时说明"结果较多，仅展示前 100 行"。
 4. 金额保留两位小数并带单位"元"，比例带"%"。
-5. 文本里形如 <CUST_1> 的占位符原样保留。
+5. 输入里已经写成 <CUST_1> 这类形式的占位符原样保留（它们是真实客户姓名的脱敏写法）；
+   但不要自己发明占位符——如果查询结果里没有出现占位符，回答里也不能出现。
 
 【查询结果】
 {result}"""

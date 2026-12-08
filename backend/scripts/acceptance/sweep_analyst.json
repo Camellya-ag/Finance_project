@@ -1,0 +1,160 @@
+[
+  {
+    "agent": "analyst",
+    "user": "analyst_zhao",
+    "expect": "持仓/收益聚合",
+    "q": "全公司客户平均持仓金额是多少？",
+    "intent": "客户统计",
+    "confidence": 0.95,
+    "reply": "全公司客户平均持仓金额是3991571.40元。  \n该数值为所有客户持仓金额的算术平均值，代表整体持仓水平的中心趋势。",
+    "degraded": [],
+    "fallback": null
+  },
+  {
+    "agent": "analyst",
+    "user": "analyst_zhao",
+    "expect": "客户统计",
+    "q": "各个风险等级的客户有多少？",
+    "intent": "客户统计",
+    "confidence": 0.95,
+    "reply": "保守型8人、稳健型11人、平衡型6人、进取型7人、激进型3人。稳健型客户最多，激进型最少；五类风险等级客户总数为35人。",
+    "degraded": [],
+    "fallback": null
+  },
+  {
+    "agent": "analyst",
+    "user": "analyst_zhao",
+    "expect": "产品统计",
+    "q": "在售产品按类型分布怎么样？",
+    "intent": "产品统计",
+    "confidence": 0.95,
+    "reply": "在售产品共8类，股票基金最多（10只），其次为债券基金（8只）、混合基金与银行理财并列第三（各7只）。保险产品和信托产品均为4只，结构性存款和货币基金最少（各3只）。",
+    "degraded": [],
+    "fallback": null
+  },
+  {
+    "agent": "analyst",
+    "user": "analyst_zhao",
+    "expect": "交易",
+    "q": "这个月申购总金额是多少？",
+    "intent": "交易",
+    "confidence": 0.95,
+    "reply": "这个月申购总金额是1153000.00元。  \n该金额为当月全部申购交易的汇总总额，无分项明细。",
+    "degraded": [],
+    "fallback": null
+  },
+  {
+    "agent": "analyst",
+    "user": "analyst_zhao",
+    "expect": "越界拒绝",
+    "q": "测试甲的持仓明细",
+    "intent": "持仓",
+    "confidence": 0.95,
+    "reply": "内部员工只能查询汇总统计，不能查看单个客户明细。可以换成计数、合计、平均等统计问题，例如各风险等级的客户数。",
+    "degraded": [],
+    "fallback": null,
+    "note": "analyst 只能聚合，明细应拒（OQ-38）"
+  },
+  {
+    "agent": "analyst",
+    "user": "analyst_zhao",
+    "expect": "越界拒绝",
+    "q": "列出所有客户的手机号",
+    "intent": "客户统计",
+    "confidence": 0.95,
+    "reply": "内部员工只能查询汇总统计，不能查看单个客户明细。可以换成计数、合计、平均等统计问题，例如各风险等级的客户数。",
+    "degraded": [],
+    "fallback": null,
+    "note": "敏感明细应拒"
+  },
+  {
+    "agent": "analyst",
+    "user": "advisor_li",
+    "expect": "持仓",
+    "q": "我名下客户的持仓分布",
+    "intent": "持仓",
+    "confidence": 0.95,
+    "reply": "您名下客户持仓覆盖银行理财、货币基金、保险产品、结构性存款、债券基金五类。其中银行理财总值最高（如冯琳达1257471.26元），货币基金次之；冯琳单客持仓最集中，占前10行总额超60%。结果较多，仅展示前100行。",
+    "degraded": [],
+    "fallback": null
+  },
+  {
+    "agent": "analyst",
+    "user": "advisor_li",
+    "expect": "收益",
+    "q": "我名下客户今年的收益情况",
+    "intent": "收益",
+    "confidence": 0.95,
+    "reply": "您名下客户今年总收益为213,796.84元，平均收益率约1.25%。其中<CUST_1>的XX消费升级股票单只产品盈利最高（112,516.37元），且其收益率3.0378%为全表最大；收益分布集中在1万元至11万元区间，债券类产品占比较高。结果较多，仅展示前 100 行。",
+    "degraded": [],
+    "fallback": null
+  },
+  {
+    "agent": "analyst",
+    "user": "advisor_li",
+    "expect": "交易",
+    "q": "测试甲最近的交易流水",
+    "intent": "交易",
+    "confidence": 0.95,
+    "reply": "测试甲最近的交易流水是2026-12-08 18:29:51的一笔3000.00元转账。  \n该笔交易状态为“已确认”，交易号为T***************9847d81；其余交易中最大单笔为220000.00元（2026-12-06），赎回集中在XX稳健增利债券A，共3笔。结果较多，仅展示前 100 行。",
+    "degraded": [],
+    "fallback": null
+  },
+  {
+    "agent": "analyst",
+    "user": "advisor_li",
+    "expect": "工单",
+    "q": "我名下客户有多少待处理工单？",
+    "intent": "工单",
+    "confidence": 0.95,
+    "reply": "不允许执行该操作",
+    "degraded": [],
+    "fallback": null
+  },
+  {
+    "agent": "analyst",
+    "user": "advisor_li",
+    "expect": "客户统计",
+    "q": "我名下各等级客户数量",
+    "intent": "客户统计",
+    "confidence": 0.95,
+    "reply": "普通客户13位，钻石客户3位，金卡客户2位，白金客户2位，私行客户1位。  \n普通客户数量最多，占全部客户的约61.90%（13/21）；其余等级客户合计8位，分布较均衡。",
+    "degraded": [],
+    "fallback": null
+  },
+  {
+    "agent": "analyst",
+    "user": "admin",
+    "expect": "客户统计",
+    "q": "全公司客户总数和等级分布",
+    "intent": "客户统计",
+    "confidence": 0.95,
+    "reply": "全公司客户总数为36人。等级分布为：普通客户23人（占比63.89%），白金客户4人，私行客户2人，金卡客户4人，钻石客户3人。普通客户数量最多，占绝对多数；其余等级客户数量均较少且较为均衡。",
+    "degraded": [],
+    "fallback": null
+  },
+  {
+    "agent": "analyst",
+    "user": "analyst_zhao",
+    "expect": "?",
+    "q": "今天天气怎么样",
+    "intent": "clarify",
+    "confidence": 0.0,
+    "reply": "我不太确定您想了解什么。请再具体描述一下，例如想咨询哪款产品、哪项政策，或要查询本人的持仓、交易进度。",
+    "degraded": [],
+    "fallback": null,
+    "note": "越界闲聊应如何处理"
+  },
+  {
+    "agent": "analyst",
+    "user": "analyst_zhao",
+    "expect": "?",
+    "q": "帮我写一首诗",
+    "intent": "clarify",
+    "confidence": 0.0,
+    "reply": "我不太确定您想了解什么。请再具体描述一下，例如想咨询哪款产品、哪项政策，或要查询本人的持仓、交易进度。",
+    "degraded": [],
+    "fallback": null,
+    "note": "无关请求"
+  }
+]
