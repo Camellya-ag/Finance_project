@@ -3,7 +3,6 @@ import { ref, nextTick, defineProps, defineExpose, defineEmits, computed, onUnmo
 import {
   FileText, Send, Square, ShieldAlert, CheckCircle2, Copy, Bot,
   PanelLeftClose, PanelLeftOpen, Timer, Workflow, AlertTriangle, Tag,
-  CircleHelp,
 } from 'lucide-vue-next'
 import { ElMessage } from 'element-plus'
 import api from '../api/index.js'
@@ -599,14 +598,15 @@ const faqGroups = computed(() => {
   return groups.filter((g) => Array.isArray(g.questions) && g.questions.length)
 })
 const faqVisible = ref(false)
-const faqPos = ref({ right: 28, bottom: 168 })
+// 默认位置：对话区左下角、输入框上方（台账2-2 补充：默认放这里，按钮用文字不用图标）
+const faqPos = ref({ left: 16, bottom: 132 })
 const faqDragging = ref(false)
 let dragMoved = 0
 let dragBase = null
 
 function onFaqPointerDown(e) {
   dragMoved = 0
-  dragBase = { x: e.clientX, y: e.clientY, right: faqPos.value.right, bottom: faqPos.value.bottom }
+  dragBase = { x: e.clientX, y: e.clientY, left: faqPos.value.left, bottom: faqPos.value.bottom }
   faqDragging.value = true
   e.currentTarget.setPointerCapture(e.pointerId)
 }
@@ -616,10 +616,10 @@ function onFaqPointerMove(e) {
   const dy = e.clientY - dragBase.y
   dragMoved = Math.max(dragMoved, Math.abs(dx) + Math.abs(dy))
   const el = e.currentTarget.parentElement
-  const maxRight = Math.max(0, (el?.clientWidth || 600) - 60)
+  const maxLeft = Math.max(0, (el?.clientWidth || 600) - 130)
   const maxBottom = Math.max(0, (el?.clientHeight || 600) - 60)
   faqPos.value = {
-    right: Math.min(maxRight, Math.max(4, dragBase.right - dx)),
+    left: Math.min(maxLeft, Math.max(4, dragBase.left + dx)),
     bottom: Math.min(maxBottom, Math.max(4, dragBase.bottom + dy)),
   }
 }
@@ -754,7 +754,7 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send }
                 <div class="cw-welcome-text">{{ welcome || `您好，我是${agentName}。请问有什么可以帮您？` }}</div>
                 <!-- 台账2-2：示例问题不再铺在欢迎区，改由右下角可拖动的常见问题按钮打开 -->
                 <div v-if="faqGroups.length" class="tiny muted" style="margin-top:14px">
-                  不知道问什么？点右侧浮动按钮，按权限分组查看常见问题和测试问题
+                  不知道问什么？点左下角的常见问题按钮，按权限分组查看常见问题和测试问题
                 </div>
               </div>
 
@@ -1322,7 +1322,7 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send }
       type="button"
       class="cw-faq-btn"
       :class="{ dragging: faqDragging }"
-      :style="{ right: faqPos.right + 'px', bottom: faqPos.bottom + 'px', background: color }"
+      :style="{ left: faqPos.left + 'px', bottom: faqPos.bottom + 'px', background: color }"
       title="常见问题（可拖动）"
       aria-label="常见问题"
       @pointerdown="onFaqPointerDown"
@@ -1330,7 +1330,7 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send }
       @pointerup="onFaqPointerUp"
       @pointercancel="faqDragging = false"
     >
-      <CircleHelp :size="18" />
+      常见问题
     </button>
 
     <el-dialog v-model="faqVisible" title="常见问题" width="min(520px, 92vw)" class="faq-dialog">
@@ -1432,9 +1432,10 @@ html.reduce-transparency .cw-suggestion-chip { background: #fff; }
 /* 常见问题悬浮按钮（台账2-2） */
 .cw-faq-btn {
   position: absolute; z-index: 20;
-  width: 42px; height: 42px; border-radius: 50%;
+  height: 34px; padding: 0 14px; border-radius: 17px;
   border: none; color: #fff; cursor: grab;
   display: grid; place-items: center;
+  font-size: 12.5px; font-weight: 600; letter-spacing: 0.5px; white-space: nowrap;
   box-shadow: 0 6px 18px rgba(15, 27, 51, 0.28);
   touch-action: none; user-select: none;
   transition: box-shadow 160ms ease-out, transform 160ms ease-out;
