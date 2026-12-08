@@ -5,6 +5,7 @@
 // 归属校验始终在服务端，这里只减少手输（OQ-37：el-select 组件，不手写下拉）。
 import { ref, onMounted } from 'vue'
 import api from '../api/index.js'
+import { createSearchCoordinator } from '../data/customerSearch.js'
 
 const props = defineProps({
   modelValue: { type: [Number, String], default: '' },
@@ -38,7 +39,25 @@ function mergeRows(rows) {
   return rows.map((r) => ({ ...map.get(r.id), ...r }))
 }
 
+// 竞态守卫：候选与 loading 只跟随当前最新一次查询（共享纯逻辑，测试见 tests/customerSelect.test.mjs）。
+// 旧查询晚返回时被协调器丢弃，不进入 onCommit。
+function commitRows(keyword, rows) {
+  customers.value = mergeRows(rows)
+  // 当前选中客户不在本次搜索结果中时补回，保证已绑定值始终能匹配到选项
+  const selected = customers.value.find((c) => String(c.id) === String(props.modelValue))
+  if (selected && keyword && !rows.some((r) => r.id === selected.id)) {
+    customers.value = [selected, ...customers.value]
+  }
+}
+const coordinator = createSearchCoordinator({
+  fetcher: fetchCustomers,
+  onCommit: commitRows,
+  onState: (loading) => { searching.value = loading },
+})
+
 onMounted(async () => {
+  // 初次拉取单独走一次（需要区分接口不可用 → 退回手输），不进协调器；
+  // 此后远程搜索统一由协调器保证最新性。
   const rows = await fetchCustomers()
   if (rows === null) {
     mode.value = 'manual'
@@ -62,18 +81,9 @@ function onSearch(keyword) {
   if (selected && (kw === selectedLabel(selected) || kw === String(selected.id))) return
   if (kw === '' && lastKeyword === '') return
   clearTimeout(debounceTimer)
-  debounceTimer = setTimeout(async () => {
-    searching.value = true
+  debounceTimer = setTimeout(() => {
     lastKeyword = kw
-    const rows = await fetchCustomers(kw)
-    searching.value = false
-    if (rows !== null) {
-      customers.value = mergeRows(rows)
-      // 当前选中客户不在本次搜索结果中时补回，保证已绑定值始终能匹配到选项
-      if (selected && !customers.value.some((c) => c.id === selected.id)) {
-        customers.value = [selected, ...customers.value]
-      }
-    }
+    coordinator.search(kw)
   }, 300)
 }
 
