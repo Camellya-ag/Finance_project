@@ -598,15 +598,15 @@ const faqGroups = computed(() => {
   return groups.filter((g) => Array.isArray(g.questions) && g.questions.length)
 })
 const faqVisible = ref(false)
-// 默认位置：对话区左下角、输入框上方（台账2-2 补充：默认放这里，按钮用文字不用图标）
-const faqPos = ref({ left: 16, bottom: 132 })
+// 默认位置：对话区左上角、顶栏下方（台账2-2 补充：默认放这里，按钮用文字不用图标）
+const faqPos = ref({ left: 16, top: 64 })
 const faqDragging = ref(false)
 let dragMoved = 0
 let dragBase = null
 
 function onFaqPointerDown(e) {
   dragMoved = 0
-  dragBase = { x: e.clientX, y: e.clientY, left: faqPos.value.left, bottom: faqPos.value.bottom }
+  dragBase = { x: e.clientX, y: e.clientY, left: faqPos.value.left, top: faqPos.value.top }
   faqDragging.value = true
   e.currentTarget.setPointerCapture(e.pointerId)
 }
@@ -617,10 +617,10 @@ function onFaqPointerMove(e) {
   dragMoved = Math.max(dragMoved, Math.abs(dx) + Math.abs(dy))
   const el = e.currentTarget.parentElement
   const maxLeft = Math.max(0, (el?.clientWidth || 600) - 130)
-  const maxBottom = Math.max(0, (el?.clientHeight || 600) - 60)
+  const maxTop = Math.max(0, (el?.clientHeight || 600) - 50)
   faqPos.value = {
     left: Math.min(maxLeft, Math.max(4, dragBase.left + dx)),
-    bottom: Math.min(maxBottom, Math.max(4, dragBase.bottom + dy)),
+    top: Math.min(maxTop, Math.max(4, dragBase.top + dy)),
   }
 }
 function onFaqPointerUp() {
@@ -754,7 +754,7 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send }
                 <div class="cw-welcome-text">{{ welcome || `您好，我是${agentName}。请问有什么可以帮您？` }}</div>
                 <!-- 台账2-2：示例问题不再铺在欢迎区，改由右下角可拖动的常见问题按钮打开 -->
                 <div v-if="faqGroups.length" class="tiny muted" style="margin-top:14px">
-                  不知道问什么？点左下角的常见问题按钮，按权限分组查看常见问题和测试问题
+                  不知道问什么？点左上角的常见问题按钮，按权限分组查看常见问题和测试问题
                 </div>
               </div>
 
@@ -1322,7 +1322,7 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send }
       type="button"
       class="cw-faq-btn"
       :class="{ dragging: faqDragging }"
-      :style="{ left: faqPos.left + 'px', bottom: faqPos.bottom + 'px', background: color }"
+      :style="{ left: faqPos.left + 'px', top: faqPos.top + 'px', background: color }"
       title="常见问题（可拖动）"
       aria-label="常见问题"
       @pointerdown="onFaqPointerDown"
