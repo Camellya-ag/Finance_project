@@ -3,6 +3,7 @@ import { ref, computed, onMounted } from 'vue'
 import { ClipboardList, Plus, Clock3, ShieldCheck, X, FileText } from 'lucide-vue-next'
 import api from '../api/index.js'
 import { store } from '../store'
+import CustomerSelect from '../components/CustomerSelect.vue'
 import {
   WO_STATUSES as STATUSES, WO_ORDER_TYPES as ORDER_TYPES, WO_PRIORITIES as PRIORITIES,
   WO_TRACE_TYPES as BUSINESS_TRACE_TYPES, WO_FLOW_ACTION_LABELS as FLOW_ACTION_LABELS,
@@ -281,7 +282,7 @@ const stepActive = computed(() => {
           <div class="tiny muted" style="margin-top:4px">手工只能创建「投诉建议」（客户经理）和「风评重做」（理财顾问），其余类型由系统生成（API 2.9）</div>
         </el-form-item>
         <el-form-item label="客户编号" required>
-          <el-input v-model="form.customerId" placeholder="名下客户的 sys_user 编号" />
+          <CustomerSelect v-model="form.customerId" width="100%" placeholder="名下客户的 sys_user 编号" />
         </el-form-item>
         <el-form-item label="优先级">
           <el-select v-model="form.priority" style="width:100%">
