@@ -4,7 +4,8 @@
   其余类型 400。角色级权限码 workorder.create.complaint / workorder.create.reassess，
   对象级归属统一走 authorize + CustomerResource。
 - GET /api/workorder/list：顾问、经理看名下客户的工单和指派给自己的；风控专员看可疑交易上报；
-  管理员看全部；客户只看提交人是本人的工单（OQ-51）。客户信息掩码。
+  管理员看全部；客户只看本人名下（customer_id）的工单（OQ-54 修订 OQ-51，
+  按原始需求"按 customer_id 查询客户所有工单历史"）。客户信息掩码。
 - PUT /api/workorder/{id}：{action, handler_id?, note?}，操作人判定在 service/workorder.py。
 """
 

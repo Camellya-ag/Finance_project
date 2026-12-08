@@ -45,6 +45,17 @@ test('已驳回：仅提交人可重新提交', () => {
   assert.deepEqual(visibleWoActions(o, { role: 'admin', userId: 99 }), [])
 })
 
+test('已驳回（OQ-54）：客户本人对名下工单可重新提交，即使提交人是员工', () => {
+  // 生产主路径：员工代录的工单被驳回，客户本人（customer_id 命中）可重提
+  const o = order({ status: '已驳回', submitter_id: 55, customer_id: 11 })
+  assert.deepEqual(visibleWoActions(o, { role: 'customer', userId: 11 }).map((a) => a.action), ['resubmit'])
+  // 非名下客户不可；员工即使角色带 customer_id 字段命中也不放行（仅客户角色走 customer_id 口径）
+  assert.deepEqual(visibleWoActions(o, { role: 'customer', userId: 22 }), [])
+  assert.deepEqual(visibleWoActions(o, { role: 'advisor', userId: 11 }), [])
+  // 提交人员工本人仍可重提（submitter 语义保留）
+  assert.deepEqual(visibleWoActions(o, { role: 'manager', userId: 55 }).map((a) => a.action), ['resubmit'])
+})
+
 test('业务留痕工单（申购/赎回/转账/信息变更）任何角色都无人工操作', () => {
   for (const t of ['产品申购', '产品赎回', '资金转账', '信息变更']) {
     const o = order({ order_type: t, status: '待处理' })

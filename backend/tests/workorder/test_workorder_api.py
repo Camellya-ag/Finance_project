@@ -353,12 +353,13 @@ async def test_list_scope(client, world, login_as, make_order):
 
 
 # ---------------------------------------------------------------------------
-# 客户范围（OQ-51）：客户有 workorder.view，只能看提交人是本人的工单，
-# 并可对已驳回的本人工单重新提交
+# 客户范围（OQ-54 修订 OQ-51）：客户有 workorder.view，看本人名下（customer_id）
+# 的全部工单——员工代录的工单客户同样可见（原始需求"按 customer_id 查询客户
+# 所有工单历史"）；并可对已驳回的本人名下工单重新提交。
 # ---------------------------------------------------------------------------
-async def test_list_customer_only_own_submitted(client, world, login_as, make_order):
-    # o1：cust1 本人提交（客户自诉场景）；o2：cust1 的工单但提交人是客户经理；
-    # o3：cust2 本人提交。cust1 登录只能看到 o1，o2/o3 都不可见（含他人工单与他户工单）
+async def test_list_customer_scoped_by_customer_id(client, world, login_as, make_order):
+    # o1：cust1 名下、cust1 本人提交；o2：cust1 名下、客户经理代录（生产主路径）；
+    # o3：cust2 名下。cust1 登录能看到 o1 和 o2，看不到 o3（他户工单）
     o1 = await make_order(customer="cust1", order_type="投诉建议", submitter="cust1", status="已驳回")
     o2 = await make_order(customer="cust1", order_type="投诉建议", submitter="manager1")
     o3 = await make_order(customer="cust2", order_type="投诉建议", submitter="cust2")
@@ -367,7 +368,7 @@ async def test_list_customer_only_own_submitted(client, world, login_as, make_or
     assert resp.status_code == 200, resp.text
     ids = {item["id"] for item in resp.json()["data"]["items"]}
     assert o1.id in ids
-    assert o2.id not in ids
+    assert o2.id in ids  # 员工代录的工单客户可见（OQ-54 的核心口径变化）
     assert o3.id not in ids
     # 客户视角下掩码口径不变
     item = next(i for i in resp.json()["data"]["items"] if i["id"] == o1.id)
@@ -392,18 +393,33 @@ async def test_resubmit_by_customer_owner(client, world, login_as, make_order, d
     assert order.flow_log[-1]["action"] == "resubmit"
 
 
-async def test_resubmit_by_customer_not_own_forbidden(client, world, login_as, make_order):
-    # cust2 对 cust1 提交的工单执行 resubmit：提交人不是本人 → 403
-    order = await make_order(status="已驳回", customer="cust1", submitter="cust1", handler="advisor1")
+async def test_resubmit_by_customer_on_staff_filed_order(client, world, login_as, make_order, db_session):
+    # 生产主路径（OQ-54）：工单是 cust1 名下、客户经理代录（submitter=manager1），
+    # 被驳回后客户本人可以重新提交——员工代录的驳回重提闭环
+    order = await make_order(status="已驳回", customer="cust1", submitter="manager1", handler="advisor1")
+    h = await login_as("cust1")
+    resp = await _put(client, h, order.id, "resubmit", note="客户补充材料后重提")
+    assert resp.status_code == 200, resp.text
+    order = await db_session.get(BizWorkOrder, order.id)
+    assert order.status == "待处理"
+    assert order.handler_id is None
+    assert order.flow_log[-1]["action"] == "resubmit"
+
+
+async def test_resubmit_by_other_customer_forbidden(client, world, login_as, make_order):
+    # cust2 对 cust1 名下的工单执行 resubmit：既不是提交人也不是名下客户 → 403
+    order = await make_order(status="已驳回", customer="cust1", submitter="manager1", handler="advisor1")
     h = await login_as("cust2")
     resp = await _put(client, h, order.id, "resubmit")
     assert resp.status_code == 403, resp.text
 
 
-async def test_resubmit_by_customer_on_staff_order_forbidden(client, world, login_as, make_order):
-    # 工单客户是 cust1 但提交人是客户经理：cust1 不是提交人，不能 resubmit（OQ-51 按提交人）
-    order = await make_order(status="已驳回", customer="cust1", submitter="manager1", handler="advisor1")
-    h = await login_as("cust1")
+async def test_resubmit_by_customer_not_own_even_if_submitted_by_self_forbidden(client, world, login_as, make_order):
+    # cust2 本人提交过、但工单对象是 cust1：submitter 命中 cust2，属于提交人语义，允许；
+    # 反向——cust1 不是提交人但名下命中，同样允许。这里验证交叉场景：
+    # cust2 对"cust1 提交、cust1 名下"的工单无任何身份命中 → 403
+    order = await make_order(status="已驳回", customer="cust1", submitter="cust1", handler="advisor1")
+    h = await login_as("cust2")
     resp = await _put(client, h, order.id, "resubmit")
     assert resp.status_code == 403, resp.text
 

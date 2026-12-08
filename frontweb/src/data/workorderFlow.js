@@ -11,7 +11,9 @@ export const WO_TRACE_TYPES = new Set(['产品申购', '产品赎回', '资金�
 // 待办关心的状态：全部未结状态 + 已驳回（提交人需重新提交）。
 export const WO_TODO_STATUSES = ['待处理', '处理中', '待审核', '已驳回']
 
-// 7 条合法迁移（API 2.9 的表）。who：admin=仅管理员，handler=仅当前处理人，submitter=仅提交人。
+// 7 条合法迁移（API 2.9 的表）。who：admin=仅管理员，handler=仅当前处理人，
+// submitter=提交人本人，或客户本人对其名下（customer_id）工单（OQ-54：
+// 员工代录的工单被驳回后，客户本人可补充材料重新提交，闭环才真实可达）。
 export const WO_ACTIONS = [
   { action: 'assign', label: '分派', who: 'admin', status: '待处理', needHandler: true },
   { action: 'submit', label: '提交审核', who: 'handler', status: '处理中' },
@@ -35,7 +37,10 @@ export function visibleWoActions(order, { role, userId }) {
     if (a.status !== order.status) return false
     if (a.who === 'admin') return role === 'admin'
     if (a.who === 'handler') return order.handler_id === userId
-    if (a.who === 'submitter') return order.submitter_id === userId
+    if (a.who === 'submitter') {
+      if (order.submitter_id === userId) return true
+      return role === 'customer' && order.customer_id === userId
+    }
     return false
   })
 }

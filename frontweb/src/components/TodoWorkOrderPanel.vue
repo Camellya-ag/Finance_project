@@ -30,7 +30,8 @@ const myId = computed(() => Number(store.user?.id) || 0)
 const me = computed(() => ({ role: store.role, userId: myId.value }))
 
 // 内部员工（经营分析）没有 workorder.view（OQ-38 只能查聚合统计），直接出说明空态，不调接口。
-// 客户有 workorder.view（OQ-51）：与员工同一套拉取，待办判定天然只命中"已驳回且提交人是本人"的工单。
+// 客户有 workorder.view：与员工同一套拉取，待办判定天然只命中"已驳回且本人可重提"的工单
+// （OQ-54：提交人本人、或客户本人对其名下 customer_id 工单——员工代录的驳回单客户可重提）。
 const noPermission = computed(() => store.role === 'analyst')
 
 const todos = computed(() => orders.value.filter((o) => isWoTodo(o, me.value)))

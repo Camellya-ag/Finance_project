@@ -1,10 +1,10 @@
 """工单服务（API 2.9，表设计 3.8，FR-606）：手工创建、列表查询、状态流转。
 
 - 手工只能创建"投诉建议"（客户经理，名下）和"风评重做"（理财顾问，名下）；
-  其余类型一律 400：业务留痕工单由业务受理生成、可疑交易上报由风控监测生成。
 - 流转的合法性由 workorder_states（共享契约）判定，本模块只做"谁能做"：
   assign/approve/reject/send_back 只能管理员（workorder.review），submit/request_info 只能
-  当前处理人，resubmit 只能提交人。这是人物级规则，没有权限码，不走 authorize。
+  当前处理人，resubmit 允许提交人本人、或客户本人对其名下（customer_id）工单
+  （OQ-54，员工代录工单的驳回重提闭环）。这是人物级规则，没有权限码，不走 authorize。
 - 每次迁移用条件更新防并发：UPDATE ... WHERE id=? AND status=?，影响 0 行视为状态已变，
   返回 400 且 flow_log 不动。flow_log 是整列读改写，并发安全依赖这个条件更新。
 - 业务留痕工单（申购、赎回、转账、信息变更）由系统关闭，对它们调用流转接口一律 400。
@@ -90,8 +90,9 @@ async def list_work_orders(
     limit: int,
 ) -> tuple[list[dict[str, Any]], int]:
     """按角色定范围（API 2.9）：顾问、经理看名下客户的工单和指派给自己的；
-    风控专员只看可疑交易上报；管理员看全部；客户只看提交人即本人的工单
-    （OQ-51，客户闭环：查本人工单并对已驳回的本人工单重新提交）。
+    风控专员只看可疑交易上报；管理员看全部；客户只看本人名下（customer_id）的工单
+    （OQ-54 修订 OQ-51：客户是工单的业务对象，员工代录的工单客户同样可见，
+    原始需求表设计"按 customer_id 查询客户所有工单历史"）。
 
     status 精确匹配单个状态；statuses 匹配多个状态（对话工单查询的"待办"用它），两者同时给时以 status 为准。"""
     conds = []
@@ -103,7 +104,7 @@ async def list_work_orders(
     elif principal.role == RoleCode.RISK_OFFICER:
         conds.append(BizWorkOrder.order_type == st.ALERT_TYPE)
     elif principal.role == RoleCode.CUSTOMER:
-        conds.append(BizWorkOrder.submitter_id == principal.user_id)
+        conds.append(BizWorkOrder.customer_id == principal.user_id)
     # 管理员不加范围条件（风控已覆盖 staff 全部岗位）
     if status:
         conds.append(BizWorkOrder.status == status)
@@ -181,8 +182,13 @@ async def transition_work_order(
         if order.handler_id != principal.user_id:
             raise ForbiddenError("只有当前处理人能执行该操作")
     elif action == "resubmit":
-        if order.submitter_id != principal.user_id:
-            raise ForbiddenError("只有提交人能重新提交")
+        # OQ-54：提交人本人可重新提交；客户本人可对其名下（customer_id）工单重新提交——
+        # 员工代录的工单被驳回后，客户能补齐材料重提，闭环才真实可达。
+        # 两个维度都是工单行内字段与 Token 身份比对，无请求体参数可注入。
+        is_submitter = order.submitter_id == principal.user_id
+        is_customer_owner = principal.role == RoleCode.CUSTOMER and order.customer_id == principal.user_id
+        if not (is_submitter or is_customer_owner):
+            raise ForbiddenError("只有提交人或客户本人能重新提交")
     else:
         raise BadRequestError(f"未知的工单操作：{action}")
 

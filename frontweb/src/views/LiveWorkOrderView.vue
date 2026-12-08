@@ -227,7 +227,7 @@ const stepActive = computed(() => {
           <el-steps :active="stepActive" finish-status="success" align-center>
             <el-step v-for="s in ['待处理', '处理中', '待审核', '已完成']" :key="s" :title="s" />
           </el-steps>
-          <el-alert v-if="selected.status === '已驳回'" type="error" :closable="false" show-icon class="mt-12" style="font-size:11.5px" title="该工单已被驳回，可由提交人通过「重新提交」回到待处理。" />
+          <el-alert v-if="selected.status === '已驳回'" type="error" :closable="false" show-icon class="mt-12" style="font-size:11.5px" title="该工单已被驳回，可由提交人或客户本人通过「重新提交」回到待处理（OQ-54）。" />
 
           <div class="section-title mt-24"><ShieldCheck :size="15" /> 处置操作</div>
           <template v-if="isTrace">

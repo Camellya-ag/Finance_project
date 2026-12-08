@@ -27,7 +27,8 @@ export const ROUTE_ROLES = {
   operator: ['advisor', 'manager', 'risk'],
   profile: ['customer', 'advisor', 'manager', 'risk', 'admin'],
   assessment: ['customer', 'advisor'],
-  workorders: ['advisor', 'manager', 'risk', 'admin'],
+  // OQ-54：客户可进工单中心查看本人名下工单（员工代录的同样可见）并对已驳回的重提
+  workorders: ['customer', 'advisor', 'manager', 'risk', 'admin'],
   knowledge: ['admin'],
   'system-users': ['admin'],
   // graph.view 面向顾/风/管，graph.stats 另含客户经理，故客户经理也能进图谱页（页内只显示统计）
