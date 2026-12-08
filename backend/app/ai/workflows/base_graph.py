@@ -379,6 +379,7 @@ def _schedule_memory_extraction(run: AgentRun) -> None:
             user_message=ctx.message,
             assistant_text=run.final_text,
             history=history,
+            trace_id=ctx.request.trace_id,
         )
     )
     _EXTRACTION_TASKS.add(task)
@@ -411,6 +412,22 @@ def build_agent_graph(handler_graph: StateGraph | None = None, *, name: str = "a
                     attrs["memory_recalled"] = len(ctx.memory_units_recalled)
                     if ctx.memory_units_recalled:
                         attrs["memory_tags"] = [u.get("tag") for u in ctx.memory_units_recalled]
+                        # 召回的长期记忆明细（OQ-55）：标签、内容、置信度、重排分、证据截断，
+                        # 单条压成一行字符串，前端按列表逐行展示
+                        detail = []
+                        for u in ctx.memory_units_recalled:
+                            evidence = str(u.get("evidence") or "")
+                            if len(evidence) > 30:
+                                evidence = evidence[:30] + "…"
+                            score = u.get("final_score")
+                            score_text = f"{score:.2f}" if isinstance(score, int | float) else "-"
+                            conf = u.get("confidence")
+                            conf_text = f"{conf:.2f}" if isinstance(conf, int | float) else "-"
+                            detail.append(
+                                f"{u.get('tag')}={u.get('content')}"
+                                f"（置信度 {conf_text}，重排分 {score_text}，依据：{evidence or '无'}）"
+                            )
+                        attrs["memory_items"] = detail
                     if "memory_recall" in ctx.degraded:
                         attrs["memory_recall"] = "degraded"
             elif label == "归档用户消息":

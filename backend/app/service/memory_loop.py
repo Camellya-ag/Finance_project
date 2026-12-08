@@ -215,6 +215,9 @@ async def extract_and_merge(
     incoming = [
         {"tag": t.tag, "content": t.value, "source": t.source, "evidence": t.evidence} for t in extracted
     ]
+    extracted_detail = [
+        {"tag": t.tag, "content": t.value, "evidence": t.evidence[:80]} for t in extracted
+    ]
     for _attempt in range(_MERGE_RETRIES):
         profile = (
             await db.scalars(
@@ -249,6 +252,8 @@ async def extract_and_merge(
                 "extracted": len(extracted),
                 "applied": len(merged.applied),
                 "rejected": len(merged.rejected),
+                "extracted_detail": extracted_detail,
+                "applied_detail": merged.applied,
             }
         await db.rollback()
     logger.warning("记忆自动抽取写回放弃（版本冲突耗尽重试）: customer_id=%s", customer_id)
@@ -261,6 +266,7 @@ async def run_extraction_pass(
     user_message: str,
     assistant_text: str,
     history: list[dict[str, Any]],
+    trace_id: str | None = None,
 ) -> None:
     """后台抽取入口：自己开独立会话，全程异常吞掉（记日志），绝不反向影响对话。
 
@@ -287,5 +293,42 @@ async def run_extraction_pass(
                     "记忆自动抽取无写入: customer_id=%s outcome=%s",
                     customer_id, outcome,
                 )
+        if trace_id:
+            await _append_extraction_span(trace_id, outcome)
     except Exception:  # noqa: BLE001 - 记忆是增强信息，失败不允许影响对话
         logger.warning("记忆自动抽取失败: customer_id=%s", customer_id, exc_info=True)
+
+
+_TRACE_EVIDENCE_CHARS = 40
+
+
+async def _append_extraction_span(trace_id: str, outcome: dict[str, Any]) -> None:
+    """把本轮记忆抽取结果补写进调用链路（OQ-55）：抽取是异步的，主链路保存时还没跑完，
+    采用事后补写而不是让用户等待。只放摘要：标签、内容、证据截断，不含原文大段。"""
+    try:
+        from app.ai.tracing import append_span_to_trace
+
+        detail = outcome.get("extracted_detail") or []
+        applied = outcome.get("applied_detail") or []
+        items = []
+        for d in detail[:5]:
+            evidence = str(d.get("evidence") or "")
+            if len(evidence) > _TRACE_EVIDENCE_CHARS:
+                evidence = evidence[:_TRACE_EVIDENCE_CHARS] + "…"
+            items.append(f"{d.get('tag')}={d.get('content')}（{evidence}）")
+        attrs: dict[str, Any] = {
+            "extracted": outcome.get("extracted", 0),
+            "applied": outcome.get("applied", 0),
+            "rejected": outcome.get("rejected", 0),
+        }
+        if items:
+            attrs["extracted_items"] = items
+        if outcome.get("dropped"):
+            attrs["dropped"] = outcome["dropped"]
+        elif not detail:
+            attrs["note"] = "本轮未抽取到新记忆"
+        elif not applied:
+            attrs["note"] = "抽取内容未写入（校验拒绝或证据合并）"
+        await append_span_to_trace(trace_id, "记忆抽取结果", "memory", attrs)
+    except Exception as exc:  # noqa: BLE001 - 补写是增强展示，失败只记日志
+        logger.warning("记忆抽取链路补写失败: %s", type(exc).__name__)

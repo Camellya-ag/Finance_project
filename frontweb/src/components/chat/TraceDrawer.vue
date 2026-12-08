@@ -120,6 +120,9 @@ const ATTR_LABELS = {
   memory_extraction: '记忆抽取', published: '事件发布', suggestion_count: '建议问题数',
   reply_len: '回复长度', constraints: '用户约束', product_count: '产品数', source_count: '引用来源数',
   holding_count: '持仓数', transaction_count: '交易数',
+  memory_items: '召回记忆明细', extracted: '抽取条数', applied: '写入条数', rejected: '拒绝条数',
+  extracted_items: '抽取明细', dropped: '放弃原因', note: '说明', eligibility: '资格判定',
+  confidence: '置信度', intent: '意图', standalone_query: '改写后问题',
 }
 function roleLabel(v) { return v === 'primary' ? '主模型' : v === 'backup' ? '备用模型' : v }
 function fmtScalar(key, value, spanKind) {

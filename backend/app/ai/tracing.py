@@ -102,6 +102,50 @@ class TraceRecorder:
             logger.warning("链路写入失败: %s", type(exc).__name__)
 
 
+async def append_span_to_trace(
+    trace_id: str,
+    name: str,
+    kind: str,
+    attrs: dict[str, Any],
+    *,
+    status: str = "success",
+) -> bool:
+    """链路保存后向已存在的 trace 追加一个事后节点（OQ-55：异步记忆抽取结果回填）。
+
+    抽取任务在对话链路保存之后才跑完，等它完成再存链路会让用户等几秒，所以走补写：
+    读出现有 trace JSON、追加 span、整体写回。并发安全口径：同一 trace 只会被本轮对话
+    写一次、被本轮抽取补一次，不会跨轮竞争；读改写失败只记日志，不影响任何主流程。
+    """
+    try:
+        redis = get_redis()
+        key = f"trace:{trace_id}"
+        raw = await redis.get(key)
+        if raw is None:
+            return False
+        data = json.loads(raw if isinstance(raw, str) else raw.decode("utf-8"))
+        spans = data.get("spans")
+        if not isinstance(spans, list):
+            return False
+        spans.append(
+            {
+                "id": f"s{len(spans) + 1}",
+                "parent_id": None,
+                "name": name,
+                "kind": kind,
+                "start_ms": data.get("total_ms", 0),
+                "duration_ms": 0,
+                "status": status,
+                "attrs": dict(attrs),
+            }
+        )
+        payload = mask_text(json.dumps(protect_identifiers(data), ensure_ascii=False))
+        await redis.set(key, payload, ex=TRACE_TTL)
+        return True
+    except Exception as exc:  # noqa: BLE001 - 补写失败不允许影响对话
+        logger.warning("链路补写失败: %s", type(exc).__name__)
+        return False
+
+
 @contextmanager
 def trace_span(name: str, kind: str, attrs: dict[str, Any] | None = None) -> Iterator[dict[str, Any]]:
     recorder = current_trace.get()

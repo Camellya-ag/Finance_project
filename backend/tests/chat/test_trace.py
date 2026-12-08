@@ -192,3 +192,43 @@ async def test_sql_guard_records_safe_rejection_type(monkeypatch, aggregate):
 async def test_missing_trace(client, tokens, trace_id):
     response = await client.get(f"/api/chat/trace/{trace_id}", headers=tokens["cust1"])
     assert response.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# 记忆抽取结果的链路补写（OQ-55）：异步任务完成后向已保存的 trace 追加节点
+# ---------------------------------------------------------------------------
+async def test_append_span_to_trace(redis_clean):
+    from app.ai.tracing import TraceRecorder, append_span_to_trace
+
+    redis = get_redis()
+    rec = TraceRecorder("appendtest1")
+    with rec.span("生成", "node"):
+        pass
+    await rec.save(
+        user_id=1, session_id="s1", turn_no=1, agent_type="customer", intent=None, degraded=[], status="success"
+    )
+
+    ok = await append_span_to_trace(
+        "appendtest1", "记忆抽取结果", "memory",
+        {
+            "extracted": 1,
+            "applied": 1,
+            "rejected": 0,
+            "extracted_items": ["product_preference=债券基金（我喜欢买债券基金）"],
+        },
+    )
+    assert ok is True
+    raw = await redis.get("trace:appendtest1")
+    data = restore_identifiers(json.loads(raw))
+    last = data["spans"][-1]
+    assert last["name"] == "记忆抽取结果" and last["kind"] == "memory"
+    assert last["attrs"]["extracted"] == 1 and last["attrs"]["applied"] == 1
+    assert any("债券基金" in item for item in last["attrs"]["extracted_items"])
+    assert last["id"] == f"s{len(data['spans'])}"  # 追加在原有序列末尾
+
+
+async def test_append_span_missing_trace_returns_false(redis_clean):
+    from app.ai.tracing import append_span_to_trace
+
+    ok = await append_span_to_trace("no_such_trace_id", "记忆抽取结果", "memory", {"extracted": 0})
+    assert ok is False

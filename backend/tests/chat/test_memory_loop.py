@@ -227,3 +227,54 @@ async def test_extract_empty_result_writes_nothing(db_session, world, monkeypatc
     assert outcome == {"extracted": 0, "applied": 0, "rejected": 0}
     await db_session.refresh(profile)
     assert int(profile.profile_version) == version_before  # 空结果不动画像
+
+
+# ---------------------------------------------------------------------------
+# 标签归一（OQ-55 追加）：LLM 同义别名归一到规范名，避免同一含义分裂成多个 active 单元
+# ---------------------------------------------------------------------------
+def test_canonical_tag_aliases():
+    from app.service.profile_tags import canonical_tag
+
+    assert canonical_tag("investment_preference") == "product_preference"
+    assert canonical_tag("investment_product_preference") == "product_preference"
+    assert canonical_tag("product_type_preference") == "product_preference"
+    assert canonical_tag("product_preference") == "product_preference"
+    assert canonical_tag("custom_unknown_tag") == "custom_unknown_tag"  # 未知名原样保留
+
+
+def test_normalize_extraction_applies_canonical_tag():
+    from app.service.profile_tags import normalize_extraction
+
+    item = normalize_extraction({"tag": "investment_product_preference", "value": "债券基金", "evidence": "我喜欢买债券基金"})
+    assert item is not None and item.tag == "product_preference"
+
+
+async def test_extract_and_merge_alias_merges_into_same_unit(db_session, world, monkeypatch):
+    """画像里已有 product_preference 时，别名 investment_preference 的重复抽取
+    应合并进同一单元（confirmed）而不是并存两个 active。"""
+    cust = world.users["cust1"]
+    existing = [{
+        "id": "u1", "tag": "product_preference", "content": "债券基金", "source": "AI对话提取",
+        "status": "active", "evidence": "我只想买债券基金", "info_type": "客观事实",
+        "confidence": 0.6, "create_time": "2026-12-08T18:00:00+08:00",
+        "update_time": "2026-12-08T18:00:00+08:00", "valid_until": "2027-12-08",
+        "recall_count": 0, "conflict_count": 0, "evidence_count": 1,
+        "last_recall_time": None, "source_confidence": 0.6,
+    }]
+    profile = await _profile_with_units(db_session, cust.id, existing)
+
+    # 归一发生在 normalize_extraction（extract_tags 内部），这里直接走真 extract_tags 的下游：
+    # fake_extract 返回的 ExtractedTag 已是归一后的名字（与生产一致），验证 merge 端 confirmed 语义
+    async def fake_extract(text):
+        from app.service.profile_tags import ExtractedTag, canonical_tag
+
+        tag = canonical_tag("investment_preference")  # 模拟 LLM 别名经归一后的结果
+        return [ExtractedTag(tag=tag, value="债券基金", source="AI对话提取", confidence=0.6, evidence="我喜欢买债券基金")]
+
+    monkeypatch.setattr("app.service.memory_loop.extract_tags", fake_extract)
+    outcome = await extract_and_merge(db_session, cust.id, "客户：我喜欢买债券基金")
+    assert outcome["applied"] == 1
+    await db_session.refresh(profile)
+    actives = [u for u in profile.memory_units if u.get("status") == "active" and u["tag"] == "product_preference"]
+    assert len(actives) == 1  # 同一单元合并，不并存
+    assert actives[0]["evidence_count"] == 2
