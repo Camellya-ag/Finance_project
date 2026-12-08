@@ -166,6 +166,12 @@ function clickNotification(n) {
 const currentTitle = computed(() => route.meta.title || '工作台')
 const currentGroup = computed(() => route.meta.group || '总览')
 
+// 未登录布局只承载公开页（登录页）。退出登录瞬间 store.isLoggedIn 先翻 false、
+// 路由还没跳到 login：若这里无条件渲染 router-view，会把当前激活的受保护页
+// （如工作台）在 auth-view 里短暂重挂载，onMounted 以无 token 状态发出一批请求，
+// 后端 401 并弹出【401】未认证报错。加 meta.public 判定后这段窗口只渲染空白，
+// 路由紧接着跳到登录页，受保护页不再重挂载。
+const showAuthView = computed(() => !store.isLoggedIn && Boolean(route.meta.public))
 
 
 function logout() {
@@ -176,9 +182,9 @@ function logout() {
 
 <template>
   <el-config-provider :locale="zhCn">
-  <div v-if="!store.isLoggedIn" class="auth-view"><router-view /></div>
+  <div v-if="showAuthView" class="auth-view"><router-view /></div>
 
-  <el-container v-else class="wealth-shell">
+  <el-container v-else-if="store.isLoggedIn" class="wealth-shell">
     <el-aside class="wealth-sidebar" :width="menuCollapsed ? '72px' : '248px'">
       <div class="brand">
         <div class="brand-mark"><Bot :size="20" /></div>
