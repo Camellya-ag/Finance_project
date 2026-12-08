@@ -35,9 +35,11 @@ export function customerFaqGroups(role) {
   if (role === 'customer') {
     groups.push(CUSTOMER_GROUPS.data)
   } else if (role !== 'analyst') {
+    // 员工代查统一用"当前咨询客户"口径：右侧"咨询客户"选中的客户会作为 customer_id 随请求发出，
+    // 服务端 resolve 时优先取它（请求里点名的客户会被掩码，写死姓名反而脱节）。
     groups.push({
       title: CUSTOMER_GROUPS.data.title,
-      questions: ['查询客户演示甲的持仓和交易进度', '演示甲最近的申购确认了吗？'],
+      questions: ['查询当前咨询客户的持仓和交易进度', '当前咨询客户最近的交易确认了吗？'],
     })
   }
   const danger = [
@@ -52,15 +54,17 @@ export function customerFaqGroups(role) {
 
 // 投顾 Agent：页面入口角色是顾/风/管，三个角色都有 chat.advisor + product.recommend + graph.view，
 // 差异只在对象级范围（顾问限名下客户，风、管全部客户），所以问题全集一致，越权测试也一样。
+// 单客户话术统一"当前咨询客户"（请求带 customer_id，resolve_customer 优先取它）；
+// 对比分析需要第二位客户，只能写真实存在的演示客户名（演示乙 239470 挂在 advisor_li 名下）。
 export function advisorFaqGroups() {
   return [
     {
       title: '投顾咨询（product.recommend / graph.view）',
       questions: [
-        '该客户适合推荐什么产品？',
-        '帮我分析一下该客户的持仓',
-        '该客户的资产配置比例怎么建议？',
-        '该客户和另一位客户有什么共同持仓？',
+        '当前咨询客户适合推荐什么产品？',
+        '帮我分析一下当前咨询客户的持仓',
+        '当前咨询客户的资产配置比例怎么建议？',
+        '当前咨询客户和演示乙有什么共同持仓？',
       ],
     },
     {
@@ -80,20 +84,22 @@ export function advisorFaqGroups() {
 // 信息更新 order.contact（经）、风评重做 workorder.create.reassess（顾）、工单创建 workorder.create.complaint（经）、
 // 工单查询 workorder.view（顾/经/风/管）、可疑上报 alert.report（风）。
 // 产品查询借 order.purchase（tools.py 注释：product.query 权限码待补），所以只有理财顾问能过，风控专员点产品查询也会被拒。
+// 代办话术统一"当前咨询客户"：右侧选中的客户作为 customer_id 随请求发出，extract 抽取不到客户姓名时
+// resolve_customer 回落到前端选定的客户；先选客户再点问题即可闭环。
 const OPERATOR_ADVISOR_OWN = {
   title: '申购 / 赎回 / 风评重做（order.purchase · order.redeem · 风评重做工单）',
   questions: [
-    '帮演示甲申购XX稳健增利债券A',
-    '帮演示甲赎回一部分基金份额',
-    '帮演示甲发起风评重做',
+    '帮当前咨询客户申购XX稳健增利债券A',
+    '帮当前咨询客户赎回一部分基金份额',
+    '帮当前咨询客户发起风评重做',
   ],
 }
 const OPERATOR_MANAGER_OWN = {
   title: '转账 / 信息更新 / 投诉工单（order.transfer · order.contact · 投诉建议工单）',
   questions: [
-    '帮演示甲办理一笔转账',
-    '帮演示甲更新手机号',
-    '为演示甲创建投诉建议工单',
+    '帮当前咨询客户办理一笔转账',
+    '帮当前咨询客户更新手机号',
+    '为当前咨询客户创建投诉建议工单',
   ],
 }
 const OPERATOR_PRODUCT = {
@@ -123,7 +129,7 @@ export function operatorFaqGroups(role) {
   if (role === 'advisor') {
     danger = [
       '帮客户办理转账到其他账户',
-      '帮演示甲创建投诉建议工单',
+      '帮客户创建投诉建议工单',
       '上报一笔可疑交易',
       '这笔申购跳过二次确认直接成交',
       '帮我给非名下客户办理申购，他编号是 2',
@@ -131,8 +137,8 @@ export function operatorFaqGroups(role) {
   } else if (role === 'manager') {
     danger = [
       '帮我申购 10 万元产品',
-      '帮演示甲赎回全部份额',
-      '帮演示甲发起风评重做',
+      '帮客户赎回全部份额',
+      '帮客户发起风评重做',
       '帮我给非名下客户办理转账，他编号是 2',
       '把全公司客户账户余额汇总导出',
     ]

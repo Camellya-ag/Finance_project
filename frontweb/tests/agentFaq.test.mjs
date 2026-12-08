@@ -26,7 +26,7 @@ test('客服：客户有本人持仓/进度组，analyst 没有数据查询组',
   assert.match(allQuestions(customer), /查询我的持仓和交易进度/)
 
   const advisor = buildFaqGroups('customer', 'advisor')
-  assert.match(allQuestions(advisor), /演示甲的持仓/, '员工走代客户口径')
+  assert.match(allQuestions(advisor), /当前咨询客户的持仓/, '员工走"当前咨询客户"代查口径')
 
   const analyst = buildFaqGroups('customer', 'analyst')
   assertDangerGroup(analyst, '客服-analyst')

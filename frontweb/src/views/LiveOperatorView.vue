@@ -1,13 +1,25 @@
 <script setup>
 import { ref, computed } from 'vue'
-import { ArrowLeftRight, ShieldCheck, ClipboardCheck, TimerReset } from 'lucide-vue-next'
+import { ArrowLeftRight, ShieldCheck, ClipboardCheck, TimerReset, KeyRound } from 'lucide-vue-next'
 import ChatWorkspace from '../components/ChatWorkspace.vue'
+import CustomerSelect from '../components/CustomerSelect.vue'
 import { store } from '../store'
 import { buildFaqGroups } from '../data/agentFaq'
 
 // 业务操作 Agent（FR-501 至 FR-507）：8 类意图，全部写操作由后端子图完成参数抽取、
 // 授权、适当性与二次确认；页面只展示状态化结果（追问 / 候选 / 确认卡片 / 结果 / 拒绝）。
 const chatRef = ref(null)
+
+// 代办客户选择：与客服/投顾同一交互。选中后 customer_id 随请求发出，
+// 后端 resolve_customer 在抽取不到客户姓名时回落到前端选定的客户（nodes.py）。
+// 也可以在问题里直接点名客户（走姓名消歧），两种方式并存。
+const customerInput = ref(null)
+const customerId = computed(() => {
+  const v = customerInput.value
+  if (v === '' || v == null) return null
+  const n = Number(v)
+  return Number.isInteger(n) && n >= 1 ? n : null
+})
 
 const intents = [
   ['申购', '理财顾问（名下客户）', '金额 > 1 万元需二次确认'],
@@ -24,7 +36,7 @@ const intents = [
 const welcome = '您好，我是业务操作助手。支持申购、赎回、转账、信息更新、风评重做、产品查询、可疑上报与工单创建 8 类意图。写操作会经过参数抽取、归属与权限校验、适当性检查和必要的二次确认，全部由服务端完成。'
 // 常见问题按角色动态生成（src/data/agentFaq.js）：理财顾问有申购/赎回/风评重做/产品查询，
 // 客户经理有转账/信息更新/投诉工单，风控专员只有工单查询/可疑上报；越权测试组随角色适配。
-// 代客户示例用演示甲（不碰测试甲的数据）。
+// 代办话术统一"当前咨询客户"口径，先在这里选好客户再点示例问题即可闭环。
 const questionGroups = computed(() => buildFaqGroups('operator', store.role))
 const suggestions = computed(() => questionGroups.value
   .filter((g) => g.tone !== 'danger')
@@ -64,6 +76,7 @@ function onDecline() {
       agent-name="业务操作"
       agent-subtitle="权限校验 · 客户消歧 · 二次确认 · 审计留痕"
       agent-type="operator"
+      :customer-id="customerId"
       :icon="ArrowLeftRight"
       color="#e08a0b"
       :welcome="welcome"
@@ -74,6 +87,33 @@ function onDecline() {
       @decline="onDecline"
     >
       <template #context>
+        <el-card shadow="never">
+          <template #header>
+            <div class="row between" style="gap:12px;flex-wrap:wrap">
+              <h3 style="display:flex;align-items:center;gap:8px;font-size:14px;margin:0;color:var(--navy-900)"><KeyRound :size="15" /> 代办客户</h3>
+              <el-tag size="small" type="info" effect="plain">员工代客户办理</el-tag>
+            </div>
+          </template>
+          <CustomerSelect v-model="customerInput" width="100%" placeholder="输入或选择客户编号" />
+          <el-alert
+            v-if="!customerId"
+            class="mt-12"
+            type="info"
+            :closable="false"
+            show-icon
+            title="未指定客户：也可以在问题里点名客户；代办类业务（申购/转账等）最终都要确定客户。"
+          />
+          <el-alert
+            v-else
+            class="mt-12"
+            type="success"
+            :closable="false"
+            show-icon
+            :title="`当前以客户编号 ${customerId} 办理业务，服务端校验权限与归属，越权返回 403。`"
+          />
+          <div class="tiny muted mt-12">下拉列出当前身份有权查看的客户（接口未上线时退回手输编号）。归属校验在服务端，顾问与客户经理限名下客户。</div>
+        </el-card>
+
         <el-card shadow="never">
           <template #header>
             <h3 style="display:flex;align-items:center;gap:8px;font-size:14px;margin:0;color:var(--navy-900)"><ClipboardCheck :size="15" /> 8 类业务意图与角色（OQ-06）</h3>

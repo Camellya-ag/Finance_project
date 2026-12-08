@@ -2,7 +2,7 @@
 import { ref, nextTick, defineProps, defineExpose, defineEmits, computed, onUnmounted, onMounted, useSlots } from 'vue'
 import {
   FileText, Send, Square, ShieldAlert, CheckCircle2, Copy, Bot,
-  PanelLeftClose, PanelLeftOpen, Timer, Workflow, AlertTriangle, Tag,
+  PanelLeftClose, PanelLeftOpen, Timer, Workflow, AlertTriangle, Tag, MessageCircleQuestion,
 } from 'lucide-vue-next'
 import { ElMessage } from 'element-plus'
 import api from '../api/index.js'
@@ -598,8 +598,9 @@ const faqGroups = computed(() => {
   return groups.filter((g) => Array.isArray(g.questions) && g.questions.length)
 })
 const faqVisible = ref(false)
-// 默认位置：输入框下方左侧（台账2-2 补充：默认放这里，按钮用文字不用图标）
-const faqPos = ref({ left: 16, bottom: 4 })
+// 默认位置：输入框区域左下角外侧（bottom 为负，悬在输入框下缘之外），
+// 26px 圆形小按钮，默认不遮挡输入框；可向上拖进对话区（台账2-2：可拖动保留）
+const faqPos = ref({ left: 2, bottom: -4 })
 const faqDragging = ref(false)
 let dragMoved = 0
 let dragBase = null
@@ -618,11 +619,11 @@ function onFaqPointerMove(e) {
   const el = e.currentTarget.parentElement
   // 按钮挂在输入框区域内：横向不能拖出输入框，纵向可向上拖进对话区（参照整个对话壳）
   const shell = el?.closest('.cw')
-  const maxLeft = Math.max(0, (el?.clientWidth || 600) - 120)
+  const maxLeft = Math.max(0, (el?.clientWidth || 600) - 34)
   const maxBottom = Math.max(0, (shell?.clientHeight || 600) - 90)
   faqPos.value = {
-    left: Math.min(maxLeft, Math.max(4, dragBase.left + dx)),
-    bottom: Math.min(maxBottom, Math.max(4, dragBase.bottom + dy)),
+    left: Math.min(maxLeft, Math.max(0, dragBase.left + dx)),
+    bottom: Math.min(maxBottom, Math.max(-4, dragBase.bottom + dy)),
   }
 }
 function onFaqPointerUp() {
@@ -756,7 +757,7 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send }
                 <div class="cw-welcome-text">{{ welcome || `您好，我是${agentName}。请问有什么可以帮您？` }}</div>
                 <!-- 台账2-2：示例问题不再铺在欢迎区，改由右下角可拖动的常见问题按钮打开 -->
                 <div v-if="faqGroups.length" class="tiny muted" style="margin-top:14px">
-                  不知道问什么？点输入框下方的常见问题按钮，按权限分组查看常见问题和测试问题
+                  不知道问什么？点左下角的常见问题按钮，按权限分组查看常见问题和测试问题
                 </div>
               </div>
 
@@ -1271,7 +1272,7 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send }
         <!-- 底部大输入框（OQ-42）：Enter 发送、Shift+Enter 换行，流式时发送键变停止 -->
         <div class="cw-input">
           <!-- 常见问题悬浮按钮（台账2-2）：可拖动，点击打开分组问题弹框；
-               挂在输入框区域内定位，左对齐输入框、默认落在其下方 -->
+               紧凑圆形图标按钮，默认悬在输入框左下角之外，不遮挡输入区 -->
           <button
             v-if="faqGroups.length"
             type="button"
@@ -1285,7 +1286,7 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send }
             @pointerup="onFaqPointerUp"
             @pointercancel="faqDragging = false"
           >
-            常见问题
+            <MessageCircleQuestion :size="15" />
           </button>
           <div class="cw-input-inner">
             <el-input
@@ -1431,18 +1432,17 @@ html.reduce-transparency .cw-body { background: var(--surface-soft); }
   transform: translateY(-1px);
 }
 html.reduce-transparency .cw-suggestion-chip { background: #fff; }
-/* 常见问题悬浮按钮（台账2-2） */
+/* 常见问题悬浮按钮（台账2-2）：紧凑圆形图标按钮，默认不遮挡输入框 */
 .cw-faq-btn {
   position: absolute; z-index: 20;
-  height: 34px; padding: 0 14px; border-radius: 17px;
+  width: 26px; height: 26px; padding: 0; border-radius: 50%;
   border: none; color: #fff; cursor: grab;
   display: grid; place-items: center;
-  font-size: 12.5px; font-weight: 600; letter-spacing: 0.5px; white-space: nowrap;
-  box-shadow: 0 6px 18px rgba(15, 27, 51, 0.28);
+  box-shadow: 0 4px 12px rgba(15, 27, 51, 0.26);
   touch-action: none; user-select: none;
   transition: box-shadow 160ms ease-out, transform 160ms ease-out;
 }
-.cw-faq-btn:hover { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(15, 27, 51, 0.34); }
+.cw-faq-btn:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(15, 27, 51, 0.32); }
 .cw-faq-btn.dragging { cursor: grabbing; transition: none; transform: scale(1.05); }
 .faq-group { margin-bottom: 14px; }
 .faq-group-title { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
