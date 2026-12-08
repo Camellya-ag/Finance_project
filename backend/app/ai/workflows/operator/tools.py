@@ -1,4 +1,4 @@
-"""8 种意图的工具定义（Function Calling）与参数规范化（FR-501、FR-502，API 第四节）。
+"""9 种意图的工具定义（Function Calling）与参数规范化（FR-501、FR-502，API 第四节）。
 
 每种意图一个工具，交给 chat_model().bind_tools() 让 LLM 选工具、填参数。参数名与对应接口的请求模型一致
 （app/api/operation/ 的 PurchaseIn、RedeemIn、TransferIn、ContactIn，app/api/workorder.py 的 WorkOrderCreateIn，
@@ -165,7 +165,11 @@ INTENT_SPECS: tuple[IntentSpec, ...] = (
         description="查询自己的待办工单或工单列表，可按状态、类型筛选；不涉及具体某位客户",
         properties={
             "status": {"type": "string", "enum": list(WORK_ORDER_STATUSES), "description": "工单状态，用户没说就不填"},
-            "order_type": {"type": "string", "enum": list(WORK_ORDER_TYPE_LIST), "description": "工单类型，用户没说就不填"},
+            "order_type": {
+                "type": "string",
+                "enum": list(WORK_ORDER_TYPE_LIST),
+                "description": "工单类型，用户没说就不填",
+            },
         },
         needs_customer=False,
     ),

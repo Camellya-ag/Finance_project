@@ -11,8 +11,8 @@ from decimal import Decimal
 import pytest
 
 from app.model.entities import BizWorkOrder, FinRiskAlert
-from app.service.risk_engine import now_bj
 from app.service import workorder_states as st
+from app.service.risk_engine import now_bj
 from tests.operator.conftest import new_sid
 
 pytestmark = pytest.mark.db
@@ -72,7 +72,7 @@ async def test_query_defaults_to_open_orders(ow, chat, llm):
     assert r["result"]["total"] == 1
     nos = [o["work_order_no"] for o in r["result"]["orders"]]
     assert nos == [open_order.work_order_no]
-    assert "| 工单号 |" in r["reply"] and open_order.work_order_no in r["reply"]
+    assert "| 工单号 |" in r["reply"] and open_order.work_order_no[-8:] in r["reply"]
     assert "投诉建议" in r["reply"]
     assert ow.ready.world.users["cust1"].real_name not in r["reply"]  # 姓名掩码
 

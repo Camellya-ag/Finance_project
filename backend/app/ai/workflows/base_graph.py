@@ -159,7 +159,9 @@ async def archive_assistant(run: AgentRun, text: str | None) -> None:
         payload = run.reply.to_data()
         pending = payload.get("pending_confirm")
         if isinstance(pending, dict):
-            pending.pop("confirm_token", None)
+            # 直接 pop 会改到 run.reply.extras 里的同一个字典（to_data 只做浅合并），
+            # 把响应里的令牌也删掉；拷贝一份再删，响应照常返回令牌
+            payload["pending_confirm"] = {k: v for k, v in pending.items() if k != "confirm_token"}
     await write_archive_row(
         ctx.db,
         session_id=req.session_id,

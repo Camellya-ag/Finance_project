@@ -488,8 +488,10 @@ async def _exec_workorder_query(state: OperatorState, ctx: AgentContext, spec: I
     lines = ["| 工单号 | 类型 | 客户 | 状态 | 优先级 | 创建时间 |", "| --- | --- | --- | --- | --- | --- |"]
     for o in shown:
         when = (o["create_time"] or "")[:16].replace("T", " ")
+        # 编号里的 14 位时间戳串会被归档脱敏（mask_text 掩长数字串，已知遗留"长编号被掩码"）；
+        # 表格只显后缀 8 位避免输出被掩成星号，完整编号在结构化 orders 里
         lines.append(
-            f"| {o['work_order_no']} | {o['order_type']}{('/' + o['sub_type']) if o['sub_type'] else ''}"
+            f"| WO…{o['work_order_no'][-8:]} | {o['order_type']}{('/' + o['sub_type']) if o['sub_type'] else ''}"
             f" | {o['customer_name'] or '-'} | {o['status']}（{o['current_node']}） | {o['priority']} | {when} |"
         )
     scope = prompts.WORKORDER_QUERY_OPEN if not p.get("status") else prompts.WORKORDER_QUERY_FILTERED.format(status=p["status"])

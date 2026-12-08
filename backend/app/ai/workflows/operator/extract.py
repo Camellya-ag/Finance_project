@@ -178,7 +178,7 @@ async def call_tools(
 @dataclass
 class Understanding:
     route: str  # confirm / cancel / select / intent / unknown
-    intent: str  # 本轮意图名：确认、clarify 或 8 种意图之一
+    intent: str  # 本轮意图名：确认、clarify 或 9 种意图之一
     args: dict[str, Any] = field(default_factory=dict)  # route=intent：本轮抽到的参数
     picked: dict[str, Any] | None = None  # route=select：选中的候选
     llm_outcome: CallOutcome | None = None

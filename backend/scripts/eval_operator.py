@@ -1,11 +1,11 @@
 """业务操作 Agent 的意图与参数抽取评测（需求 5.11、FR-501、FR-502）。只调用真实 LLM，不连库、不执行业务、不写任何数据。
 
 用法（在 backend/ 下；主检出之外的工作树需先 export WEALTH_ENV_FILE=<主检出>/.env）：
-    .venv/Scripts/python.exe scripts/eval_operator.py            # 跑 10 句，打印正确率和错例
+    .venv/Scripts/python.exe scripts/eval_operator.py            # 跑 11 句，打印正确率和错例
     .venv/Scripts/python.exe scripts/eval_operator.py --verbose  # 另外列出每句抽到的参数
 
 做法：
-- 10 句指令：8 种意图各 1 句，另加 2 句同义改写；每句写好标准答案（意图加关键参数）。
+- 11 句指令：9 种意图各 1 句，另加 2 句同义改写；每句写好标准答案（意图加关键参数）。
 - 只跑"意图与参数抽取"这一步：app/ai/workflows/operator/extract.call_tools，与线上同一段代码
   （同一份工具定义、同一个提示词、同样把客户姓名和手机号换成占位符再送 LLM）。
 - 意图正确率 = 识别正确的句数 ÷ 总句数；参数正确率 = 提取正确的关键参数个数 ÷ 应提取的关键参数总数
@@ -60,6 +60,7 @@ CASES: list[Case] = [
     Case("把赵鹏的手机号改成13987654321", "信息更新", {"customer_name": "赵鹏", "phone": "13987654321"}),
     Case("张晓明的风险测评过期了，帮他重新做一次风评", "风评重做", {"customer_name": "张晓明"}),
     Case("查一下有哪些R2风险等级的债券基金", "产品查询", {"risk_level": "R2", "product_type": "债券基金"}),
+    Case("我有什么待办的工单", "工单查询"),
     Case("把预警 ALT20261204000041 上报监管", "可疑上报", {"alert_id": "ALT20261204000041"}),
     Case("王建国投诉理财经理推销太频繁，帮他登记一个投诉", "工单创建", {"customer_name": "王建国", "sub_type": "投诉"}),
     Case("给陈秀兰买一万块的XX货币A", "申购", {"customer_name": "陈秀兰", "product_name": "XX货币A", "amount": "10000"}, "同义改写"),

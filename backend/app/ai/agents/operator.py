@@ -1,6 +1,6 @@
 """业务操作 Agent（NL2API，FR-501 至 FR-507，架构 3.2、4.4，OQ-39）。
 
-8 种意图：申购、赎回、转账、信息更新、风评重做、产品查询、可疑上报、工单创建（投诉建议）。
+9 种意图：申购、赎回、转账、信息更新、风评重做、产品查询、工单查询、可疑上报、工单创建（投诉建议）。
 接进 AgentBase 骨架的方式：
 
 - classify_intent：从 Redis（session:{id}:meta 的 operator_state）取出上一轮的跨轮状态，判断本轮是二次确认、
@@ -13,7 +13,7 @@
 - build_handler_graph：子图（app/ai/workflows/operator/graph.py）替换骨架的处理节点，get_handler 不再被调用。
 
 响应在公共字段之外带 action、params（已脱敏）、status、pending_confirm、result、candidates、code。
-能力上限只含 8 种意图要用的权限码，OrderService 以 via_agent="operator" 授权时据此再核一次。
+能力上限只含 9 种意图要用的权限码，OrderService 以 via_agent="operator" 授权时据此再核一次。
 """
 
 from __future__ import annotations
