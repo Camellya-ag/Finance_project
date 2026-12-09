@@ -86,6 +86,63 @@ async def test_expired_units_marked_archived(db_session, world):
     assert float(profile.confidence_score) == pytest.approx(expected, abs=0.001)
 
 
+async def test_low_confidence_units_over_180_days_archived(db_session, world):
+    """超过 180 天且重算后 confidence < 0.4 的 active 单元归档；边界当天与高置信不归档。"""
+    profile = await get_profile_row(db_session, world.users["cust1"].id)
+    low_old = _unit("income_level", source="默认值", age_days=181)  # 0.2 × 衰减 ≈ 0.18
+    edge = _unit("investment_goal", source="默认值", age_days=180)  # 恰好 180 天不算"超过"
+    high_old = _unit("risk_preference", source="AI对话提取", evidence_count=6, age_days=181)  # ≈ 0.81
+    already = _unit("product_preference", source="默认值", age_days=200, status="archived")
+    profile.memory_units = [low_old, edge, high_old, already]
+    await db_session.flush()
+
+    result = await recalculate_all(db_session)
+    assert result["low_confidence_archived"] == 1
+    assert result["expired"] == 1
+
+    await db_session.refresh(profile)
+    by_tag = {u["tag"]: u for u in profile.memory_units}
+    assert by_tag["income_level"]["status"] == "archived"
+    assert by_tag["income_level"]["archive_reason"] == "低置信度超180天"
+    assert by_tag["income_level"]["archived_at"]
+    assert by_tag["investment_goal"]["status"] == "active"  # 恰好 180 天，不算超过
+    assert by_tag["risk_preference"]["status"] == "active"  # 高置信不归档
+    assert by_tag["product_preference"]["status"] == "archived"  # 已归档不重复计数
+    assert "archive_reason" not in by_tag["product_preference"] or by_tag["product_preference"]["archive_reason"] is None
+
+
+async def test_confidence_calc_detail_matches_score_after_merge_and_recalculate(db_session, world):
+    """第 21 项：新单元经 merge 写入后重算，calc_detail 与 confidence 同源可复算。"""
+    from app.service.calibration import recalculate_units
+    from app.service.confidence import base_confidence
+
+    profile = await get_profile_row(db_session, world.users["cust1"].id)
+    unit = _unit("risk_preference", source="AI对话提取", evidence_count=2, conflict_count=1, age_days=30)
+    profile.memory_units = [unit]
+    await db_session.flush()
+
+    today = datetime.now(UTC).astimezone().date()
+    new_units, recalculated, expired, low_conf = recalculate_units(
+        profile.memory_units, today=today, now_iso=datetime.now(UTC).astimezone().isoformat(timespec="seconds")
+    )
+    assert recalculated == 1 and expired == 0 and low_conf == 0
+    detail = new_units[0]["calc_detail"]
+    expected = round(
+        base_confidence(
+            detail["source"],
+            age_days=detail["age_days"],
+            evidence_count=detail["evidence_count"],
+            conflict_count=detail["conflict_count"],
+        ),
+        4,
+    )
+    assert new_units[0]["confidence"] == pytest.approx(expected, abs=1e-6)
+    assert detail["source_initial"] == pytest.approx(0.6)
+    assert detail["gain"] == pytest.approx(0.1)
+    assert detail["penalty"] == pytest.approx(0.1)
+    assert detail["decay"] == pytest.approx(1 - detail["age_days"] / 365 * 0.2, abs=1e-6)
+
+
 async def test_lock_held_returns_none(db_session, world, memory_redis):
     """锁被占时重算返回 None（接口侧转成 400"重算正在进行"）。"""
     await memory_redis.set(LOCK_KEY, "someone-else", px=60_000)

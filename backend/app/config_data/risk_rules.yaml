@@ -26,6 +26,10 @@ grading:
     blue: "0.40"
     yellow: "0.65"
     red: "0.85"
+  weights:                     # 加权综合分（OQ-59）：severity 规则最高等级、count 命中条数、history 30 天历史
+    severity: "0.45"           # 三项之和必须为 1；只影响解释分，不改变 OQ-03/OQ-26 的等级判定
+    count: "0.45"
+    history: "0.10"
   rule_level_to_alert:         # 规则自带风险等级 → 至少的预警级别（OQ-26）
     高风险: red
     中高风险: yellow

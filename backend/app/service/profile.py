@@ -1,8 +1,10 @@
 """画像服务（FR-201、FR-203、FR-204）：增删改查、Cache-Aside、标签合并、研判回写。
 
-- 缓存：Redis Hash `profile:{customer_id}`，TTL 7 天（PROFILE_CACHE_TTL_SECONDS），命中续期；
-  每个 field 是一个响应字段的 JSON 字符串。读未命中查 MySQL 并回写；写操作先写库再删缓存
-  （FR-201）。Redis 故障时降级为直接查库，不影响正确性（与 perm_cache 同一口径）。
+- 缓存：Redis Hash `profile:{customer_id}:v{profile_version}`，版本指针
+  `profile:{customer_id}:current` 指向当前版本；TTL 7 天（PROFILE_CACHE_TTL_SECONDS），命中续期；
+  每个 field 是一个响应字段的 JSON 字符串。读未命中查 MySQL 并回写；写操作先写库再删指针
+  （FR-201）。版本进键名后，旧版本键即使还在也不会被读到，随 TTL 自然清理。
+  Redis 故障时降级为直接查库，不影响正确性（与 perm_cache 同一口径）。
 - 研判时机（架构 4.1）：画像创建、画像更新（相关字段或标签有变化）、风评提交，
   三处都在同一事务里重算并确定正式等级；年龄 < 18 或 > 80 时置 need_manual_review（FR-205 的标记部分）。
 - 正式等级（OQ-25）：more_conservative(问卷等级, 研判等级)；没有问卷等级时只取研判，
@@ -69,8 +71,14 @@ UPDATABLE_FIELDS = {
 # ---------------------------------------------------------------------------
 # 缓存（Cache-Aside）
 # ---------------------------------------------------------------------------
-def profile_cache_key(customer_id: int) -> str:
-    return f"profile:{customer_id}"
+def profile_cache_key(customer_id: int, version: int | str) -> str:
+    """版本化缓存键：画像版本进键名（FR-201）。版本变化后自然落到新键，旧键随 TTL 过期。"""
+    return f"profile:{customer_id}:v{version}"
+
+
+def profile_cache_pointer_key(customer_id: int) -> str:
+    """当前缓存版本指针。读缓存先读指针，避免为了拿版本号回查 MySQL。"""
+    return f"profile:{customer_id}:current"
 
 
 def _json_default(value: Any) -> str:
@@ -83,24 +91,37 @@ def _json_default(value: Any) -> str:
 
 async def cache_write(customer_id: int, payload: dict[str, Any]) -> None:
     """每个字段一个 hash field，值为 JSON 字符串（None 也序列化，区分"没有 field"）。"""
+    version = payload.get("profile_version")
+    if version is None:
+        logger.warning("画像缓存写入跳过：payload 缺少 profile_version")
+        return
     try:
-        key = profile_cache_key(customer_id)
+        key = profile_cache_key(customer_id, version)
         r = get_redis()
         mapping = {k: json.dumps(v, ensure_ascii=False, default=_json_default) for k, v in payload.items()}
+        ttl = get_settings().PROFILE_CACHE_TTL_SECONDS
         await r.hset(key, mapping=mapping)
-        await r.expire(key, get_settings().PROFILE_CACHE_TTL_SECONDS)
+        await r.expire(key, ttl)
+        await r.set(profile_cache_pointer_key(customer_id), str(version), ex=ttl)
     except (RedisError, OSError) as exc:
         logger.warning("画像缓存写入失败，降级为仅查库: %s", type(exc).__name__)
 
 
 async def cache_read(customer_id: int) -> dict[str, Any] | None:
     try:
-        key = profile_cache_key(customer_id)
         r = get_redis()
+        pointer = profile_cache_pointer_key(customer_id)
+        version = await r.get(pointer)
+        if not version:
+            return None
+        key = profile_cache_key(customer_id, version)
         raw = await r.hgetall(key)
         if not raw:
+            await r.delete(pointer)  # 指针指向的键已过期：清掉悬空指针，下次回源
             return None
-        await r.expire(key, get_settings().PROFILE_CACHE_TTL_SECONDS)  # 命中续期（FR-201）
+        ttl = get_settings().PROFILE_CACHE_TTL_SECONDS
+        await r.expire(key, ttl)  # 命中续期（FR-201）
+        await r.expire(pointer, ttl)
         return {k: json.loads(v) for k, v in raw.items()}
     except (RedisError, OSError) as exc:
         logger.warning("画像缓存读取失败，降级为仅查库: %s", type(exc).__name__)
@@ -109,7 +130,8 @@ async def cache_read(customer_id: int) -> dict[str, Any] | None:
 
 async def cache_delete(customer_id: int) -> None:
     try:
-        await get_redis().delete(profile_cache_key(customer_id))
+        # 删指针即失效；旧版本键不再被引用，靠 TTL 自然清理，避免 SCAN 全库删键。
+        await get_redis().delete(profile_cache_pointer_key(customer_id))
     except (RedisError, OSError) as exc:
         logger.warning("画像缓存删除失败: %s", type(exc).__name__)
 
@@ -308,7 +330,16 @@ async def create_profile(
     if extracted:
         merged = merge_tags(
             [],
-            [{"tag": t.tag, "content": t.value, "source": t.source, "evidence": t.evidence} for t in extracted],
+            [
+                {
+                    "tag": t.tag,
+                    "content": t.value,
+                    "source": t.source,
+                    "evidence": t.evidence,
+                    "info_type": getattr(t, "info_type", "客观事实"),
+                }
+                for t in extracted
+            ],
         )
         profile.memory_units = merged.memory_units
         profile.tag_conflicts = merged.conflicts_added
@@ -354,13 +385,26 @@ async def update_profile(
 
     extracted = await extract_tags(dialogue_text) if dialogue_text else []
     incoming: list[dict[str, Any]] = [
-        {"tag": t.tag, "content": t.value, "source": t.source, "evidence": t.evidence} for t in extracted
+        {
+            "tag": t.tag,
+            "content": t.value,
+            "source": t.source,
+            "evidence": t.evidence,
+            "info_type": getattr(t, "info_type", "客观事实"),
+        }
+        for t in extracted
     ]
     for t in tags or []:
         if not t.get("tag") or not t.get("content") or not t.get("source"):
             raise BadRequestError("标签必须包含 tag、content、source")
         incoming.append(
-            {"tag": t["tag"], "content": t["content"], "source": t["source"], "evidence": t.get("evidence", "")}
+            {
+                "tag": t["tag"],
+                "content": t["content"],
+                "source": t["source"],
+                "evidence": t.get("evidence", ""),
+                "info_type": t.get("info_type", "客观事实"),
+            }
         )
 
     last_merge = None

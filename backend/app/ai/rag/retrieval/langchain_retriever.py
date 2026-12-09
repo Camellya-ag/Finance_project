@@ -96,6 +96,9 @@ def hit_to_document(hit: RetrievalHit, result: RetrievalResult) -> Document:
             "source_id": hit.source_id,
             "collection": hit.collection,
             "chunk_index": hit.chunk_index,
+            "doc_key": hit.doc_key,
+            "version": hit.version,
+            "access_scope": hit.access_scope,
             "degraded": list(result.degraded),
         },
     )

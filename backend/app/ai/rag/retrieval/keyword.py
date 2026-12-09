@@ -123,6 +123,9 @@ async def keyword_search(
                 title=doc.title,
                 collection=TABLE_TO_COLLECTION[doc.milvus_collection],
                 chunk_index=None,
+                doc_key=doc.doc_key,
+                version=doc.version,
+                access_scope=doc.access_scope,
             )
         )
         if len(hits) >= top_k:

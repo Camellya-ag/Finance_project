@@ -14,7 +14,7 @@ from sqlalchemy import select
 from app.core.config import get_settings
 from app.model.entities import FinCustomerProfile
 from app.service.assessment import answers_for_total, load_questionnaire
-from app.service.profile import profile_cache_key
+from app.service.profile import cache_delete, profile_cache_key, profile_cache_pointer_key
 
 pytestmark = pytest.mark.db
 
@@ -37,6 +37,13 @@ async def _assessed(client, login_as, cust, key="cust1"):
     assert resp.status_code == 200, resp.text
 
 
+async def _cached_key(redis, customer_id: int) -> str:
+    """按当前指针取版本化缓存键；指针不存在说明当前没有可命中的缓存。"""
+    version = await redis.get(profile_cache_pointer_key(customer_id))
+    assert version is not None
+    return profile_cache_key(customer_id, version)
+
+
 # ---------------------------------------------------------------------------
 # 缓存（FR-201）
 # ---------------------------------------------------------------------------
@@ -44,11 +51,11 @@ async def test_cache_miss_then_hit(client, world, redis_profile_clean, login_as)
     cust = world.users["cust1"]
     h = await login_as("advisor1")
     await _assessed(client, login_as, cust)
-    key = profile_cache_key(cust.id)
-    await redis_profile_clean.delete(key)
-    assert not await redis_profile_clean.exists(key)  # 未命中
+    await cache_delete(cust.id)  # 删指针即未命中
+    assert not await redis_profile_clean.exists(profile_cache_pointer_key(cust.id))
     r1 = await client.get(f"/api/profile/{cust.id}", headers=h)
     assert r1.status_code == 200
+    key = await _cached_key(redis_profile_clean, cust.id)
     assert await redis_profile_clean.exists(key)  # 回源并写入缓存
     r2 = await client.get(f"/api/profile/{cust.id}", headers=h)
     assert r2.json()["data"] == r1.json()["data"]  # 第二次命中，内容一致
@@ -58,8 +65,8 @@ async def test_cache_hit_renews_ttl(client, world, redis_profile_clean, login_as
     cust = world.users["cust1"]
     h = await login_as("advisor1")
     await _assessed(client, login_as, cust)
-    key = profile_cache_key(cust.id)
     await client.get(f"/api/profile/{cust.id}", headers=h)
+    key = await _cached_key(redis_profile_clean, cust.id)
     await redis_profile_clean.expire(key, 100)  # 人为缩短 TTL
     assert (await redis_profile_clean.ttl(key)) <= 100
     await client.get(f"/api/profile/{cust.id}", headers=h)  # 命中应续期
@@ -72,12 +79,30 @@ async def test_update_deletes_cache(client, world, redis_profile_clean, login_as
     cust = world.users["cust1"]
     h = await login_as("advisor1")
     await _assessed(client, login_as, cust)
-    key = profile_cache_key(cust.id)
     await client.get(f"/api/profile/{cust.id}", headers=h)
+    key = await _cached_key(redis_profile_clean, cust.id)
     assert await redis_profile_clean.exists(key)
     resp = await client.put(f"/api/profile/{cust.id}", json={"fields": {"total_assets": "1250000"}}, headers=h)
     assert resp.status_code == 200, resp.text
-    assert not await redis_profile_clean.exists(key)  # 先写库后删缓存（FR-201）
+    # 先写库后删缓存（FR-201）：删指针即失效，旧版本键不再被引用
+    assert not await redis_profile_clean.exists(profile_cache_pointer_key(cust.id))
+
+
+async def test_cache_key_is_versioned_after_update(client, world, redis_profile_clean, login_as):
+    """画像版本变化后缓存键随之变化：旧版本键即使还在，也不会再被读到。"""
+    cust = world.users["cust1"]
+    h = await login_as("advisor1")
+    await _assessed(client, login_as, cust)
+    await client.get(f"/api/profile/{cust.id}", headers=h)
+    old_key = await _cached_key(redis_profile_clean, cust.id)
+
+    resp = await client.put(f"/api/profile/{cust.id}", json={"fields": {"occupation": "教师"}}, headers=h)
+    assert resp.status_code == 200, resp.text
+    await client.get(f"/api/profile/{cust.id}", headers=h)
+    new_key = await _cached_key(redis_profile_clean, cust.id)
+
+    assert new_key != old_key
+    assert new_key.endswith(f":v{resp.json()['data']['profile_version']}")
 
 
 # ---------------------------------------------------------------------------

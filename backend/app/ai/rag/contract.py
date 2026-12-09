@@ -44,6 +44,10 @@ class RetrievalHit:
     collection: CollectionName
     chunk_index: int | None = None
     rerank_score: float | None = None  # 重排相关度，不改变余弦相似度的含义
+    # 来源元数据（FR-105 来源可回查）：直接取自 fin_knowledge_meta，降级检索同样带出。
+    doc_key: str = ""
+    version: str = ""
+    access_scope: str = "公开"
 
 
 @dataclass(frozen=True)

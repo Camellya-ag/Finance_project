@@ -77,6 +77,9 @@ async def test_faq_hit_fields_and_score(service, retriever):
     assert (top.source, top.source_id, top.collection, top.chunk_index) == ("高频问答对.txt", res.id, "faq", 0)
     assert top.title == "基金申购后多久确认?"
     assert top.content.startswith("问：基金申购后多久确认?\n答：")
+    assert top.doc_key == res.doc_key
+    assert top.version == res.version
+    assert top.access_scope == "公开"
 
 
 @pytest.mark.parametrize("hybrid_enabled", [False, True], ids=["仅向量", "混合"])
@@ -348,6 +351,8 @@ async def test_milvus_error_falls_back_to_keyword(seeded, db_session, embedder, 
     hit = out.hits[0]
     assert hit.score is not None and 0 < hit.score <= 1 and hit.source_id == faq.id and hit.collection == "faq" and hit.chunk_index is None
     assert "申购" in hit.content and len(hit.content) <= 200
+    # 关键词降级也要带来源元数据，来源可回查
+    assert hit.doc_key == faq.doc_key and hit.version == faq.version and hit.access_scope == "公开"
 
 
 async def test_milvus_timeout_falls_back(seeded, db_session, embedder, mem_store):

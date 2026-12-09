@@ -242,7 +242,13 @@ def main(argv: list[str] | None = None) -> int:
 
             cur.execute("SET time_zone = '+08:00'")
             _execute_script(cur, split_sql((SQL_DIR / "01_schema.sql").read_text(encoding="utf-8")), "01_schema.sql")
-            print("[1] 业务库 wealth 与 14 张表已建好")
+            cur.execute(
+                "SELECT COUNT(*) FROM information_schema.TABLES "
+                "WHERE TABLE_SCHEMA = %s AND TABLE_TYPE = 'BASE TABLE'",
+                (s.MYSQL_DB,),
+            )
+            table_count = cur.fetchone()[0]
+            print(f"[1] 业务库 {s.MYSQL_DB} 与 {table_count} 张表已建好")
 
             accounts_sql = render_accounts_sql(
                 (SQL_DIR / "02_readonly_and_accounts.sql").read_text(encoding="utf-8"),

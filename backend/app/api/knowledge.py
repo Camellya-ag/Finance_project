@@ -79,6 +79,9 @@ class SearchResultItem(BaseModel):
     title: str
     chunk_index: int | None
     collection: str
+    doc_key: str
+    version: str
+    access_scope: str
 
 
 class SearchOut(BaseModel):
@@ -175,6 +178,9 @@ async def search(
                 "title": h.title,
                 "chunk_index": h.chunk_index,
                 "collection": h.collection,
+                "doc_key": h.doc_key,
+                "version": h.version,
+                "access_scope": h.access_scope,
             }
             for h in result.hits
         ],

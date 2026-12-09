@@ -80,8 +80,8 @@ async def test_five_intents_route_to_collection_or_branch(db_session, world, llm
         assert reply.source_references == []
     if intent == "转人工":
         assert "400-XXX-XXXX" in reply.reply
-        assert "已接通" not in reply.reply and "已为您转" not in reply.reply
-        assert reply.extras["handoff"] == {"type": "contact", "hotline": "400-XXX-XXXX"}
+        assert "尚未接通" in reply.reply and reply.extras["handoff"]["status"] == "待处理"
+        assert reply.extras["handoff"]["id"] > 0
         assert llm.main.generate_calls == []  # 固定文案，不调用 LLM
     if intent == "闲聊":
         assert len(llm.main.generate_calls) == 1
@@ -146,8 +146,24 @@ async def test_answer_has_source_references_and_is_grounded_in_hits(db_session, 
     retriever.result = RetrievalResult(hits=[make_hit(source="产品手册.txt", source_id=11, score=0.91), make_hit(source="政策.txt", source_id=12, score=0.8)])
     reply = await ask(world, db_session, "cust1", "起投")
     assert reply.source_references == [
-        {"source": "产品手册.txt", "title": f"{PRODUCT}产品说明", "source_id": 11, "score": 0.91},
-        {"source": "政策.txt", "title": f"{PRODUCT}产品说明", "source_id": 12, "score": 0.8},
+        {
+            "source": "产品手册.txt",
+            "title": f"{PRODUCT}产品说明",
+            "source_id": 11,
+            "score": 0.91,
+            "doc_key": "",
+            "version": "",
+            "access_scope": "公开",
+        },
+        {
+            "source": "政策.txt",
+            "title": f"{PRODUCT}产品说明",
+            "source_id": 12,
+            "score": 0.8,
+            "doc_key": "",
+            "version": "",
+            "access_scope": "公开",
+        },
     ]
     assert reply.reply.endswith("参考来源：《产品手册.txt》、《政策.txt》")
     assert reply.extras["sources"] == reply.source_references
@@ -225,6 +241,21 @@ async def test_21st_turn_still_answers_and_oldest_turns_are_truncated(db_session
     assert "第20轮提问" in prompt_texts  # 最近的轮次还在
     rows = await archive_rows(db_session, sid)
     assert len(rows) == 42  # 归档不受上下文预算影响，21 轮完整
+
+
+async def test_default_4096_budget_truncates_long_conversation(db_session, world, llm, retriever):
+    """默认 4096 token 预算下的真实长对话：最旧轮次不进提示词，最新轮次仍在。"""
+    set_short_term_memory(ShortTermMemory())  # 默认预算，不缩小
+    llm.script({"轮提问": ("产品咨询", 0.9)})
+    sid = new_sid()
+    filler = "基金定投风险提示与适当性管理要求" * 40
+    last = None
+    for n in range(1, 9):
+        last = await ask(world, db_session, "cust1", f"稳健增利债券A第{n}轮提问{filler}", sid=sid)
+    assert last is not None and last.turn_no == 8
+    prompt_texts = " ".join(m["content"] for m in llm.main.generate_calls[-1])
+    assert "第1轮提问" not in prompt_texts  # 超预算，最早轮次已截掉
+    assert "第8轮提问" in prompt_texts  # 最新轮次还在
 
 
 # -- FR-702：归档 ---------------------------------------------------------------

@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 
 from app.model.entities import FinCustomerProfile, FinRiskAssessment
 from app.service.assessment import answers_for_total, load_questionnaire
-from app.service.profile import profile_cache_key
+from app.service.profile import profile_cache_pointer_key
 
 pytestmark = pytest.mark.db
 
@@ -101,11 +101,11 @@ async def test_submit_deletes_cache(client, world, redis_profile_clean, login_as
     assert r.status_code == 200
     # 先读一次让缓存写入
     assert (await client.get(f"/api/profile/{cust.id}", headers=h)).status_code == 200
-    assert await redis_profile_clean.exists(profile_cache_key(cust.id))
+    assert await redis_profile_clean.exists(profile_cache_pointer_key(cust.id))
     # 再提交一次（新的 request_id），缓存必须被删除（FR-207）
     r2 = await client.post(f"/api/profile/{cust.id}/assessment", json=_submit_body(), headers=h)
     assert r2.status_code == 200
-    assert not await redis_profile_clean.exists(profile_cache_key(cust.id))
+    assert not await redis_profile_clean.exists(profile_cache_pointer_key(cust.id))
 
 
 async def test_alias_endpoint(client, world, redis_profile_clean, db_session, login_as):

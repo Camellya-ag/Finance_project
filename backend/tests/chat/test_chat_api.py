@@ -33,7 +33,9 @@ async def test_unified_entry_routes_customer_agent(client, tokens, llm):
     assert d["agent_type"] == "customer" and d["turn_no"] == 1
     assert d["intent"] == "产品咨询" and d["confidence"] == 0.9
     assert d["reply"] and d["source_references"][0]["source"] == "产品手册.txt"
-    assert set(d["source_references"][0]) == {"source", "title", "source_id", "score"}
+    assert set(d["source_references"][0]) == {
+        "source", "title", "source_id", "score", "doc_key", "version", "access_scope",
+    }
     assert d["tool_calls"][0]["tool"] == "rag_search" and d["degraded"] == []
     assert d["sources"] == d["source_references"] and d["fallback"] is False
     assert isinstance(d["suggestions"], list)

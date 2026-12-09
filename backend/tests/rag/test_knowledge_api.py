@@ -165,8 +165,20 @@ async def test_search_result_shape_and_threshold_code(rag_client, admin_h):
     ok = (await rag_client.post("/api/knowledge/search", headers=admin_h, json={"query": q})).json()
     assert ok["code"] == 200 and ok["data"]["degraded"] == []
     hit = ok["data"]["results"][0]
-    assert set(hit) == {"content", "score", "source", "source_id", "title", "chunk_index", "collection"}
+    assert set(hit) == {
+        "content",
+        "score",
+        "source",
+        "source_id",
+        "title",
+        "chunk_index",
+        "collection",
+        "doc_key",
+        "version",
+        "access_scope",
+    }
     assert hit["source"] == "指南.md" and hit["collection"] == "policy" and hit["score"] > 0.9
+    assert hit["doc_key"] and hit["version"] and hit["access_scope"] == "公开"
 
     none = await rag_client.post("/api/knowledge/search", headers=admin_h, json={"query": "今天天气怎么样呢"})
     assert none.status_code == 200 and none.json()["code"] == 1002 and none.json()["data"]["results"] == []

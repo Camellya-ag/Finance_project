@@ -213,7 +213,14 @@ async def extract_and_merge(
     if not extracted:
         return {"extracted": 0, "applied": 0, "rejected": 0}
     incoming = [
-        {"tag": t.tag, "content": t.value, "source": t.source, "evidence": t.evidence} for t in extracted
+        {
+            "tag": t.tag,
+            "content": t.value,
+            "source": t.source,
+            "evidence": t.evidence,
+            "info_type": t.info_type,
+        }
+        for t in extracted
     ]
     extracted_detail = [
         {"tag": t.tag, "content": t.value, "evidence": t.evidence[:80]} for t in extracted
@@ -295,8 +302,32 @@ async def run_extraction_pass(
                 )
         if trace_id:
             await _append_extraction_span(trace_id, outcome)
+        if outcome.get("applied"):
+            await _mirror_long_term(customer_id)
     except Exception:  # noqa: BLE001 - 记忆是增强信息，失败不允许影响对话
         logger.warning("记忆自动抽取失败: customer_id=%s", customer_id, exc_info=True)
+
+
+async def _mirror_long_term(customer_id: int) -> None:
+    """抽取写库成功后把该客户的记忆单元镜像到 Milvus / Neo4j / MinIO（FR-701 长期层）。
+
+    单独开一次只读会话取最新单元；镜像本身 best-effort，失败只记日志，不影响对话和画像。
+    """
+    from app.core.database import get_sessionmaker
+    from app.service.memory_long_term import mirror_memory_units
+
+    try:
+        async with get_sessionmaker()() as db:
+            profile = (
+                await db.scalars(
+                    select(FinCustomerProfile).where(FinCustomerProfile.customer_id == customer_id)
+                )
+            ).first()
+            units = list(profile.memory_units or []) if profile else []
+        result = await mirror_memory_units(customer_id, units)
+        logger.info("长期记忆镜像: customer_id=%s result=%s", customer_id, result)
+    except Exception:  # noqa: BLE001 - 长期层是增强存储，失败不阻断
+        logger.warning("长期记忆镜像失败: customer_id=%s", customer_id, exc_info=True)
 
 
 _TRACE_EVIDENCE_CHARS = 40

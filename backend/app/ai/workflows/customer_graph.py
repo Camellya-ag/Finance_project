@@ -32,6 +32,7 @@ from langchain_core.runnables import RunnableLambda
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from sqlalchemy import select
+from sqlalchemy.dialects.mysql import insert as mysql_insert
 
 from app.ai.agents.base import AgentContext, HandlerResult, history_as_messages
 from app.ai.prompts import customer as prompts
@@ -40,7 +41,8 @@ from app.ai.rag.retrieval.langchain_retriever import KnowledgeRetriever
 from app.ai.tools.base import BaseTool, Degraded, ToolRequest
 from app.ai.workflows.base_graph import AgentGraphState, AgentRun
 from app.core.exceptions import ForbiddenError
-from app.model.entities import FinCustomerProfile, FinHoldings, FinProduct, FinTransaction
+from app.core.security.policy import CustomerResource, authorize
+from app.model.entities import CustomerHandoff, FinCustomerProfile, FinHoldings, FinProduct, FinTransaction
 from app.service.events import publish_event  # noqa: F401 - 供旧事件测试替换发布端
 from app.service.purchasable_filter import apply_constraints, parse_constraints, parse_level_eligibility
 
@@ -124,6 +126,9 @@ def _source_references(docs: list[Document]) -> list[dict[str, Any]]:
             "title": d.metadata["title"],
             "source_id": d.metadata["source_id"],
             "score": d.metadata["score"],
+            "doc_key": d.metadata.get("doc_key", ""),
+            "version": d.metadata.get("version", ""),
+            "access_scope": d.metadata.get("access_scope", "公开"),
         }
         for d in docs
     ]
@@ -267,10 +272,27 @@ async def chitchat(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[s
 
 
 async def handoff(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    ctx = runtime.context.ctx
+    customer_id = ctx.principal.customer_id if ctx.principal.is_customer else ctx.request.customer_id
+    if customer_id is None:
+        return {"result": HandlerResult(text="请先选择需要人工服务的客户。")}
+    await authorize(ctx.principal, "chat.customer", CustomerResource(customer_id), via_agent="customer", db=ctx.db)
+    stmt = mysql_insert(CustomerHandoff).values(
+        session_id=ctx.request.session_id, turn_no=ctx.turn_no, requester_id=ctx.principal.user_id,
+        customer_id=customer_id, status="待处理",
+    )
+    await ctx.db.execute(stmt.on_duplicate_key_update(id=CustomerHandoff.id))
+    existing = await ctx.db.scalar(select(CustomerHandoff).where(
+        CustomerHandoff.session_id == ctx.request.session_id,
+        CustomerHandoff.turn_no == ctx.turn_no,
+    ))
+    if existing is None or existing.requester_id != ctx.principal.user_id or existing.customer_id != customer_id:
+        raise ForbiddenError("不允许执行该操作")
+    await ctx.db.commit()
     return {
         "result": HandlerResult(
-            text=HANDOFF_TEXT,
-            extras={"fallback": False, "sources": [], "handoff": {"type": "contact", "hotline": "400-XXX-XXXX"}},
+            text="已登记人工服务请求，当前待处理，尚未接通人工客服。您也可拨打客服热线 400-XXX-XXXX。",
+            extras={"fallback": False, "sources": [], "handoff": {"id": existing.id, "status": existing.status}},
         )
     }
 

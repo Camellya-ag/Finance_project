@@ -87,6 +87,8 @@ class AlertBrief(BaseModel):
     alert_level: str  # blue / yellow / red
     confidence: float
     work_order_no: str | None
+    score: float | None = None  # 加权综合分（OQ-59），0–1
+    score_detail: dict[str, Any] | None = None  # 权重、三项因子与固定置信度映射
 
 
 class MonitorResult(BaseModel):
@@ -280,6 +282,8 @@ class RiskEngine:
             rule_ids=rule_ids,
             alert_source=ALERT_SOURCE_RULE,
             transaction_ids=list(alert.transaction_ids),
+            score=float(g.score),
+            score_detail=g.score_detail,
         )
         result = MonitorResult(
             transaction_id=txn.id,
@@ -291,6 +295,8 @@ class RiskEngine:
                 alert_level=g.level,
                 confidence=float(g.confidence),
                 work_order_no=order.work_order_no,
+                score=float(g.score),
+                score_detail=g.score_detail,
             ),
         )
         return _Outcome(result, payload, [change])
@@ -429,6 +435,8 @@ class RiskEngine:
                 "by_rule_level": g.by_rule_level,
                 "has_history": bool(history),
                 "history_window_days": self.config.grading.history_days,
+                "score": float(g.score),
+                "score_detail": g.score_detail,
             },
         }
         at = datetime.now(_TZ)
@@ -502,6 +510,7 @@ class RiskEngine:
         if alert is None:
             return MonitorResult(transaction_id=transaction_id, already_monitored=True, hits=[], alert=None)
         detail = json.loads(alert.trigger_detail or "{}")
+        grade_detail = detail.get("grade") or {}
         return MonitorResult(
             transaction_id=transaction_id,
             already_monitored=True,
@@ -512,6 +521,8 @@ class RiskEngine:
                 alert_level=DB_TO_ALERT_LEVEL[alert.alert_level],
                 confidence=float(alert.confidence),
                 work_order_no=order.work_order_no if order else None,
+                score=grade_detail.get("score"),
+                score_detail=grade_detail.get("score_detail"),
             ),
         )
 

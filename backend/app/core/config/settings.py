@@ -117,7 +117,12 @@ class Settings(BaseSettings):
     SESSION_IDLE_TTL_SECONDS: int = 1800
     SESSION_MAX_AGE_SECONDS: int = 86400
 
-    # ---- 画像缓存（FR-201，表设计第八节 profile:{customer_id}）----
+    # ---- 长期记忆镜像（FR-701，记忆架构设计三层记忆的长期层）----
+    MEMORY_LONG_TERM_ENABLED: bool = True
+    MEMORY_MILVUS_COLLECTION: str = "fin_memory_collection"
+    MEMORY_MINIO_PREFIX: str = "memory"
+
+    # ---- 画像缓存（FR-201，表设计第八节 profile:{customer_id}:v{version}）----
     PROFILE_CACHE_TTL_SECONDS: int = 7 * 86400
 
     # ---- 适当性（架构 4.1）----

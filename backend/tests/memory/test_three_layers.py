@@ -16,10 +16,10 @@ import uuid
 import pytest
 from sqlalchemy import select, update
 
-from app.ai.memory.short_term import ShortTermMemory
+from app.ai.memory.short_term import ShortTermMemory, count_tokens
 from app.model.entities import FinCustomerProfile
 from app.service.knowledge import KnowledgeService
-from app.service.profile import get_profile_cached
+from app.service.profile import cache_delete, get_profile_cached, profile_cache_key, profile_cache_pointer_key
 from tests.memory.conftest import new_sid
 from tests.rag.conftest import make_retriever
 from tests.rag.fakes import HashEmbedder, MemoryStorage, MemoryVectorStore
@@ -49,6 +49,28 @@ async def test_short_term_third_turn_recalls_first_turn(memory_redis):
     assert any(m.get("turn_no") == 2 for m in recalled)
 
 
+async def test_short_term_4096_budget_drops_oldest_whole_turns(memory_redis):
+    """真实 tiktoken + 默认 4096 预算：超预算时从最旧整轮开始丢弃，不截半轮。"""
+    sid = new_sid()
+    mem = ShortTermMemory(redis=memory_redis)  # 默认 SESSION_TOKEN_BUDGET=4096
+    assert mem.token_budget == 4096
+    await memory_redis.hset(
+        f"session:{sid}:meta", mapping={"owner": "1", "created_at": str(time.time()), "turn_no": "0"}
+    )
+    filler = "基金定投风险提示与适当性管理要求" * 60
+    for turn in range(1, 7):
+        await mem.append(sid, "user", f"第{turn}轮提问：{filler}", turn_no=turn)
+        await mem.append(sid, "assistant", f"第{turn}轮回答：{filler}", turn_no=turn)
+
+    recalled = await mem.recall(sid)
+    assert sum(count_tokens(m["content"]) for m in recalled) <= 4096
+    turn_nos = {m["turn_no"] for m in recalled}
+    assert 6 in turn_nos  # 最新轮一定保留
+    assert 1 not in turn_nos  # 最旧整轮被丢弃
+    for turn in turn_nos:
+        assert sum(1 for m in recalled if m["turn_no"] == turn) == 2  # 不截半轮
+
+
 # ---------------------------------------------------------------------------
 # 中期记忆：第二次读画像命中 Redis
 # ---------------------------------------------------------------------------
@@ -63,11 +85,13 @@ async def test_mid_term_second_read_hits_redis_cache(db_session, world, memory_r
     profile.risk_level = "稳健型"
     profile.occupation = "教师"
     await db_session.flush()
-    await memory_redis.delete(f"profile:{customer.id}")  # world 其他用例可能留过缓存
+    await cache_delete(customer.id)  # world 其他用例可能留过缓存
 
     first = await get_profile_cached(db_session, customer.id, include_staff_fields=True)
     assert first["occupation"] == "教师"  # 第一次：查库并回写缓存
-    assert await memory_redis.exists(f"profile:{customer.id}") == 1
+    version = await memory_redis.get(profile_cache_pointer_key(customer.id))
+    assert version is not None
+    assert await memory_redis.exists(profile_cache_key(customer.id, version)) == 1
 
     # 绕过服务直接改库：服务不知情，不会删缓存
     await db_session.execute(

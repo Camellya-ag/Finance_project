@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -38,6 +38,8 @@ class RiskAlertPayload(_Payload):
     rule_ids: list[str]
     alert_source: str
     transaction_ids: list[int]
+    score: float | None = None  # 加权综合分（OQ-59），老消费者可忽略
+    score_detail: dict[str, Any] | None = None
 
     def event_key(self) -> str:
         return str(self.alert_id)

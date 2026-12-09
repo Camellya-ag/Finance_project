@@ -100,6 +100,7 @@ class GraphRAGResult:
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     graph_facts: int = 0
     vector_hits: int = 0
+    all_evidence: list[Evidence] = field(default_factory=list)
     data: dict[str, Any] = field(
         default_factory=dict
     )  # 结构化结果：industry_distribution（客户编号 → 列表）、common_holdings
@@ -290,7 +291,7 @@ class GraphRAG:
                             + "、".join(f"{i['industry']}{_pct(i['weight'])}" for i in inds),
                             (cust.name, h["product_name"], *(i["industry"] for i in inds)),
                             2,
-                            {"customer_id": cust.id, "product_id": h["product_id"]},
+                            {"customer_id": cust.id, "product_id": h["product_id"], "product_name": h["product_name"]},
                         )
                     )
                 for i in inds:
@@ -349,7 +350,7 @@ class GraphRAG:
                             + "、".join(f"{i['industry']}{_pct(i['weight'])}" for i in item["industries"]),
                             (prod.name, *(i["industry"] for i in item["industries"])),
                             1,
-                            {"product_id": prod.id},
+                            {"product_id": prod.id, "product_name": prod.name},
                         )
                     )
                 if item["manager"]:
@@ -358,7 +359,7 @@ class GraphRAG:
                             f"{prod.name}的基金经理是{item['manager']}",
                             (prod.name, item["manager"]),
                             1,
-                            {"product_id": prod.id},
+                            {"product_id": prod.id, "product_name": prod.name},
                         )
                     )
                     others = await self._run(
@@ -375,7 +376,7 @@ class GraphRAG:
                                 + "、".join(o["product_name"] for o in others),
                                 (prod.name, item["manager"], *(o["product_name"] for o in others)),
                                 2,
-                                {"product_id": prod.id},
+                                {"product_id": prod.id, "product_name": prod.name},
                             )
                         )
 
@@ -481,24 +482,47 @@ class GraphRAG:
                     result.degraded.append(reason)
             if resp.ok and resp.result is not None:
                 for hit in resp.result.hits:
+                    # rel 用于证据排序：关键词降级没有相似度分数时按配置的默认值计。
+                    # vector_score 只承认真实向量分数（有相似度且有切片索引），关键词命中为 0，不参与夸大融合分。
                     rel = min(1.0, max(0.0, hit.score if hit.score is not None else w.vector_missing_score))
+                    vector_score = min(1.0, max(0.0, hit.score)) if (
+                        hit.score is not None and hit.chunk_index is not None) else 0.0
+                    # 仅按图谱事实中的完整产品名关联切片；不以共同客户或行业猜测为同一产品。
+                    content = f"{hit.title}\n{hit.content}"
+                    matches = [f for f in facts if f.ref.get("product_id") and f.ref.get("product_name")
+                               and f.ref["product_name"] in content]
+                    product_graph_scores: dict[int, float] = {}
+                    for fact in matches:
+                        pid = fact.ref["product_id"]
+                        product_graph_scores[pid] = max(product_graph_scores.get(pid, 0.0), graph_relevance(fact))
+                    graph_score = max(product_graph_scores.values(), default=0.0)
+                    fused_score = w.vector_weight * vector_score + w.graph_weight * graph_score
                     evidence.append(
                         Evidence(
                             source="vector",
                             text=hit.content,
                             relevance=rel,
-                            score=w.vector_weight * rel,
+                            score=fused_score,
                             ref={
                                 "source": hit.source,
                                 "title": hit.title,
                                 "source_id": hit.source_id,
                                 "score": hit.score,
+                                "doc_key": hit.doc_key,
+                                "version": hit.version,
+                                "access_scope": hit.access_scope,
+                                "vector_score": vector_score,
+                                "graph_score": graph_score,
+                                "fusion_score": fused_score,
+                                "matched_product_ids": sorted({f.ref["product_id"] for f in matches}),
+                                "product_graph_scores": product_graph_scores,
                             },
                         )
                     )
                     result.vector_hits += 1
 
         evidence.sort(key=lambda e: -e.score)  # 稳定排序：同分保持"图谱在前、向量在后"的生成顺序
+        result.all_evidence = evidence
         result.evidence = evidence[: w.top_k]
         return result
 

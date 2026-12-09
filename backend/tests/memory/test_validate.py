@@ -26,6 +26,11 @@ def test_valid_unit_passes():
     assert result == {"valid": True, "errors": []}
 
 
+def test_valid_subjective_unit_passes():
+    """主观观点是合法枚举值（FR-707 主客观分类）。"""
+    assert validate_unit(_valid_unit(info_type="主观观点")) == {"valid": True, "errors": []}
+
+
 # 六维各 1 个非法样例：(修改内容, 错误原因应包含的维度前缀与要点)
 INVALID_CASES = [
     ({"info_type": "猜测"}, "枚举", "info_type"),  # 枚举：info_type 不在 客观事实/主观观点
@@ -51,6 +56,22 @@ def test_missing_required_field_is_format_error():
     result = validate_unit(unit)
     assert result["valid"] is False
     assert any(e.startswith("格式：") and "content" in e for e in result["errors"])
+
+
+def test_six_dimensions_can_report_together():
+    """六个维度同时非法时逐维返回，不因第一条错误短路。"""
+    unit = _valid_unit(
+        info_type="猜测",
+        confidence=2,
+        update_time="2026-12-03T10:00:00+08:00",
+        source="行为推断",
+        tag="风险偏好",
+        id=None,
+    )
+    result = validate_unit(unit)
+    assert result["valid"] is False
+    dimensions = {error.split("：", 1)[0] for error in result["errors"]}
+    assert {"枚举", "范围", "时间", "来源", "标签", "格式"} <= dimensions
 
 
 def test_merge_tags_rejects_invalid_new_unit_and_keeps_existing_untouched():

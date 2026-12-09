@@ -70,6 +70,7 @@ class GradingConfig:
     confidence: dict[AlertLevel, Decimal]
     rule_level_to_alert: dict[str, AlertLevel]
     work_order_priority: dict[AlertLevel, str]
+    weights: dict[str, Decimal]  # 加权综合分权重：severity / count / history，和为 1
 
 
 @dataclass(frozen=True)
@@ -120,11 +121,20 @@ def parse_rules_config(cfg: dict[str, Any]) -> RulesConfig:
     priority = _levels(g["work_order_priority"], "work_order_priority")
     if not set(priority.values()) <= WORK_ORDER_PRIORITIES:
         raise ValueError("grading.work_order_priority 只能取 普通/紧急/特急")
+    raw_weights = g.get("weights", {"severity": "0.45", "count": "0.45", "history": "0.10"})
+    if set(raw_weights) != {"severity", "count", "history"}:
+        raise ValueError("grading.weights 必须正好包含 severity、count、history")
+    weights = {k: to_decimal(v, f"grading.weights.{k}") for k, v in raw_weights.items()}
+    if any(value > 1 for value in weights.values()):
+        raise ValueError("grading.weights 的每个权重须在 0–1 之间")
+    if abs(sum(weights.values()) - Decimal("1")) > Decimal("0.0001"):
+        raise ValueError("grading.weights 的权重之和须为 1")
     grading = GradingConfig(
         history_days=int(g["history_days"]),
         confidence=confidence,
         rule_level_to_alert=level_map,
         work_order_priority=priority,
+        weights=weights,
     )
 
     raw_lists = cfg["lists"]

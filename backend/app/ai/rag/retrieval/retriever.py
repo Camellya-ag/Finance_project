@@ -300,6 +300,9 @@ class RagRetriever:
             title=str(md.get("title") or meta.title),
             collection=collection,
             chunk_index=int(chunk_index) if chunk_index is not None else None,
+            doc_key=getattr(meta, "doc_key", ""),
+            version=getattr(meta, "version", ""),
+            access_scope=getattr(meta, "access_scope", "公开"),
         )
 
     async def _degrade(

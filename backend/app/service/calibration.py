@@ -8,9 +8,13 @@
   证据数、冲突数取单元上的计数值；status 为 deleted 的不参与（本期也不用 deleted）。
 - active 且 valid_until 早于今天的单元标记为 archived（"已过期"，FR-706、表设计 3.2.1）；
   过期当天不算过期（早于今天才过期）。
+- active 且创建超过 180 天、重算后置信度低于 0.4 的单元标记为 archived
+  （"低置信度超180天"）。归档只改 status 并补 archive_reason / archived_at，
+  单元仍留在 memory_units JSON 里，不建独立归档表、不删除数据。
 - 画像的 confidence_score 按表设计 3.2 重算：active 标签 confidence 的算术平均，保留两位小数。
 
-不做遗忘周期（FR-707 不做）；不做乐观锁重试：重算只改 confidence、status、update_time 与
+不做完整遗忘周期（FR-707 的遗忘与矛盾检测仍不做），只做 180 天低置信度归档；
+不做乐观锁重试：重算只改 confidence、status、update_time 与
 confidence_score，与并发标签写入的冲突代价是按旧标签重算一次，下周校准会修正。
 
 Redis 故障时降级为无锁执行（记日志）：重算本身幂等，偶发并发只是重复算同样的值；
@@ -40,6 +44,12 @@ LOCK_KEY = "admin:recalc_confidence:lock"
 LOCK_TTL_MS = 10 * 60 * 1000  # 10 分钟：全量重算的最坏耗时上限，防死锁
 LOCK_NOT_HELD = "重算正在进行"
 
+# 低置信度归档（报告第 22 项）：超过 180 天且重算后 confidence < 0.4 的 active 单元归档。
+LOW_CONFIDENCE_ARCHIVE_DAYS = 180
+LOW_CONFIDENCE_THRESHOLD = 0.4
+ARCHIVE_REASON_EXPIRED = "已过期"
+ARCHIVE_REASON_LOW_CONFIDENCE = "低置信度超180天"
+
 _RELEASE_LUA = """
 if redis.call("get", KEYS[1]) == ARGV[1] then
     return redis.call("del", KEYS[1])
@@ -64,24 +74,29 @@ def _parse_date(value: Any) -> date | None:
 
 def recalculate_units(
     memory_units: list[dict[str, Any]] | None, *, today: date, now_iso: str
-) -> tuple[list[dict[str, Any]], int, int]:
-    """重算一组记忆单元的置信度并标记过期。返回 (新列表, 重算条数, 新过期条数)。
+) -> tuple[list[dict[str, Any]], int, int, int]:
+    """重算一组记忆单元的置信度并标记归档。
+
+    返回 (新列表, 重算条数, 新归档条数, 其中低置信度归档条数)。新归档条数包含
+    valid_until 过期和"超过 180 天且低置信度"两类，避免调用方漏算。
 
     纯函数：不改传入的单元对象，便于测试与复用。
     """
     out: list[dict[str, Any]] = []
     recalculated = 0
     expired = 0
+    low_confidence_archived = 0
     now_dt = datetime.now(UTC).astimezone()
     for unit in memory_units or []:
         if not isinstance(unit, dict) or unit.get("status") == "deleted":
             out.append(unit)
             continue
         new_unit = dict(unit)
+        age_days = unit_age_days(unit, now=now_dt)
         new_unit["confidence"] = round(
             base_confidence(
                 str(unit.get("source", "默认值")),
-                age_days=unit_age_days(unit, now=now_dt),
+                age_days=age_days,
                 evidence_count=int(unit.get("evidence_count") or 0),
                 conflict_count=int(unit.get("conflict_count") or 0),
             ),
@@ -91,7 +106,7 @@ def recalculate_units(
         # 重算是唯一重算置信分的入口，明细与分数同源，审计"分数怎么来的"不用重算。
         detail = base_confidence_detail(
             str(unit.get("source", "默认值")),
-            age_days=unit_age_days(unit, now=now_dt),
+            age_days=age_days,
             evidence_count=int(unit.get("evidence_count") or 0),
             conflict_count=int(unit.get("conflict_count") or 0),
         )["calc_detail"]
@@ -101,28 +116,44 @@ def recalculate_units(
             valid_until = _parse_date(unit.get("valid_until"))
             if valid_until is not None and valid_until < today:
                 new_unit["status"] = "archived"  # valid_until 早于今天 → 已过期（FR-706）
+                new_unit["archive_reason"] = ARCHIVE_REASON_EXPIRED
+                new_unit["archived_at"] = now_iso
                 expired += 1
+            elif age_days > LOW_CONFIDENCE_ARCHIVE_DAYS and float(new_unit["confidence"]) < LOW_CONFIDENCE_THRESHOLD:
+                new_unit["status"] = "archived"
+                new_unit["archive_reason"] = ARCHIVE_REASON_LOW_CONFIDENCE
+                new_unit["archived_at"] = now_iso
+                expired += 1
+                low_confidence_archived += 1
         new_unit["update_time"] = now_iso
         out.append(new_unit)
-    return out, recalculated, expired
+    return out, recalculated, expired, low_confidence_archived
 
 
 async def recalculate_all(db: AsyncSession, *, today: date | None = None) -> dict[str, int]:
-    """全量重算所有画像的记忆单元置信度，提交一次。返回 {recalculated, expired, duration_ms}。"""
+    """全量重算所有画像的记忆单元置信度，提交一次。
+
+    返回 {recalculated, expired, low_confidence_archived, duration_ms}；
+    expired 含 valid_until 过期与低置信度超 180 天两类。
+    """
     started = time.perf_counter()
     today = today or datetime.now(UTC).astimezone().date()
     now_iso = datetime.now(UTC).astimezone().isoformat(timespec="seconds")
     total_recalculated = 0
     total_expired = 0
+    total_low_confidence_archived = 0
     profiles = (await db.scalars(select(FinCustomerProfile).order_by(FinCustomerProfile.id))).all()
     for profile in profiles:
         units = list(profile.memory_units or [])
         if not units:
             continue
-        new_units, recalculated, expired = recalculate_units(units, today=today, now_iso=now_iso)
+        new_units, recalculated, expired, low_confidence_archived = recalculate_units(
+            units, today=today, now_iso=now_iso
+        )
         profile.memory_units = new_units  # 整体替换，JSON 列才能感知变化
         total_recalculated += recalculated
         total_expired += expired
+        total_low_confidence_archived += low_confidence_archived
         actives = [u for u in new_units if isinstance(u, dict) and u.get("status") == "active"]
         if actives:
             avg = sum(float(u.get("confidence") or 0) for u in actives) / len(actives)
@@ -133,6 +164,7 @@ async def recalculate_all(db: AsyncSession, *, today: date | None = None) -> dic
     return {
         "recalculated": total_recalculated,
         "expired": total_expired,
+        "low_confidence_archived": total_low_confidence_archived,
         "duration_ms": int((time.perf_counter() - started) * 1000),
     }
 

@@ -46,7 +46,18 @@ async def test_hits_become_documents_with_metadata():
         Document(
             id="faq:7:0",
             page_content="申购后 T+1 确认份额。",
-            metadata={"score": 0.91, "source": "高频问答对.txt", "title": "申购确认", "source_id": 7, "collection": "faq", "chunk_index": 0, "degraded": []},
+            metadata={
+                "score": 0.91,
+                "source": "高频问答对.txt",
+                "title": "申购确认",
+                "source_id": 7,
+                "collection": "faq",
+                "chunk_index": 0,
+                "doc_key": "",
+                "version": "",
+                "access_scope": "公开",
+                "degraded": [],
+            },
         )
     ]
     assert inner.calls == [{"query": "申购后多久确认", "collection": "faq", "top_k": None, "min_score": None, "access_scopes": PUBLIC_ONLY}]

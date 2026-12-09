@@ -288,12 +288,55 @@ async def recommend_node(state: AdvisorState, runtime: Runtime[AgentRun]) -> dic
         text = rec.shortage_note or "当前没有可推荐的产品。"
         return {"result": HandlerResult(text=text + ("\n\n" + notice if notice else ""), extras=extras)}
 
+    # 先由推荐服务完成适当性过滤，再按同一产品的文档相关度与图谱事实相关度融合。
+    from app.service.graph_rag import GraphRAGResult, ProductEntity
+
+    name = await ctx.db.scalar(select(SysUser.real_name).where(SysUser.id == cid))
+    entities = Entities(
+        customers=[CustomerEntity(cid, name or f"客户{cid}")],
+        products=[ProductEntity(r.product_id, r.product_code, r.product_name) for r in rec.recommendations],
+    )
+    rag = GraphRAG(_graph_client(ctx))
+    # 查询里带上候选产品名：用户只说"推荐稳健型产品"时，纯语义查询不一定命中产品切片，
+    # 会让三款候选的 vector_score 全为 0、融合分退化成同一个图谱分。带上完整产品名后，
+    # 每个候选按自己的文档相关度参与融合，排序才有区分度。
+    retrieval_query = " ".join([ctx.message, *(r.product_name for r in rec.recommendations)])
+    fused = await rag.retrieve_for_entities(retrieval_query, GraphRAGResult(entities=entities, evidence=[]),
+                                            trace_id=ctx.request.trace_id)
+    ctx.tool_calls.extend(fused.tool_calls)
+    for reason in fused.degraded:
+        ctx.add_degraded(reason)
+    weights = rag.weights
+    scored = []
+    for recommendation in rec.recommendations:
+        vector_score = max((e.ref.get("vector_score", 0.0) for e in fused.all_evidence
+                            if recommendation.product_id in e.ref.get("matched_product_ids", [])), default=0.0)
+        graph_score = max((e.relevance for e in fused.all_evidence if e.source == "graph"
+                           and e.ref.get("product_id") == recommendation.product_id), default=0.0)
+        graph_score = max(graph_score, max((e.ref.get("product_graph_scores", {}).get(recommendation.product_id, 0.0)
+                                          for e in fused.all_evidence), default=0.0))
+        value = recommendation.to_dict()
+        value.update(vector_score=vector_score, graph_score=graph_score,
+                     fusion_score=weights.vector_weight * vector_score + weights.graph_weight * graph_score,
+                     vector_matched=any(recommendation.product_id in e.ref.get("matched_product_ids", [])
+                                        and e.ref.get("vector_score", 0.0) > 0 for e in fused.all_evidence),
+                     graph_matched=any(e.source == "graph" and e.ref.get("product_id") == recommendation.product_id
+                                       for e in fused.all_evidence))
+        scored.append(value)
+    scored.sort(key=lambda value: -value["fusion_score"])
+    extras["recommendations"] = scored
+
     notes = [n for n in (rec.shortage_note, notice) if n]
     if "neo4j" in rec.degraded:
         notes.append(GRAPH_DEGRADED_NOTE)
     lines = []
-    for i, r in enumerate(rec.recommendations, 1):
-        lines.append(f"{i}. {r.product_name}（{r.risk_level}），预期收益 {r.expected_return or '-'}%，评分 {r.score}")
+    original = {r.product_id: r for r in rec.recommendations}
+    for i, item in enumerate(scored, 1):
+        r = original[item["product_id"]]
+        lines.append(
+            f"{i}. {r.product_name}（{r.risk_level}），预期收益 {r.expected_return or '-'}%，"
+            f"融合评分 {item['fusion_score']:.3f}"
+        )
         lines.extend(f"   理由：{x.text}" for x in r.reasons)
     label, names = await _customer_label(ctx, cid)
     profile = await _profile(ctx, cid)
@@ -452,6 +495,7 @@ async def compare_node(state: AdvisorState, runtime: Runtime[AgentRun]) -> dict[
         "industry_distribution": result.data.get("industry_distribution"),
         "graph_facts": result.graph_facts,
         "vector_hits": result.vector_hits,
+        "fusion_evidence": [e.ref for e in result.evidence if e.source == "vector"],
     }
     names = sorted({c.name for c in entities.customers if len(c.name) >= 2} | set(await customer_names(ctx)))
     prompt_vars = {  # 系统提示词里的 {question} 由 generate 统一填本轮问题

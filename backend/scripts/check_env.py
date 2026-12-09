@@ -3,7 +3,7 @@
 用法（在 backend/ 下）：
     .venv/Scripts/python.exe scripts/check_env.py
 
-检查项：Python 版本；仓库根 .env 与必填键；JWT_SECRET 长度；本机 MySQL 版本、业务库 14 张表、
+检查项：Python 版本；仓库根 .env 与必填键；JWT_SECRET 长度；本机 MySQL 版本、业务库 16 张表、
 只读库 8 个视图、会话时区；Redis、Milvus、Neo4j、MinIO 连通；应用端口是否空闲；
 LLM 与 Embedding 的 Key 是否已配置（实际调用一次在 D2 接入 LLM 客户端后加上）。
 """
@@ -33,6 +33,10 @@ LATER_KEYS = ("DEEPSEEK_API_KEY", "DASHSCOPE_API_KEY")
 
 _results: list[tuple[str, str, str]] = []
 
+# 表数以 sql/01_schema.sql 为准：10 张核心表 + 4 张 RBAC + conversation_session（OQ-42）
+# + customer_handoff（OQ-58）。加表时同步改这里和 01_schema.sql。
+EXPECTED_TABLES = 16
+
 
 def _report(level: str, item: str, detail: str = "") -> None:
     _results.append((level, item, detail))
@@ -59,7 +63,11 @@ async def _check_mysql() -> None:
         nums = tuple(int(x) for x in ver.split("-")[0].split(".")[:3])
         _report("OK" if nums >= (8, 0, 17) else "FAIL", "MySQL 版本", f"{ver}（要求 8.0.17 及以上）")
         _report("OK" if tz == "+08:00" else "FAIL", "会话时区", tz)
-        _report("OK" if n_tables == 14 else "FAIL", f"业务库 {s.MYSQL_DB} 表数", f"{n_tables}（应为 14）")
+        _report(
+            "OK" if n_tables == EXPECTED_TABLES else "FAIL",
+            f"业务库 {s.MYSQL_DB} 表数",
+            f"{n_tables}（应为 {EXPECTED_TABLES}）",
+        )
     except Exception as exc:  # noqa: BLE001
         _report("FAIL", "app_rw 连接业务库", f"{type(exc).__name__}；先运行 scripts/init_db.py")
     try:
