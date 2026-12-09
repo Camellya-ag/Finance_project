@@ -1,0 +1,977 @@
+{
+  "total_cases": 31,
+  "passed": 31,
+  "failed_cases": [],
+  "alert_nos": [
+    "ALT20261208211557054fd1",
+    "ALT202612082115571d3ae3",
+    "ALT202612082115573b9f89",
+    "ALT202612082115576416a4",
+    "ALT20261208211557667d04",
+    "ALT202612082115576becdd",
+    "ALT20261208211557bfc150",
+    "ALT2026120821155806c586",
+    "ALT20261208211558211ef3",
+    "ALT20261208211558324670",
+    "ALT202612082115583299dc",
+    "ALT202612082115583359f0",
+    "ALT2026120821155835dcbd",
+    "ALT2026120821155847ebac",
+    "ALT202612082115585b34d1",
+    "ALT202612082115585f518e",
+    "ALT202612082115586b644f",
+    "ALT20261208211558799291",
+    "ALT202612082115587b26c3",
+    "ALT20261208211558894a57",
+    "ALT20261208211558a2c4c3",
+    "ALT20261208211558af4075",
+    "ALT20261208211558e320d0",
+    "ALT20261208211558ef18fb",
+    "ALT20261208211558f3c0c4",
+    "ALT20261208211558fc45a7"
+  ],
+  "results": [
+    {
+      "case_id": "rw003-seed-in",
+      "status_code": 200,
+      "request": {
+        "customer_id": 290425,
+        "transaction_type": "转账",
+        "direction": "转入",
+        "amount": "100000",
+        "timestamp": "2026-12-08T20:50:00",
+        "counterparty_account": "6222000000090001",
+        "counterparty_region": "中国大陆"
+      },
+      "transaction_id": 4779,
+      "hits": [],
+      "hit_details": {},
+      "alert_no": null,
+      "alert_level": null,
+      "confidence": null,
+      "work_order_no": null,
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [],
+      "verdict": "pass",
+      "note": "RW-003 铺垫：转入 10 万"
+    },
+    {
+      "case_id": "rw003-miss",
+      "status_code": 200,
+      "request": {
+        "customer_id": 290425,
+        "transaction_type": "转账",
+        "direction": "转出",
+        "amount": "89999.99",
+        "timestamp": "2026-12-08T20:51:00",
+        "counterparty_account": "6222000000090002",
+        "counterparty_region": "中国大陆"
+      },
+      "transaction_id": 4780,
+      "hits": [
+        "RW-017"
+      ],
+      "hit_details": {
+        "RW-017": "开户后第 1 天，本笔 89,999.99 元，开户以来累计 557,137.11 元"
+      },
+      "alert_no": "ALT20261208211557bfc150",
+      "alert_level": "yellow",
+      "confidence": 0.65,
+      "work_order_no": "WO202612082115579eedd9",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [
+        "RW-017"
+      ],
+      "verdict": "pass",
+      "note": "RW-003 刚好不触发：转出占转入 89.99999%（<90%）"
+    },
+    {
+      "case_id": "rw003-hit",
+      "status_code": 200,
+      "request": {
+        "customer_id": 290425,
+        "transaction_type": "转账",
+        "direction": "转出",
+        "amount": "10000",
+        "timestamp": "2026-12-08T20:52:00",
+        "counterparty_account": "6222000000090003",
+        "counterparty_region": "中国大陆"
+      },
+      "transaction_id": 4781,
+      "hits": [
+        "RW-003",
+        "RW-017"
+      ],
+      "hit_details": {
+        "RW-003": "24 小时内转入 100,000.00 元，随后转出 99,999.99 元（100%）",
+        "RW-017": "开户后第 1 天，本笔 10,000.00 元，开户以来累计 567,137.11 元"
+      },
+      "alert_no": "ALT202612082115573b9f89",
+      "alert_level": "yellow",
+      "confidence": 0.65,
+      "work_order_no": "WO20261208211557b7c645",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [
+        "RW-017"
+      ],
+      "verdict": "pass",
+      "note": "RW-003 刚好触发：转出/转入恰好 90% 且 > 5 万"
+    },
+    {
+      "case_id": "rw001-miss",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239467,
+        "transaction_type": "申购",
+        "amount": "49999.99",
+        "fund_channel": "现金",
+        "product_id": 63,
+        "timestamp": "2026-12-08T13:01:00"
+      },
+      "transaction_id": 4782,
+      "hits": [],
+      "hit_details": {},
+      "alert_no": null,
+      "alert_level": null,
+      "confidence": null,
+      "work_order_no": null,
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [],
+      "verdict": "pass",
+      "note": "RW-001 刚好不触发：当日现金仅 49,999.99（<5 万）"
+    },
+    {
+      "case_id": "rw014-miss",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239467,
+        "transaction_type": "申购",
+        "amount": "49999.99",
+        "payer_name": "王五",
+        "product_id": 63,
+        "timestamp": "2026-12-08T13:05:00"
+      },
+      "transaction_id": 4783,
+      "hits": [
+        "RW-017"
+      ],
+      "hit_details": {
+        "RW-017": "开户后第 3 天，本笔 49,999.99 元，开户以来累计 519,999.98 元"
+      },
+      "alert_no": "ALT20261208211557667d04",
+      "alert_level": "yellow",
+      "confidence": 0.65,
+      "work_order_no": "WO20261208211557839cc4",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [
+        "RW-017"
+      ],
+      "verdict": "pass",
+      "note": "RW-014 刚好不触发：代付 49,999.99（<5 万）"
+    },
+    {
+      "case_id": "rw014-hit",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239467,
+        "transaction_type": "申购",
+        "amount": "50000",
+        "payer_name": "王五",
+        "product_id": 63,
+        "timestamp": "2026-12-08T13:06:00"
+      },
+      "transaction_id": 4784,
+      "hits": [
+        "RW-014",
+        "RW-017"
+      ],
+      "hit_details": {
+        "RW-014": "申购付款户名与本人不一致（付款人 王*），金额 50,000.00 元",
+        "RW-017": "开户后第 3 天，本笔 50,000.00 元，开户以来累计 569,999.98 元"
+      },
+      "alert_no": "ALT202612082115571d3ae3",
+      "alert_level": "yellow",
+      "confidence": 0.65,
+      "work_order_no": "WO202612082115578a1dea",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [
+        "RW-017"
+      ],
+      "verdict": "pass",
+      "note": "RW-014 刚好触发：代付恰好 5 万"
+    },
+    {
+      "case_id": "rw020-miss",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239467,
+        "transaction_type": "转账",
+        "direction": "转出",
+        "amount": "99999.99",
+        "timestamp": "2026-12-08T13:10:00",
+        "counterparty_account": "6222000000080001",
+        "counterparty_region": "开曼群岛"
+      },
+      "transaction_id": 4785,
+      "hits": [
+        "RW-017"
+      ],
+      "hit_details": {
+        "RW-017": "开户后第 3 天，本笔 99,999.99 元，开户以来累计 669,999.97 元"
+      },
+      "alert_no": "ALT202612082115576becdd",
+      "alert_level": "yellow",
+      "confidence": 0.65,
+      "work_order_no": "WO20261208211557f99f0d",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [
+        "RW-017"
+      ],
+      "verdict": "pass",
+      "note": "RW-020 刚好不触发：开曼 99,999.99（<10 万）"
+    },
+    {
+      "case_id": "rw020-hit",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239467,
+        "transaction_type": "转账",
+        "direction": "转出",
+        "amount": "100000",
+        "timestamp": "2026-12-08T13:11:00",
+        "counterparty_account": "6222000000080001",
+        "counterparty_region": "开曼群岛"
+      },
+      "transaction_id": 4786,
+      "hits": [
+        "RW-017",
+        "RW-020"
+      ],
+      "hit_details": {
+        "RW-017": "开户后第 3 天，本笔 100,000.00 元，开户以来累计 769,999.97 元",
+        "RW-020": "对手方注册地 开曼群岛 为离岸金融中心，金额 100,000.00 元"
+      },
+      "alert_no": "ALT202612082115576416a4",
+      "alert_level": "yellow",
+      "confidence": 0.65,
+      "work_order_no": "WO20261208211557a04a63",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [
+        "RW-017"
+      ],
+      "verdict": "pass",
+      "note": "RW-020 刚好触发：开曼恰好 10 万"
+    },
+    {
+      "case_id": "rw005-seed-in",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239467,
+        "transaction_type": "转账",
+        "direction": "转入",
+        "amount": "100000",
+        "timestamp": "2026-12-08T13:20:00",
+        "counterparty_account": "6222000000090100",
+        "counterparty_region": "中国大陆"
+      },
+      "transaction_id": 4787,
+      "hits": [
+        "RW-017"
+      ],
+      "hit_details": {
+        "RW-017": "开户后第 3 天，本笔 100,000.00 元，开户以来累计 869,999.97 元"
+      },
+      "alert_no": "ALT20261208211557054fd1",
+      "alert_level": "yellow",
+      "confidence": 0.65,
+      "work_order_no": "WO20261208211557a57ef9",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [
+        "RW-017"
+      ],
+      "verdict": "pass",
+      "note": "RW-005 铺垫：单笔转入恰好 10 万"
+    },
+    {
+      "case_id": "rw005-seed-out1",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239467,
+        "transaction_type": "转账",
+        "direction": "转出",
+        "amount": "10000",
+        "timestamp": "2026-12-08T13:25:00",
+        "counterparty_account": "6222000000070001",
+        "counterparty_region": "中国大陆"
+      },
+      "transaction_id": 4788,
+      "hits": [
+        "RW-017"
+      ],
+      "hit_details": {
+        "RW-017": "开户后第 3 天，本笔 10,000.00 元，开户以来累计 879,999.97 元"
+      },
+      "alert_no": "ALT20261208211558a2c4c3",
+      "alert_level": "yellow",
+      "confidence": 0.65,
+      "work_order_no": "WO20261208211558d97996",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [
+        "RW-017"
+      ],
+      "verdict": "pass",
+      "note": "RW-005 铺垫：分散转出第 1 笔"
+    },
+    {
+      "case_id": "rw005-seed-out2",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239467,
+        "transaction_type": "转账",
+        "direction": "转出",
+        "amount": "10000",
+        "timestamp": "2026-12-08T13:26:00",
+        "counterparty_account": "6222000000070002",
+        "counterparty_region": "中国大陆"
+      },
+      "transaction_id": 4789,
+      "hits": [
+        "RW-017"
+      ],
+      "hit_details": {
+        "RW-017": "开户后第 3 天，本笔 10,000.00 元，开户以来累计 889,999.97 元"
+      },
+      "alert_no": "ALT20261208211558fc45a7",
+      "alert_level": "yellow",
+      "confidence": 0.65,
+      "work_order_no": "WO20261208211558ad0f0c",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [
+        "RW-017"
+      ],
+      "verdict": "pass",
+      "note": "RW-005 铺垫：分散转出第 2 笔"
+    },
+    {
+      "case_id": "rw005-seed-out3",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239467,
+        "transaction_type": "转账",
+        "direction": "转出",
+        "amount": "10000",
+        "timestamp": "2026-12-08T13:27:00",
+        "counterparty_account": "6222000000070003",
+        "counterparty_region": "中国大陆"
+      },
+      "transaction_id": 4790,
+      "hits": [
+        "RW-017"
+      ],
+      "hit_details": {
+        "RW-017": "开户后第 3 天，本笔 10,000.00 元，开户以来累计 899,999.97 元"
+      },
+      "alert_no": "ALT202612082115583359f0",
+      "alert_level": "yellow",
+      "confidence": 0.65,
+      "work_order_no": "WO20261208211558d536e0",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [
+        "RW-017"
+      ],
+      "verdict": "pass",
+      "note": "RW-005 铺垫：分散转出第 3 笔"
+    },
+    {
+      "case_id": "rw005-miss",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239467,
+        "transaction_type": "转账",
+        "direction": "转出",
+        "amount": "10000",
+        "timestamp": "2026-12-08T13:28:00",
+        "counterparty_account": "6222000000070004",
+        "counterparty_region": "中国大陆"
+      },
+      "transaction_id": 4791,
+      "hits": [
+        "RW-017"
+      ],
+      "hit_details": {
+        "RW-017": "开户后第 3 天，本笔 10,000.00 元，开户以来累计 909,999.97 元"
+      },
+      "alert_no": "ALT2026120821155847ebac",
+      "alert_level": "yellow",
+      "confidence": 0.65,
+      "work_order_no": "WO202612082115588f5f22",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [
+        "RW-017"
+      ],
+      "verdict": "pass",
+      "note": "RW-005 刚好不触发：只有 4 个不同目标账户（<5）"
+    },
+    {
+      "case_id": "rw005-hit",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239467,
+        "transaction_type": "转账",
+        "direction": "转出",
+        "amount": "10000",
+        "timestamp": "2026-12-08T13:29:00",
+        "counterparty_account": "6222000000070005",
+        "counterparty_region": "中国大陆"
+      },
+      "transaction_id": 4792,
+      "hits": [
+        "RW-005",
+        "RW-017"
+      ],
+      "hit_details": {
+        "RW-005": "单笔转入 100,000.00 元后 72 小时内，向 5 个不同账户转出 5 笔，每笔低于报告标准",
+        "RW-017": "开户后第 3 天，本笔 10,000.00 元，开户以来累计 919,999.97 元"
+      },
+      "alert_no": "ALT202612082115585b34d1",
+      "alert_level": "red",
+      "confidence": 0.85,
+      "work_order_no": "WO20261208211558503fb2",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [
+        "RW-017"
+      ],
+      "verdict": "pass",
+      "note": "RW-005 刚好触发：第 5 个不同目标账户"
+    },
+    {
+      "case_id": "rw010-seed-in",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239467,
+        "transaction_type": "转账",
+        "direction": "转入",
+        "amount": "10000",
+        "timestamp": "2026-12-08T13:40:00",
+        "counterparty_account": "6222000000007777",
+        "counterparty_region": "中国大陆"
+      },
+      "transaction_id": 4793,
+      "hits": [
+        "RW-017"
+      ],
+      "hit_details": {
+        "RW-017": "开户后第 3 天，本笔 10,000.00 元，开户以来累计 929,999.97 元"
+      },
+      "alert_no": "ALT20261208211558894a57",
+      "alert_level": "yellow",
+      "confidence": 0.65,
+      "work_order_no": "WO202612082115582b5e53",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [
+        "RW-017"
+      ],
+      "verdict": "pass",
+      "note": "RW-010 铺垫：从对手方转入 10,000"
+    },
+    {
+      "case_id": "rw010-seed-out",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239467,
+        "transaction_type": "转账",
+        "direction": "转出",
+        "amount": "10500",
+        "timestamp": "2026-12-08T13:41:00",
+        "counterparty_account": "6222000000007777",
+        "counterparty_region": "中国大陆"
+      },
+      "transaction_id": 4794,
+      "hits": [
+        "RW-005",
+        "RW-017"
+      ],
+      "hit_details": {
+        "RW-005": "单笔转入 100,000.00 元后 72 小时内，向 6 个不同账户转出 6 笔，每笔低于报告标准",
+        "RW-017": "开户后第 3 天，本笔 10,500.00 元，开户以来累计 940,499.97 元"
+      },
+      "alert_no": "ALT20261208211558f3c0c4",
+      "alert_level": "red",
+      "confidence": 0.85,
+      "work_order_no": "WO2026120821155857092d",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [
+        "RW-005",
+        "RW-017"
+      ],
+      "verdict": "pass",
+      "note": "RW-010 铺垫：向对手方转出 10,500"
+    },
+    {
+      "case_id": "rw010-hit",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239467,
+        "transaction_type": "转账",
+        "direction": "转出",
+        "amount": "1000",
+        "timestamp": "2026-12-08T13:42:00",
+        "counterparty_account": "6222000000007777",
+        "counterparty_region": "中国大陆"
+      },
+      "transaction_id": 4795,
+      "hits": [
+        "RW-005",
+        "RW-010",
+        "RW-017"
+      ],
+      "hit_details": {
+        "RW-005": "单笔转入 100,000.00 元后 72 小时内，向 6 个不同账户转出 7 笔，每笔低于报告标准",
+        "RW-010": "7 个自然日内与同一对手方（尾号 7777）往来 3 次，转入 10,000.00 元、转出 11,500.00 元，净额占总额 7%",
+        "RW-017": "开户后第 3 天，本笔 1,000.00 元，开户以来累计 941,499.97 元"
+      },
+      "alert_no": "ALT20261208211558324670",
+      "alert_level": "red",
+      "confidence": 0.85,
+      "work_order_no": "WO2026120821155875eb74",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [
+        "RW-005",
+        "RW-017"
+      ],
+      "verdict": "pass",
+      "note": "RW-010 刚好触发：3 次往来且净额 6.98% < 20%（转入1万+转出1.05万+本笔转出1千）"
+    },
+    {
+      "case_id": "rw009-seed1",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239467,
+        "transaction_type": "申购",
+        "amount": "49999",
+        "product_id": 63,
+        "timestamp": "2026-12-08T14:01:00"
+      },
+      "transaction_id": 4796,
+      "hits": [
+        "RW-017"
+      ],
+      "hit_details": {
+        "RW-017": "开户后第 3 天，本笔 49,999.00 元，开户以来累计 991,498.97 元"
+      },
+      "alert_no": "ALT2026120821155806c586",
+      "alert_level": "yellow",
+      "confidence": 0.65,
+      "work_order_no": "WO20261208211558a8a206",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [
+        "RW-017"
+      ],
+      "verdict": "pass",
+      "note": "RW-009 铺垫：49,999 第 1 笔"
+    },
+    {
+      "case_id": "rw009-seed2",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239467,
+        "transaction_type": "申购",
+        "amount": "49999",
+        "product_id": 63,
+        "timestamp": "2026-12-08T14:02:00"
+      },
+      "transaction_id": 4797,
+      "hits": [
+        "RW-017"
+      ],
+      "hit_details": {
+        "RW-017": "开户后第 3 天，本笔 49,999.00 元，开户以来累计 1,041,497.97 元"
+      },
+      "alert_no": "ALT2026120821155835dcbd",
+      "alert_level": "yellow",
+      "confidence": 0.65,
+      "work_order_no": "WO20261208211558b51f30",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [
+        "RW-017"
+      ],
+      "verdict": "pass",
+      "note": "RW-009 铺垫：49,999 第 2 笔"
+    },
+    {
+      "case_id": "rw009-seed3",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239467,
+        "transaction_type": "申购",
+        "amount": "49999",
+        "product_id": 63,
+        "timestamp": "2026-12-08T14:03:00"
+      },
+      "transaction_id": 4798,
+      "hits": [
+        "RW-017"
+      ],
+      "hit_details": {
+        "RW-017": "开户后第 3 天，本笔 49,999.00 元，开户以来累计 1,091,496.97 元"
+      },
+      "alert_no": "ALT202612082115583299dc",
+      "alert_level": "yellow",
+      "confidence": 0.65,
+      "work_order_no": "WO20261208211558d461cf",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [
+        "RW-017"
+      ],
+      "verdict": "pass",
+      "note": "RW-009 铺垫：49,999 第 3 笔"
+    },
+    {
+      "case_id": "rw009-miss",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239467,
+        "transaction_type": "申购",
+        "amount": "49999",
+        "product_id": 63,
+        "timestamp": "2026-12-08T14:04:00"
+      },
+      "transaction_id": 4799,
+      "hits": [
+        "RW-017"
+      ],
+      "hit_details": {
+        "RW-017": "开户后第 3 天，本笔 49,999.00 元，开户以来累计 1,141,495.97 元"
+      },
+      "alert_no": "ALT202612082115587b26c3",
+      "alert_level": "yellow",
+      "confidence": 0.65,
+      "work_order_no": "WO2026120821155897fdd6",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [
+        "RW-017"
+      ],
+      "verdict": "pass",
+      "note": "RW-009 刚好不触发：第 4 笔 49,999（<5 笔）"
+    },
+    {
+      "case_id": "rw009-hit",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239467,
+        "transaction_type": "申购",
+        "amount": "49999",
+        "product_id": 63,
+        "timestamp": "2026-12-08T14:05:00"
+      },
+      "transaction_id": 4800,
+      "hits": [
+        "RW-002",
+        "RW-009",
+        "RW-017"
+      ],
+      "hit_details": {
+        "RW-002": "7 个自然日内低于报告标准的交易 20 笔，合计 791,494.97 元",
+        "RW-009": "30 个自然日内第 5 笔金额为报告标准线减 1（49,999.00 元）",
+        "RW-017": "开户后第 3 天，本笔 49,999.00 元，开户以来累计 1,191,494.97 元"
+      },
+      "alert_no": "ALT20261208211558ef18fb",
+      "alert_level": "red",
+      "confidence": 0.85,
+      "work_order_no": "WO202612082115588490ce",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [
+        "RW-002",
+        "RW-017"
+      ],
+      "verdict": "pass",
+      "note": "RW-009 刚好触发：30 天内第 5 笔 49,999"
+    },
+    {
+      "case_id": "rw001-hit",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239467,
+        "transaction_type": "申购",
+        "amount": "50000",
+        "fund_channel": "现金",
+        "product_id": 63,
+        "timestamp": "2026-12-08T15:00:00"
+      },
+      "transaction_id": 4801,
+      "hits": [
+        "RW-001",
+        "RW-017"
+      ],
+      "hit_details": {
+        "RW-001": "当日现金类交易 2 笔，合计 99,999.99 元",
+        "RW-017": "开户后第 3 天，本笔 50,000.00 元，开户以来累计 1,241,494.97 元"
+      },
+      "alert_no": "ALT20261208211558af4075",
+      "alert_level": "yellow",
+      "confidence": 0.65,
+      "work_order_no": "WO202612082115580198b8",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [
+        "RW-017"
+      ],
+      "verdict": "pass",
+      "note": "RW-001 刚好触发：当日现金合计 99,999.99 ≥ 5 万"
+    },
+    {
+      "case_id": "rw019-seed-in1",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239470,
+        "transaction_type": "转账",
+        "direction": "转入",
+        "amount": "4999.99",
+        "timestamp": "2026-12-08T21:05:00",
+        "counterparty_account": "6222000000060001",
+        "counterparty_region": "中国大陆"
+      },
+      "transaction_id": 4802,
+      "hits": [],
+      "hit_details": {},
+      "alert_no": null,
+      "alert_level": null,
+      "confidence": null,
+      "work_order_no": null,
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [],
+      "verdict": "pass",
+      "note": "RW-019 铺垫：夜间转入 4,999.99"
+    },
+    {
+      "case_id": "rw019-seed-in2",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239470,
+        "transaction_type": "转账",
+        "direction": "转入",
+        "amount": "4999.99",
+        "timestamp": "2026-12-08T21:06:00",
+        "counterparty_account": "6222000000060002",
+        "counterparty_region": "中国大陆"
+      },
+      "transaction_id": 4803,
+      "hits": [],
+      "hit_details": {},
+      "alert_no": null,
+      "alert_level": null,
+      "confidence": null,
+      "work_order_no": null,
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [],
+      "verdict": "pass",
+      "note": "RW-019 铺垫：夜间转入第 2 笔"
+    },
+    {
+      "case_id": "rw019-miss",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239470,
+        "transaction_type": "转账",
+        "direction": "转出",
+        "amount": "10001",
+        "timestamp": "2026-12-08T21:07:00",
+        "counterparty_account": "6222000000060009",
+        "counterparty_region": "中国大陆"
+      },
+      "transaction_id": 4804,
+      "hits": [],
+      "hit_details": {},
+      "alert_no": null,
+      "alert_level": null,
+      "confidence": null,
+      "work_order_no": null,
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [],
+      "verdict": "pass",
+      "note": "RW-019 刚好不触发：出金 10,001（<5 万且非万元整数倍）"
+    },
+    {
+      "case_id": "rw019-hit",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239470,
+        "transaction_type": "转账",
+        "direction": "转出",
+        "amount": "10000",
+        "timestamp": "2026-12-08T21:08:00",
+        "counterparty_account": "6222000000060010",
+        "counterparty_region": "中国大陆"
+      },
+      "transaction_id": 4805,
+      "hits": [
+        "RW-019"
+      ],
+      "hit_details": {
+        "RW-019": "7 天内 2 笔小额转入（每笔低于 5,000.00 元，都在夜间），本笔转出 10,000.00 元"
+      },
+      "alert_no": "ALT202612082115586b644f",
+      "alert_level": "red",
+      "confidence": 0.85,
+      "work_order_no": "WO202612082115580d1ee1",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [],
+      "verdict": "pass",
+      "note": "RW-019 刚好触发：出金恰好 10,000（万元整数倍）"
+    },
+    {
+      "case_id": "rw008-hit",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239467,
+        "transaction_type": "转账",
+        "direction": "转出",
+        "amount": "100000",
+        "timestamp": "2026-12-08T02:00:00",
+        "counterparty_account": "6222000000050001",
+        "counterparty_region": "中国大陆"
+      },
+      "transaction_id": 4806,
+      "hits": [
+        "RW-008",
+        "RW-017"
+      ],
+      "hit_details": {
+        "RW-008": "0:00–6:00 时段交易，本笔 100,000.00 元，当日该时段合计 100,000.00 元；之前 90 天同一时段无交易",
+        "RW-017": "开户后第 3 天，本笔 100,000.00 元，开户以来累计 520,000.00 元"
+      },
+      "alert_no": "ALT202612082115585f518e",
+      "alert_level": "yellow",
+      "confidence": 0.65,
+      "work_order_no": "WO2026120821155846e2d3",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [
+        "RW-017"
+      ],
+      "verdict": "pass",
+      "note": "RW-008 刚好触发：03:00 单笔恰好 10 万，此前 90 天同时段无交易"
+    },
+    {
+      "case_id": "rw008-miss",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239467,
+        "transaction_type": "转账",
+        "direction": "转出",
+        "amount": "100000",
+        "timestamp": "2026-12-08T06:00:00",
+        "counterparty_account": "6222000000050002",
+        "counterparty_region": "中国大陆"
+      },
+      "transaction_id": 4807,
+      "hits": [
+        "RW-017"
+      ],
+      "hit_details": {
+        "RW-017": "开户后第 3 天，本笔 100,000.00 元，开户以来累计 620,000.00 元"
+      },
+      "alert_no": "ALT20261208211558211ef3",
+      "alert_level": "yellow",
+      "confidence": 0.65,
+      "work_order_no": "WO20261208211558cbf434",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [
+        "RW-017"
+      ],
+      "verdict": "pass",
+      "note": "RW-008 刚好不触发：06:00 整（不在 0:00-6:00）"
+    },
+    {
+      "case_id": "rw011-miss",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239467,
+        "transaction_type": "转账",
+        "direction": "转出",
+        "amount": "9999.99",
+        "timestamp": "2026-12-08T11:50:00",
+        "counterparty_account": "6222000000040001",
+        "counterparty_region": "伊朗"
+      },
+      "transaction_id": 4808,
+      "hits": [
+        "RW-017"
+      ],
+      "hit_details": {
+        "RW-017": "开户后第 3 天，本笔 9,999.99 元，开户以来累计 629,999.99 元"
+      },
+      "alert_no": "ALT20261208211558e320d0",
+      "alert_level": "yellow",
+      "confidence": 0.65,
+      "work_order_no": "WO20261208211558ee2120",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [
+        "RW-017"
+      ],
+      "verdict": "pass",
+      "note": "RW-011 刚好不触发：伊朗 9,999.99（<1 万）"
+    },
+    {
+      "case_id": "rw011-hit",
+      "status_code": 200,
+      "request": {
+        "customer_id": 239467,
+        "transaction_type": "转账",
+        "direction": "转出",
+        "amount": "10000",
+        "timestamp": "2026-12-08T12:00:00",
+        "counterparty_account": "6222000000040001",
+        "counterparty_region": "伊朗"
+      },
+      "transaction_id": 4809,
+      "hits": [
+        "RW-011",
+        "RW-017"
+      ],
+      "hit_details": {
+        "RW-011": "对手方地区 伊朗 在FATF 黑名单、OFAC 制裁名单，金额 10,000.00 元",
+        "RW-017": "开户后第 3 天，本笔 10,000.00 元，开户以来累计 639,999.99 元"
+      },
+      "alert_no": "ALT20261208211558799291",
+      "alert_level": "red",
+      "confidence": 0.85,
+      "work_order_no": "WO202612082115586d8701",
+      "missing_expected": [],
+      "unexpected_hits": [],
+      "extra_hits": [
+        "RW-017"
+      ],
+      "verdict": "pass",
+      "note": "RW-011 刚好触发：伊朗恰好 1 万；单条高风险命中应直接红色（就高原则 OQ-26）"
+    }
+  ]
+}
