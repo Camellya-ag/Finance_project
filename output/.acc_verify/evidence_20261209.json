@@ -1,0 +1,129 @@
+{
+  "handoff": {
+    "reply": "已登记人工服务请求，当前待处理，尚未接通人工客服。您也可拨打客服热线 400-XXX-XXXX。",
+    "handoff": {
+      "id": 4,
+      "status": "待处理"
+    },
+    "session": "accv_handoff_dbc4a701"
+  },
+  "fusion": {
+    "session": "accv_advisor_1bc1175d",
+    "count": 3,
+    "items": [
+      {
+        "product_id": 90,
+        "product_name": "XX可转债精选债券",
+        "vector_score": 0.0,
+        "graph_score": 0.7000000000000001,
+        "fusion_score": 0.28
+      },
+      {
+        "product_id": 84,
+        "product_name": "XX双债增利债券",
+        "vector_score": 0.0,
+        "graph_score": 0.7000000000000001,
+        "fusion_score": 0.28
+      },
+      {
+        "product_id": 83,
+        "product_name": "XX纯债增强债券",
+        "vector_score": 0.0,
+        "graph_score": 0.7000000000000001,
+        "fusion_score": 0.28
+      }
+    ]
+  },
+  "rule_ledger": {
+    "status": 200,
+    "total": 20,
+    "version": "RW-2.1-cfg-20261206",
+    "sample": [
+      {
+        "rule_id": "RW-001",
+        "name": "大额现金交易",
+        "condition": "大额现金交易：当日现金类交易合计 ≥ 5 万。",
+        "parameters": {
+          "daily_cash_min": "50000"
+        },
+        "risk_level": "中风险",
+        "enabled": true
+      },
+      {
+        "rule_id": "RW-002",
+        "name": "频繁小额交易（蚂蚁搬家）",
+        "condition": "频繁小额：7 个自然日内低于报告标准的交易 ≥ 20 笔且合计 ≥ 10 万。按笔数判断，金额为空的本笔照常计入笔数。",
+        "parameters": {
+          "window_days": 7,
+          "min_count": 20,
+          "min_total": "100000"
+        },
+        "risk_level": "中高风险",
+        "enabled": true
+      },
+      {
+        "rule_id": "RW-003",
+        "name": "资金快进快出",
+        "condition": "快进快出：本笔转出时，24 小时内有转入，且转入之后的转出合计 ≥ 转入的 90% 并 ≥ 5 万。",
+        "parameters": {
+          "window_hours": 24,
+          "out_ratio": "0.9",
+          "min_out": "50000"
+        },
+        "risk_level": "中高风险",
+        "enabled": true
+      }
+    ],
+    "ids": [
+      "RW-001",
+      "RW-002",
+      "RW-003",
+      "RW-004",
+      "RW-005",
+      "RW-006",
+      "RW-007",
+      "RW-008",
+      "RW-009",
+      "RW-010",
+      "RW-011",
+      "RW-012",
+      "RW-013",
+      "RW-014",
+      "RW-015",
+      "RW-016",
+      "RW-017",
+      "RW-018",
+      "RW-019",
+      "RW-020"
+    ]
+  },
+  "operator": [
+    {
+      "message": "查询测试甲的持仓",
+      "reply": "查询到 1 条持仓。\n\n- XX稳健增利债券A：38746.1514 份，市值 52625.57 元",
+      "op_keys": [],
+      "outcome": null
+    },
+    {
+      "message": "查询测试甲的交易记录",
+      "reply": "查询到最近 10 笔交易。\n\n- 申购：20000.00 元，已确认\n- 转账：500000.00 元，已确认\n- 转账：3000.00 元，已确认\n- 赎回：135.68 元，已确认\n- 转账：3000.00 元，已确认\n- 赎回：135.68 元，已确认\n- 转账：150000.00 元，已确认\n- 申购：1000.00 元，已确认\n- 转账：220000.00 元，已确认\n- 转账：1500",
+      "op_keys": [],
+      "outcome": null
+    },
+    {
+      "message": "测试甲的客户资料",
+      "reply": "客户 测** 的资料已查询。",
+      "op_keys": [],
+      "outcome": null
+    }
+  ],
+  "analyst_return": {
+    "session": "accv_ana_519e9b0a",
+    "reply": "当前数据只有持仓快照，缺少所查询期间的期初、期末及资金流数据，无法可靠计算该期间收益率。",
+    "sql": null
+  },
+  "analyst_normal": {
+    "session": "accv_ana2_5991e68f",
+    "reply": "现在持有中的客户有36个。  \n该数字为当前持仓客户总数，无其他分布信息。"
+  }
+}

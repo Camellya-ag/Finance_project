@@ -1,0 +1,183 @@
+{
+  "before": [
+    {
+      "id": "dbcdb4941193",
+      "tag": "risk_preference",
+      "content": "稳健",
+      "info_type": "客观事实",
+      "evidence_count": 4,
+      "status": "demoted"
+    },
+    {
+      "id": "4061685c45ca",
+      "tag": "investment_horizon",
+      "content": "一年以上",
+      "info_type": "客观事实",
+      "evidence_count": 3,
+      "status": "demoted"
+    },
+    {
+      "id": "9cf7b79eda4c",
+      "tag": "max_loss_tolerance",
+      "content": "不能接受本金亏损",
+      "info_type": "客观事实",
+      "evidence_count": 2,
+      "status": "archived"
+    },
+    {
+      "id": "fd29c66f7b3c",
+      "tag": "investment_goal",
+      "content": "教育金",
+      "info_type": "客观事实",
+      "evidence_count": 4,
+      "status": "demoted"
+    },
+    {
+      "id": "cc380e450055",
+      "tag": "product_preference",
+      "content": "债券基金",
+      "info_type": "客观事实",
+      "evidence_count": 17,
+      "status": "active"
+    },
+    {
+      "id": "ee8adacab7a3",
+      "tag": "risk_preference",
+      "content": "R4及以下",
+      "info_type": "客观事实",
+      "evidence_count": 1,
+      "status": "demoted"
+    },
+    {
+      "id": "f5caed5d8849",
+      "tag": "investment_horizon",
+      "content": "三年",
+      "info_type": "客观事实",
+      "evidence_count": 4,
+      "status": "demoted"
+    },
+    {
+      "id": "1ca3c662cd27",
+      "tag": "investment_goal",
+      "content": "教育金筹备",
+      "info_type": "客观事实",
+      "evidence_count": 1,
+      "status": "demoted"
+    },
+    {
+      "id": "ae69c3328995",
+      "tag": "investment_horizon",
+      "content": "短期",
+      "info_type": "客观事实",
+      "evidence_count": 1,
+      "status": "active"
+    },
+    {
+      "id": "dbc0b48a6640",
+      "tag": "investment_goal",
+      "content": "稳健增值",
+      "info_type": "客观事实",
+      "evidence_count": 2,
+      "status": "active"
+    },
+    {
+      "id": "f69d5481e327",
+      "tag": "risk_preference",
+      "content": "保守",
+      "info_type": "主观观点",
+      "evidence_count": 1,
+      "status": "active"
+    }
+  ],
+  "session": "accv_mem6_67985443",
+  "after": [
+    {
+      "id": "dbcdb4941193",
+      "tag": "risk_preference",
+      "content": "稳健",
+      "info_type": "客观事实",
+      "evidence_count": 4,
+      "status": "demoted"
+    },
+    {
+      "id": "4061685c45ca",
+      "tag": "investment_horizon",
+      "content": "一年以上",
+      "info_type": "客观事实",
+      "evidence_count": 3,
+      "status": "demoted"
+    },
+    {
+      "id": "9cf7b79eda4c",
+      "tag": "max_loss_tolerance",
+      "content": "不能接受本金亏损",
+      "info_type": "客观事实",
+      "evidence_count": 2,
+      "status": "archived"
+    },
+    {
+      "id": "fd29c66f7b3c",
+      "tag": "investment_goal",
+      "content": "教育金",
+      "info_type": "客观事实",
+      "evidence_count": 4,
+      "status": "demoted"
+    },
+    {
+      "id": "cc380e450055",
+      "tag": "product_preference",
+      "content": "债券基金",
+      "info_type": "主观观点",
+      "evidence_count": 18,
+      "status": "active"
+    },
+    {
+      "id": "ee8adacab7a3",
+      "tag": "risk_preference",
+      "content": "R4及以下",
+      "info_type": "客观事实",
+      "evidence_count": 1,
+      "status": "demoted"
+    },
+    {
+      "id": "f5caed5d8849",
+      "tag": "investment_horizon",
+      "content": "三年",
+      "info_type": "客观事实",
+      "evidence_count": 4,
+      "status": "demoted"
+    },
+    {
+      "id": "1ca3c662cd27",
+      "tag": "investment_goal",
+      "content": "教育金筹备",
+      "info_type": "客观事实",
+      "evidence_count": 1,
+      "status": "demoted"
+    },
+    {
+      "id": "ae69c3328995",
+      "tag": "investment_horizon",
+      "content": "短期",
+      "info_type": "客观事实",
+      "evidence_count": 1,
+      "status": "active"
+    },
+    {
+      "id": "dbc0b48a6640",
+      "tag": "investment_goal",
+      "content": "稳健增值",
+      "info_type": "客观事实",
+      "evidence_count": 2,
+      "status": "active"
+    },
+    {
+      "id": "f69d5481e327",
+      "tag": "risk_preference",
+      "content": "保守",
+      "info_type": "主观观点",
+      "evidence_count": 1,
+      "status": "active"
+    }
+  ]
+}

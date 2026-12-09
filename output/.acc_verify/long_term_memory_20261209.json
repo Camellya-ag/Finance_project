@@ -1,0 +1,43 @@
+{
+  "customer_id": 77445,
+  "mirror": {
+    "enabled": true,
+    "units": 10,
+    "milvus": 10,
+    "neo4j": 10,
+    "minio": 10
+  },
+  "milvus": {
+    "collection": "fin_memory_collection",
+    "count": 10,
+    "sample": [
+      {
+        "unit_id": "00feb13001de",
+        "tag": "risk_tolerance",
+        "status": "active"
+      },
+      {
+        "unit_id": "0c6b043e5eb9",
+        "tag": "asset_allocation",
+        "status": "active"
+      },
+      {
+        "unit_id": "115483789374",
+        "tag": "investment_amount",
+        "status": "active"
+      }
+    ]
+  },
+  "neo4j": {
+    "total": 10,
+    "sample": [
+      "dbc0b48a6640",
+      "115483789374",
+      "ee8adacab7a3"
+    ]
+  },
+  "minio": {
+    "key": "memory/77445/0c6b043e5eb9.json",
+    "bytes": 532
+  }
+}

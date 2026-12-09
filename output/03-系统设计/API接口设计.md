@@ -1,5 +1,7 @@
 # XX科技·智能财富管家系统 API 接口设计
 
+> 2026-12-09 阻断项变更（OQ-58）：新增 `GET /api/risk/rules`，使用 `alert.view` 权限，返回规则版本、items 和 total；items 含 rule_id、name、condition、parameters、risk_level、enabled。业务操作 Agent 新增持仓、交易和客户资料三个只读意图；分别使用 profile.view、transaction.view、profile.view，并在执行时复核客户对象权限。投顾推荐响应每项增加 vector_score、graph_score、fusion_score。客服转人工响应包含请求 id 和状态，不代表已经接通；其新表迁移须经开发者批准后执行。
+
 - **设计日期** 2026年12月4日
 - **文档状态** 讨论稿。交付清单第 4 项"API 接口文档"由两部分组成：Swagger（代码生成）加本文（约定、权限、状态流转、错误处理、事件载荷）。代码落地后，Swagger 的模型以本文为准；两者不一致时改代码或改本文，不能各说各的。
 - **依据** [需求文档 v4.53](../../input/需求文档.html) §1.5（认证与脱敏）、§4（各阶段接口）、§6（接口契约）；[总体架构设计](总体架构设计.md)；[表设计](表设计.md)；[决策记录](../02-需求分析/决策记录.md)（尤其 OQ-06、OQ-07、OQ-08、OQ-09、OQ-16、OQ-29）。
@@ -168,7 +170,7 @@ HTTP 状态码只表示协议层的结果；业务结果看 `code`。
 | `session_id`、`turn_no`、`agent_type` | 会话、轮次 |
 | `reply` | 回复正文（已脱敏） |
 | `intent`、`confidence` | 意图与置信度。置信度低于 0.6 时 `intent` 为 `clarify`，`reply` 是追问（FR-104） |
-| `source_references` | `[{source, title, source_id, score}]`，知识来源 |
+| `source_references` | `[{source, title, source_id, score, doc_key, version, access_scope}]`，知识来源；后三个字段来自 `fin_knowledge_meta`，向量检索与关键词降级都返回 |
 | `tool_calls` | `[{tool, status, execution_time_ms}]`，不含入参与结果，避免泄露和响应过大 |
 | `suggestions` | 推荐的后续问题 |
 | `degraded` | 本轮是否用了降级（`milvus`、`embedding`、`llm_backup`），没有为空数组 |
@@ -257,7 +259,8 @@ data: [DONE]
 {"query": "基金申购后多久确认", "collection": "faq", "top_k": 3}
 // data
 {"results": [{"content": "问：基金申购后多久确认？\n答：……T+1……15:00……", "score": 0.91,
-              "source": "高频问答对.txt", "source_id": 1, "title": "基金申购后多久确认?", "chunk_index": 12}],
+              "source": "高频问答对.txt", "source_id": 1, "title": "基金申购后多久确认?", "chunk_index": 12,
+              "doc_key": "faq-t1", "version": "v1", "access_scope": "公开"}],
  "degraded": []}
 ```
 
@@ -472,6 +475,12 @@ D6 实现时定的细节：
 {"transaction_id": 513, "already_monitored": false,
  "hits": [{"rule_id": "RW-009", "rule_name": "交易金额刻意规避报告标准", "risk_level": "中高风险", "detail": "30天内第5笔49,999元"}],
  "alert": {"alert_id": 41, "alert_no": "ALT20261204000041", "alert_level": "yellow", "confidence": 0.65,
+           "score": 0.4500,
+           "score_detail": {"weights": {"severity": 0.45, "count": 0.45, "history": 0.1},
+                            "factors": {"severity": {"risk_level": "中高风险", "raw": 0.75, "weighted": 0.3375},
+                                        "count": {"hit_count": 1, "raw": 0.25, "weighted": 0.1125},
+                                        "history": {"has_history": false, "raw": 0.0, "weighted": 0.0}},
+                            "level": "yellow", "confidence": 0.65},
            "work_order_no": "WO20261204…"}}
 ```
 
@@ -479,6 +488,7 @@ D6 实现时定的细节：
 - 同一交易再次提交，返回 `already_monitored: true` 和当时的结果，不重复产生预警。
 - 没有命中时 `hits` 为空、`alert` 为 null。
 - `alert_level` 对外用 `blue`、`yellow`、`red`，库内为"低/中/高"（表设计 3.7）。
+- `score`/`score_detail` 是 OQ-59 的加权综合分，只用于解释证据强度；`alert_level` 仍按 OQ-03/OQ-26/OQ-27 判定，`confidence` 仍按等级固定 0.40/0.65/0.85。
 
 **预警列表** 查询参数：`level`（blue/yellow/red）、`status`、`source`（规则命中/可疑意图）、`customer_id`、`date_from`、`date_to`，默认按级别从高到低、时间从新到旧。列表项为 `{alert_id, alert_no, customer (掩码), alert_type, alert_level, confidence, rule_ids, status, report_status, create_time}`。
 

@@ -1,0 +1,23 @@
+{
+  "before": [
+    {
+      "id": "cc380e450055",
+      "tag": "product_preference",
+      "content": "债券基金",
+      "info_type": "客观事实",
+      "evidence_count": 16,
+      "status": "active"
+    }
+  ],
+  "session": "accv_mem5_6bfb0d43",
+  "after": [
+    {
+      "id": "cc380e450055",
+      "tag": "product_preference",
+      "content": "债券基金",
+      "info_type": "客观事实",
+      "evidence_count": 17,
+      "status": "active"
+    }
+  ]
+}

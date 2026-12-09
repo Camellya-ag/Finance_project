@@ -1,0 +1,272 @@
+{
+  "knowledge_search": {
+    "status": 200,
+    "degraded": [],
+    "first": {
+      "content": "| 项目 | 详情 |\n|------|------|\n| 产品代码 | XXXXXX |\n| 基金类型 | 纯债债券型基金 |\n| 风险等级 | R2（中低风险） |\n| 起投金额 | 1,000元 |\n| 基金经理 | 李某（CFA，15年固收投资经验） |\n| 基金规模 | XXX亿元（截至20XX.XX） |\n| 近一年收益率 | 4.52% |\n| 近三年收益率 | 12.86% |\n| 近五年收益率 | 22.35% |\n| 最大回撤 | -0.82%（近一年） |\n| 夏普比率 | 1.68 |\n| 基金管理费 | 0.30%/年 |\n| 托管费 | 0.10%/年 |\n| 申购费率 | 0.08%（1折优惠，原费率0.80%） |\n| 赎回费率 | 持有<7天：1.5%；7-30天：0.75%；30-365天：0.10%；>365天：0 |\n\n**投资策略**：\n主要投资于国债、政策性金融债、AAA级信用债等高品质固定收益资产，组合久期控制在2-4年，杠杆率不超过120%。不参与股票投资，不投资可转债。通过久期管理、信用利差分析和杠杆策略获取稳定收益。",
+      "score": 0.759593,
+      "source": "个人理财产品手册.md",
+      "source_id": 525,
+      "title": "1.2 XX稳健增利债券A",
+      "chunk_index": 4,
+      "collection": "product",
+      "doc_key": "product-personal-wealth-manual",
+      "version": "v1",
+      "access_scope": "公开"
+    },
+    "fields": [
+      "access_scope",
+      "chunk_index",
+      "collection",
+      "content",
+      "doc_key",
+      "score",
+      "source",
+      "source_id",
+      "title",
+      "version"
+    ]
+  },
+  "profile_cache": {
+    "status": 200,
+    "profile_version": 95
+  },
+  "memory": {
+    "session": "accv_mem3_080aeae1",
+    "replies": [
+      [
+        200,
+        "根据您的风险测评结果，您当前可购买的在售产品共 32 只（R1 至 R3），按风险等级从低到高排列，明细见下表。其中 2 只您已持有，已在表中标注。如需办理申购"
+      ],
+      [
+        200,
+        "根据您的风险测评结果，您当前可购买的在售产品共 32 只（R1 至 R3），按风险等级从低到高排列，明细见下表。其中 2 只您已持有，已在表中标注。如需办理申购"
+      ]
+    ],
+    "target": {
+      "id": "115483789374",
+      "tag": "investment_amount",
+      "content": "3000元/月",
+      "info_type": "客观事实",
+      "evidence_count": 3,
+      "confidence": 0.6,
+      "status": "active"
+    },
+    "long_term": {
+      "milvus": 18,
+      "neo4j": 18,
+      "minio": {
+        "key": "memory/77445/115483789374.json",
+        "bytes": 481
+      }
+    },
+    "units_sample": [
+      {
+        "id": "dbcdb4941193",
+        "tag": "risk_preference",
+        "content": "稳健",
+        "info_type": "客观事实",
+        "evidence_count": 4,
+        "confidence": 0.7,
+        "status": "demoted"
+      },
+      {
+        "id": "4061685c45ca",
+        "tag": "investment_horizon",
+        "content": "一年以上",
+        "info_type": "客观事实",
+        "evidence_count": 3,
+        "confidence": 0.7,
+        "status": "demoted"
+      },
+      {
+        "id": "9cf7b79eda4c",
+        "tag": "max_loss_tolerance",
+        "content": "不能接受本金亏损",
+        "info_type": "客观事实",
+        "evidence_count": 2,
+        "confidence": 0.7,
+        "status": "archived"
+      },
+      {
+        "id": "6fef0e4d3d0a",
+        "tag": "risk_tolerance",
+        "content": "偏低",
+        "info_type": "客观事实",
+        "evidence_count": 1,
+        "confidence": 0.6,
+        "status": "demoted"
+      },
+      {
+        "id": "0c6b043e5eb9",
+        "tag": "asset_allocation",
+        "content": "固收为主",
+        "info_type": "客观事实",
+        "evidence_count": 1,
+        "confidence": 0.6,
+        "status": "active"
+      },
+      {
+        "id": "dee80ae77288",
+        "tag": "equity_exposure",
+        "content": "无",
+        "info_type": "客观事实",
+        "evidence_count": 1,
+        "confidence": 0.6,
+        "status": "active"
+      },
+      {
+        "id": "fd29c66f7b3c",
+        "tag": "investment_goal",
+        "content": "教育金",
+        "info_type": "客观事实",
+        "evidence_count": 4,
+        "confidence": 0.6,
+        "status": "demoted"
+      },
+      {
+        "id": "1435e979cb07",
+        "tag": "monthly_investment_amount",
+        "content": "2000元",
+        "info_type": "客观事实",
+        "evidence_count": 1,
+        "confidence": 0.6,
+        "status": "active"
+      },
+      {
+        "id": "b462ae34d14c",
+        "tag": "liquidity_requirement",
+        "content": "高",
+        "info_type": "客观事实",
+        "evidence_count": 1,
+        "confidence": 0.6,
+        "status": "active"
+      },
+      {
+        "id": "cc380e450055",
+        "tag": "product_preference",
+        "content": "债券基金",
+        "info_type": "客观事实",
+        "evidence_count": 14,
+        "confidence": 0.6,
+        "status": "active"
+      },
+      {
+        "id": "508e1912f80c",
+        "tag": "investment_amount",
+        "content": "5万元以内",
+        "info_type": "客观事实",
+        "evidence_count": 1,
+        "confidence": 0.6,
+        "status": "demoted"
+      },
+      {
+        "id": "00feb13001de",
+        "tag": "risk_tolerance",
+        "content": "R4",
+        "info_type": "客观事实",
+        "evidence_count": 1,
+        "confidence": 0.6,
+        "status": "active"
+      }
+    ],
+    "profile_version": 99
+  },
+  "advisor": {
+    "code": 200,
+    "count": 3,
+    "items": [
+      {
+        "product_name": "XX可转债精选债券",
+        "vector_score": 0.0,
+        "graph_score": 0.625,
+        "fusion_score": 0.25
+      },
+      {
+        "product_name": "XX平衡优选混合",
+        "vector_score": 0.0,
+        "graph_score": 0.625,
+        "fusion_score": 0.25
+      },
+      {
+        "product_name": "XX沪深300指数",
+        "vector_score": 0.0,
+        "graph_score": 0.625,
+        "fusion_score": 0.25
+      }
+    ],
+    "trace_id": "5b94d87ccefd4d0ca538aaecb77655cc",
+    "spans": [
+      "加载短期记忆",
+      "归档用户消息",
+      "意图识别",
+      "LLM 调用",
+      "意图路由",
+      "授权",
+      "子图：resolve_customer",
+      "子图：recommend",
+      "知识检索",
+      "向量召回",
+      "关键词召回",
+      "融合",
+      "子图：generate",
+      "LLM 调用",
+      "生成",
+      "完成回复",
+      "归档助手消息",
+      "发布事件",
+      "调用记录",
+      "调用记录",
+      "调用记录",
+      "调用记录",
+      "调用记录",
+      "调用记录",
+      "调用记录",
+      "调用记录",
+      "调用记录"
+    ]
+  },
+  "risk": {
+    "status": 200,
+    "hits": [
+      "RW-003",
+      "RW-017",
+      "RW-020"
+    ],
+    "alert": {
+      "alert_no": "ALT20261209115228785da6",
+      "alert_level": "red",
+      "confidence": 0.85,
+      "score": 0.775,
+      "score_detail": {
+        "weights": {
+          "severity": 0.45,
+          "count": 0.45,
+          "history": 0.1
+        },
+        "factors": {
+          "severity": {
+            "rule_id": "RW-003",
+            "risk_level": "中高风险",
+            "raw": 0.75,
+            "weighted": 0.3375
+          },
+          "count": {
+            "hit_count": 3,
+            "raw": 0.75,
+            "weighted": 0.3375
+          },
+          "history": {
+            "has_history": true,
+            "raw": 1.0,
+            "weighted": 0.1
+          }
+        },
+        "score": 0.775,
+        "level": "red",
+        "confidence": 0.85,
+        "note": "加权分用于解释证据强度；等级按 OQ-03/OQ-26 就高规则，置信度按等级固定（ck_alert_conf）"
+      }
+    }
+  }
+}
