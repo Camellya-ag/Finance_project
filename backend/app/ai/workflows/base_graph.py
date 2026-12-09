@@ -262,7 +262,8 @@ def route_after_classify(state: AgentGraphState) -> Literal["clarify", "authoriz
 
 
 async def clarify(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
-    return {"result": HandlerResult(text=state["intent"].clarify_question or DEFAULT_CLARIFY_TEXT)}
+    default_text = getattr(runtime.context.agent, "clarify_default_text", "") or DEFAULT_CLARIFY_TEXT
+    return {"result": HandlerResult(text=state["intent"].clarify_question or default_text)}
 
 
 async def authorize_intent(state: AgentGraphState, runtime: Runtime[AgentRun]) -> dict[str, Any]:

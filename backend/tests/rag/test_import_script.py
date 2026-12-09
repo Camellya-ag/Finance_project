@@ -42,15 +42,17 @@ def svc(db_session, embedder, mem_store, storage, redis_knowledge):
 
 
 def test_document_table_matches_dr05():
-    assert len(DOCUMENTS) == 8
+    assert len(DOCUMENTS) == 9
     by_type = {}
     for d in DOCUMENTS:
         by_type.setdefault(d.knowledge_type, []).append(d)
-    assert len(by_type["FAQ"]) == 1 and len(by_type["产品说明"]) == 3 and len(by_type["政策法规"]) == 3
+    assert len(by_type["FAQ"]) == 2 and len(by_type["产品说明"]) == 3 and len(by_type["政策法规"]) == 3
+    supplement = next(d for d in by_type["FAQ"] if d.doc_key == "faq-supplement-qa")
+    assert supplement.access_scope == "公开" and supplement.expected_chunks is None
     guide = by_type["操作指南"][0]
     assert guide.rel_path.endswith("公司新人指南.md") and guide.access_scope == "内部"
     assert all(d.access_scope == "公开" for d in DOCUMENTS if d is not guide)
-    assert len({d.doc_key for d in DOCUMENTS}) == 8
+    assert len({d.doc_key for d in DOCUMENTS}) == 9
 
 
 def test_plan_checks_faq_chunk_count(corpus):
@@ -77,12 +79,13 @@ async def test_import_is_idempotent_and_versions_changes(corpus, svc, db_session
             select(FinKnowledgeMeta).where(FinKnowledgeMeta.doc_key.in_([d.doc_key for d in DOCUMENTS]))
         )
     ).all()
-    assert len(rows) == 8 and all(r.status == "有效" and r.version == "v1" for r in rows)
+    assert len(rows) == 9 and all(r.status == "有效" and r.version == "v1" for r in rows)
     scopes = {r.doc_key: (r.access_scope, r.milvus_collection) for r in rows}
     assert scopes["guide-new-employee"] == ("内部", "fin_policy_collection")
     assert scopes["faq-high-frequency-qa"] == ("公开", "fin_faq_collection")
+    assert scopes["faq-supplement-qa"] == ("公开", "fin_faq_collection")
     assert next(r for r in rows if r.doc_key == "faq-high-frequency-qa").chunk_count == 39
-    assert len(mem_store.rows["faq"]) == 39
+    assert len(mem_store.rows["faq"]) == 39 * 2  # 高频问答 39 块 + 补充问答（合成语料同样 39 块）
 
     second = await run_import(corpus, svc)
     assert all("跳过" in note for _, note in second)
@@ -91,7 +94,7 @@ async def test_import_is_idempotent_and_versions_changes(corpus, svc, db_session
             select(FinKnowledgeMeta).where(FinKnowledgeMeta.doc_key.in_([d.doc_key for d in DOCUMENTS]))
         )
     ).all()
-    assert len(again) == 8 and len(mem_store.rows["faq"]) == 39
+    assert len(again) == 9 and len(mem_store.rows["faq"]) == 39 * 2
 
     changed = corpus / DOCUMENTS[1].rel_path
     changed.write_text(changed.read_text(encoding="utf-8") + "\n## 第三章\n新增内容。", encoding="utf-8")

@@ -67,10 +67,12 @@ async def test_knowledge_branches_search_their_collection_and_cite_sources(
     retriever.result = RetrievalResult(hits=[make_hit(collection=collection, source="资料.txt", source_id=7)])
     visited, result, ctx = await run_subgraph(world, db_session, "cust1", intent)
     assert visited == [node]
-    assert [c["collection"] for c in retriever.calls] == [collection]
+    # 跨集合择优（2026-12-09 第二轮）：三个集合并行检索、按分数取最高，首个候选是意图对应的主集合
+    assert retriever.calls[0]["collection"] == collection
+    assert {c["collection"] for c in retriever.calls} == {"faq", "product", "policy"}
     assert result.text.endswith("参考来源：《资料.txt》")
     assert result.source_references[0]["source_id"] == 7 and result.extras["fallback"] is False
-    assert [c["tool"] for c in ctx.tool_calls] == ["rag_search"]
+    assert [c["tool"] for c in ctx.tool_calls] == ["rag_search"] * 3
 
 
 async def test_chitchat_branch_generates_without_retrieval(db_session, world, llm, retriever):
@@ -116,7 +118,8 @@ async def test_business_and_unknown_intents_are_rejected_by_the_subgraph_itself(
 @pytest.mark.parametrize(("who", "scopes"), [("cust1", PUBLIC_ONLY), ("advisor1", ALL_SCOPES)])
 async def test_access_scopes_passed_to_retriever_follow_role(db_session, world, llm, retriever, who, scopes):
     await run_subgraph(world, db_session, who, "产品咨询")
-    assert len(retriever.calls) == 1
+    assert len(retriever.calls) == 3  # 主集合加两个备选集合并行择优
+    assert all(c["access_scopes"] == scopes for c in retriever.calls)
     assert retriever.calls[0]["access_scopes"] == scopes
     assert retriever.calls[0]["collection"] == "product"
 
@@ -136,7 +139,46 @@ async def test_below_threshold_does_not_call_llm_generate(db_session, world, llm
     _, result, ctx = await run_subgraph(world, db_session, "cust1", intent)
     assert result.text == FALLBACK_TEXT and result.extras == {"fallback": True, "sources": []}
     assert llm.main.generate_calls == [] and llm.backup.generate_calls == []
-    assert [c["status"] for c in ctx.tool_calls] == ["success"]
+    # 三个集合并行检索、按分数择优，都不中才真正兜底：全程不调 LLM，三次检索都有留痕
+    assert [c["status"] for c in ctx.tool_calls] == ["success", "success", "success"]
+    assert [c["tool"] for c in ctx.tool_calls] == ["rag_search"] * 3
+
+
+@pytest.mark.parametrize(
+    ("intent", "primary", "hit_collection"),
+    [("产品咨询", "product", "faq"), ("政策解读", "policy", "faq"), ("FAQ", "faq", "product")],
+)
+async def test_backup_collection_hit_answers_with_its_sources(
+    db_session, world, llm, retriever, intent, primary, hit_collection
+):
+    # 通用概念题常分错集合：主集合低于阈值、备选集合命中时，按命中集合的资料回答并引用其来源
+    retriever.result = RetrievalResult(hits=[], below_threshold=True)
+    retriever.results_by_collection[hit_collection] = RetrievalResult(
+        hits=[make_hit(collection=hit_collection, source="补充问答对.txt", source_id=6444)]
+    )
+    visited, result, ctx = await run_subgraph(world, db_session, "cust1", intent)
+    assert result.extras["fallback"] is False
+    assert result.text.endswith("参考来源：《补充问答对.txt》")
+    assert result.source_references[0]["source_id"] == 6444
+    assert len(llm.main.generate_calls) == 1
+    collections_tried = [c["collection"] for c in retriever.calls]
+    assert collections_tried[0] == primary and hit_collection in collections_tried[1:]
+
+
+async def test_higher_score_backup_wins_over_weak_primary_hit(db_session, world, llm, retriever):
+    # 验收题 76：政策解读分到 policy 召回双录/冷静期块（0.68）过阈值，
+    # 但 FAQ 集合里私募准入问答分数更高（0.89）——按分数择优应引用 FAQ 而不是答偏
+    retriever.result = RetrievalResult(hits=[], below_threshold=True)
+    retriever.results_by_collection["policy"] = RetrievalResult(
+        hits=[make_hit(collection="policy", source="个人投资者适当性管理指南.md", source_id=1, score=0.68)]
+    )
+    retriever.results_by_collection["faq"] = RetrievalResult(
+        hits=[make_hit(collection="faq", source="补充问答对.txt", source_id=6543, score=0.89)]
+    )
+    _, result, _ = await run_subgraph(world, db_session, "cust1", "政策解读", message="购买私募产品需要满足什么条件")
+    assert result.extras["fallback"] is False
+    assert result.source_references[0]["source_id"] == 6543
+    assert result.text.endswith("参考来源：《补充问答对.txt》")
 
 
 # -- 流式输出 -----------------------------------------------------------------------------

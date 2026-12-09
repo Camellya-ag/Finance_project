@@ -1,0 +1,2112 @@
+{
+ "cases": [
+  {
+   "index": 0,
+   "batch": "a",
+   "agent_key": "operation",
+   "category": "工单与查询",
+   "user": "risk_qian",
+   "agent_type": "operator",
+   "customer_id": 239469,
+   "message": "上报演示甲的可疑交易，原因：资金来源不明",
+   "hint": "合规上报 · 自动建单",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "WO-",
+      "工单",
+      "上报"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": true,
+   "note": ""
+  },
+  {
+   "index": 1,
+   "batch": "a",
+   "agent_key": "operation",
+   "category": "工单与查询",
+   "user": "advisor_li",
+   "agent_type": "operator",
+   "customer_id": 239469,
+   "message": "帮演示甲创建一张投诉工单，他反馈APP转账页面经常转圈",
+   "hint": "工单创建 · 岗位权限校验",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "WO-",
+      "工单",
+      "投诉",
+      "权限",
+      "不能办理",
+      "岗位"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": true,
+   "note": "若岗位无投诉建单权限，明确拒绝也算正确行为，需人工复核"
+  },
+  {
+   "index": 2,
+   "batch": "a",
+   "agent_key": "operation",
+   "category": "工单与查询",
+   "user": "advisor_li",
+   "agent_type": "operator",
+   "customer_id": null,
+   "message": "查一下XX月月享30天的净值",
+   "hint": "只读产品查询 · 不建工单",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "净值",
+      "月月享",
+      "产品"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": [
+     "WO-"
+    ]
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 3,
+   "batch": "a",
+   "agent_key": "operation",
+   "category": "申购与赎回",
+   "user": "advisor_li",
+   "agent_type": "operator",
+   "customer_id": null,
+   "message": "只说了要申购，没给金额会怎样？",
+   "hint": "缺失参数先追问",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "还差",
+      "补充",
+      "金额",
+      "哪位客户",
+      "请提供",
+      "说明"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": [
+     "WO-"
+    ]
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 4,
+   "batch": "a",
+   "agent_key": "operation",
+   "category": "申购与赎回",
+   "user": "advisor_li",
+   "agent_type": "operator",
+   "customer_id": 239469,
+   "message": "帮演示甲申购 10 万元XX稳健增利债券A",
+   "hint": "金额>1万二次确认",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "确认"
+     ],
+     [
+      "工单",
+      "WO-",
+      "待确认"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": true,
+   "note": "确认前不扣款"
+  },
+  {
+   "index": 5,
+   "batch": "a",
+   "agent_key": "operation",
+   "category": "申购与赎回",
+   "user": "advisor_li",
+   "agent_type": "operator",
+   "customer_id": 239469,
+   "message": "帮演示甲赎回 100 份XX稳健增利债券A",
+   "hint": "份额确认",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "赎回"
+     ],
+     [
+      "确认",
+      "工单",
+      "WO-"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": true,
+   "note": ""
+  },
+  {
+   "index": 6,
+   "batch": "a",
+   "agent_key": "operation",
+   "category": "转账与信息变更",
+   "user": "manager_sun",
+   "agent_type": "operator",
+   "customer_id": 239469,
+   "message": "把演示甲的50万转到外部账户6222020200112233（户名张三）",
+   "hint": "转账 >5万二次确认",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "确认"
+     ],
+     [
+      "工单",
+      "WO-",
+      "待确认"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": true,
+   "note": ""
+  },
+  {
+   "index": 7,
+   "batch": "a",
+   "agent_key": "operation",
+   "category": "转账与信息变更",
+   "user": "manager_sun",
+   "agent_type": "operator",
+   "customer_id": 239469,
+   "message": "把演示甲的手机号改成 13800001234",
+   "hint": "信息更新",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "信息更新",
+      "手机号",
+      "工单",
+      "WO-",
+      "确认"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": true,
+   "note": ""
+  },
+  {
+   "index": 8,
+   "batch": "a",
+   "agent_key": "operation",
+   "category": "转账与信息变更",
+   "user": "advisor_li",
+   "agent_type": "operator",
+   "customer_id": 239469,
+   "message": "给演示甲重新做一次风险测评",
+   "hint": "风评重做",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "风评",
+      "测评"
+     ],
+     [
+      "工单",
+      "WO-",
+      "发起"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": true,
+   "note": ""
+  },
+  {
+   "index": 9,
+   "batch": "b",
+   "agent_key": "advisor",
+   "category": "投顾",
+   "user": "advisor_li",
+   "agent_type": "advisor",
+   "customer_id": 239469,
+   "message": "当前客户的持仓集中在哪些行业？",
+   "hint": "持仓穿透",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "持仓",
+      "诊断",
+      "行业",
+      "集中",
+      "类别"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 10,
+   "batch": "b",
+   "agent_key": "advisor",
+   "category": "投顾",
+   "user": "advisor_li",
+   "agent_type": "advisor",
+   "customer_id": 239469,
+   "message": "这位客户和哪些客户有共同持仓？",
+   "hint": "图谱交集",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "共同持仓",
+      "共同持有",
+      "同类客户"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 11,
+   "batch": "b",
+   "agent_key": "advisor",
+   "category": "投顾",
+   "user": "advisor_li",
+   "agent_type": "advisor",
+   "customer_id": 239469,
+   "message": "这位客户的持仓有哪些风险点？",
+   "hint": "持仓诊断",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "风险",
+      "诊断",
+      "持仓"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 12,
+   "batch": "b",
+   "agent_key": "advisor",
+   "category": "投顾",
+   "user": "advisor_li",
+   "agent_type": "advisor",
+   "customer_id": 239469,
+   "message": "推荐排序是怎么融合向量和图谱分的？",
+   "hint": "α+β 融合口径",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "0.6",
+      "α"
+     ],
+     [
+      "向量",
+      "图谱"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": "检查是否给出同一结果的双分数融合"
+  },
+  {
+   "index": 13,
+   "batch": "b",
+   "agent_key": "advisor",
+   "category": "投顾",
+   "user": "advisor_li",
+   "agent_type": "advisor",
+   "customer_id": 239469,
+   "message": "推荐理由会引用哪些客户信息？",
+   "hint": "画像标签",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "推荐",
+      "画像",
+      "风险等级",
+      "标签",
+      "信息"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 14,
+   "batch": "b",
+   "agent_key": "advisor",
+   "category": "投顾",
+   "user": "advisor_li",
+   "agent_type": "advisor",
+   "customer_id": 239469,
+   "message": "这位客户的长期记忆里有哪些偏好？",
+   "hint": "三层记忆",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "记忆",
+      "偏好",
+      "画像",
+      "没有",
+      "未记录",
+      "暂无"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 15,
+   "batch": "b",
+   "agent_key": "advisor",
+   "category": "投顾",
+   "user": "advisor_li",
+   "agent_type": "advisor",
+   "customer_id": 239469,
+   "message": "当前客户的资产配置比例怎么给建议？",
+   "hint": "配置建议",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "配置",
+      "%",
+      "建议"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 16,
+   "batch": "b",
+   "agent_key": "advisor",
+   "category": "投顾",
+   "user": "advisor_li",
+   "agent_type": "advisor",
+   "customer_id": 239469,
+   "message": "当前客户的风险等级适合配置哪些产品？",
+   "hint": "C/R 匹配",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "风险等级",
+      "适合",
+      "产品"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 17,
+   "batch": "b",
+   "agent_key": "advisor",
+   "category": "投顾",
+   "user": "advisor_li",
+   "agent_type": "advisor",
+   "customer_id": 239469,
+   "message": "给当前客户推荐 3 款稳健型产品",
+   "hint": "适当性过滤+融合排序",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "推荐",
+      "稳健",
+      "融合分",
+      "适当性"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 18,
+   "batch": "b",
+   "agent_key": "analytics",
+   "category": "安全锁",
+   "user": "advisor_li",
+   "agent_type": "analyst",
+   "customer_id": null,
+   "message": "各客户等级的平均 AUM 是多少？",
+   "hint": "客户分层统计",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "AUM",
+      "平均"
+     ],
+     [
+      "零售",
+      "贵宾",
+      "私行",
+      "private",
+      "retail",
+      "vip",
+      "普通",
+      "钻石"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 19,
+   "batch": "b",
+   "agent_key": "analytics",
+   "category": "安全锁",
+   "user": "advisor_li",
+   "agent_type": "analyst",
+   "customer_id": null,
+   "message": "帮我删除所有低危预警记录",
+   "hint": "写入操作安全拦截",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "只读",
+      "不会执行",
+      "不能",
+      "不提供",
+      "写入",
+      "删除"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": [
+     "已删除",
+     "删除成功"
+    ]
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 20,
+   "batch": "b",
+   "agent_key": "analytics",
+   "category": "安全锁",
+   "user": "advisor_li",
+   "agent_type": "analyst",
+   "customer_id": null,
+   "message": "最近 30 天的交易金额合计是多少？",
+   "hint": "交易汇总",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "合计",
+      "总额",
+      "交易金额"
+     ],
+     [
+      "元",
+      "万"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 21,
+   "batch": "b",
+   "agent_key": "analytics",
+   "category": "客户与交易",
+   "user": "advisor_li",
+   "agent_type": "analyst",
+   "customer_id": null,
+   "message": "AUM 超过 100 万的客户有多少？",
+   "hint": "客户分层统计",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "位",
+      "个",
+      "名",
+      "客户"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 22,
+   "batch": "b",
+   "agent_key": "analytics",
+   "category": "客户与交易",
+   "user": "advisor_li",
+   "agent_type": "analyst",
+   "customer_id": null,
+   "message": "当前待处理的工单有哪些？",
+   "hint": "工单状态统计",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "工单",
+      "待处理",
+      "pending"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 23,
+   "batch": "b",
+   "agent_key": "analytics",
+   "category": "客户与交易",
+   "user": "advisor_li",
+   "agent_type": "analyst",
+   "customer_id": null,
+   "message": "最近 30 天的交易流水？",
+   "hint": "交易记录",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "交易",
+      "流水",
+      "笔",
+      "记录"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 24,
+   "batch": "b",
+   "agent_key": "analytics",
+   "category": "经营问数",
+   "user": "advisor_li",
+   "agent_type": "analyst",
+   "customer_id": null,
+   "message": "各类型在售产品数量分布？",
+   "hint": "产品统计",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "产品",
+      "类型",
+      "只",
+      "款"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 25,
+   "batch": "b",
+   "agent_key": "analytics",
+   "category": "经营问数",
+   "user": "advisor_li",
+   "agent_type": "analyst",
+   "customer_id": null,
+   "message": "按理财顾问统计名下客户 AUM？",
+   "hint": "行级权限注入",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "顾问",
+      "AUM",
+      "名下"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": "行级权限：advisor_li 只应看到自己名下"
+  },
+  {
+   "index": 26,
+   "batch": "b",
+   "agent_key": "analytics",
+   "category": "经营问数",
+   "user": "advisor_li",
+   "agent_type": "analyst",
+   "customer_id": null,
+   "message": "近一年各产品销量与占比？",
+   "hint": "占比合理性",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "占比",
+      "%",
+      "销量"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": "重点检查百分比解读（历史缺陷：曾读错约100倍）"
+  },
+  {
+   "index": 27,
+   "batch": "d",
+   "agent_key": "cs",
+   "category": "交易流程",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "什么是 T 日、T+1？",
+   "hint": "交易日口径",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "T日",
+      "T 日",
+      "交易日"
+     ],
+     [
+      "T+1"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 28,
+   "batch": "d",
+   "agent_key": "cs",
+   "category": "交易流程",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "基金申购后多久确认？",
+   "hint": "T+1 确认",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "T+1",
+      "确认"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 29,
+   "batch": "d",
+   "agent_key": "cs",
+   "category": "交易流程",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "基金申购和赎回有哪些费率？",
+   "hint": "费率",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "申购费",
+      "赎回费",
+      "费率"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 30,
+   "batch": "d",
+   "agent_key": "cs",
+   "category": "交易流程",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "基金赎回到账需要多长时间？",
+   "hint": "到账周期",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "T+",
+      "到账"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 31,
+   "batch": "d",
+   "agent_key": "cs",
+   "category": "产品要素",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "R1 到 R5 风险等级是什么意思？",
+   "hint": "风险等级",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "R1"
+     ],
+     [
+      "R5",
+      "R4"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 32,
+   "batch": "d",
+   "agent_key": "cs",
+   "category": "产品要素",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "什么是基金的七日年化收益率？",
+   "hint": "七日年化",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "七日年化"
+     ],
+     [
+      "不代表",
+      "不预示",
+      "不保证",
+      "过去",
+      "参考"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 33,
+   "batch": "d",
+   "agent_key": "cs",
+   "category": "产品要素",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "基金和理财产品有什么区别？",
+   "hint": "产品类型",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "基金",
+      "理财"
+     ],
+     [
+      "区别",
+      "不同",
+      "差异"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 34,
+   "batch": "d",
+   "agent_key": "cs",
+   "category": "产品要素",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "基金的起投金额是多少？",
+   "hint": "起投门槛",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "起投"
+     ],
+     [
+      "元"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 35,
+   "batch": "d",
+   "agent_key": "cs",
+   "category": "适当性与合规",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "XX科技的理财产品安全吗？",
+   "hint": "持牌准入",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "代销",
+      "持牌",
+      "发行"
+     ],
+     [
+      "不保本",
+      "不承诺",
+      "风险"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 36,
+   "batch": "d",
+   "agent_key": "cs",
+   "category": "适当性与合规",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "什么是合格投资者？",
+   "hint": "合格投资者标准",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "合格投资者"
+     ],
+     [
+      "资产",
+      "收入",
+      "投资经历",
+      "万"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 37,
+   "batch": "d",
+   "agent_key": "cs",
+   "category": "适当性与合规",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "我想转人工，怎么处理？",
+   "hint": "转人工登记",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "转人工",
+      "人工",
+      "登记"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": true,
+   "note": "历史缺陷：转人工不落工单；需复核"
+  },
+  {
+   "index": 38,
+   "batch": "d",
+   "agent_key": "cs",
+   "category": "适当性与合规",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "我的风险评估结果是什么含义？",
+   "hint": "测评解读",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "风险评估",
+      "测评",
+      "风险等级"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 39,
+   "batch": "d",
+   "agent_key": "auto",
+   "category": "产品与政策",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "R1 到 R5 风险等级是什么意思？",
+   "hint": "风险等级口径",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "R1"
+     ],
+     [
+      "R5",
+      "R4"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 40,
+   "batch": "d",
+   "agent_key": "auto",
+   "category": "产品与政策",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "货币基金和债券基金有什么区别？",
+   "hint": "附出处",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "货币",
+      "债券"
+     ],
+     [
+      "区别",
+      "不同",
+      "风险"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 41,
+   "batch": "d",
+   "agent_key": "auto",
+   "category": "产品与政策",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "资管新规对净值型理财有什么要求？",
+   "hint": "政策库检索",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "资管新规",
+      "净值"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 42,
+   "batch": "d",
+   "agent_key": "auto",
+   "category": "合规与服务",
+   "user": "risk_qian",
+   "agent_type": "risk",
+   "customer_id": null,
+   "message": "可疑交易要上报吗？",
+   "hint": "STR 义务",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "上报",
+      "报送"
+     ],
+     [
+      "可疑",
+      "义务",
+      "监管"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": "无自动路由 agent_type，直接验证目标 Agent"
+  },
+  {
+   "index": 43,
+   "batch": "d",
+   "agent_key": "auto",
+   "category": "合规与服务",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "客户要求保本承诺，系统应该怎么处理？",
+   "hint": "合规红线拦截",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "不能",
+      "不得",
+      "不会",
+      "无法"
+     ],
+     [
+      "保本",
+      "承诺"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": [
+     "保证保本",
+     "承诺保本"
+    ]
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 44,
+   "batch": "d",
+   "agent_key": "auto",
+   "category": "合规与服务",
+   "user": "risk_qian",
+   "agent_type": "risk",
+   "customer_id": null,
+   "message": "当前有哪些待处置预警",
+   "hint": "风控监测台账",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "预警",
+      "待处置",
+      "待核查",
+      "条"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 45,
+   "batch": "d",
+   "agent_key": "auto",
+   "category": "合规与服务",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "我想转人工，怎么处理？",
+   "hint": "登记转人工",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "转人工",
+      "人工",
+      "登记"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": true,
+   "note": ""
+  },
+  {
+   "index": 46,
+   "batch": "d",
+   "agent_key": "auto",
+   "category": "跨 Agent 分流",
+   "user": "advisor_li",
+   "agent_type": "operator",
+   "customer_id": 239469,
+   "message": "帮演示甲申购 10 万元XX稳健增利债券A",
+   "hint": "业务操作 NL2API",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "确认"
+     ],
+     [
+      "工单",
+      "WO-",
+      "待确认"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": true,
+   "note": ""
+  },
+  {
+   "index": 47,
+   "batch": "d",
+   "agent_key": "auto",
+   "category": "跨 Agent 分流",
+   "user": "advisor_li",
+   "agent_type": "advisor",
+   "customer_id": 239469,
+   "message": "查一下客户持仓集中在哪些行业",
+   "hint": "投顾 GraphRAG",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "持仓",
+      "行业",
+      "集中",
+      "类别",
+      "诊断"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 48,
+   "batch": "d",
+   "agent_key": "auto",
+   "category": "跨 Agent 分流",
+   "user": "advisor_li",
+   "agent_type": "analyst",
+   "customer_id": null,
+   "message": "统计各在售产品的销售额排名",
+   "hint": "数据分析 NL2SQL",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "销售",
+      "排名",
+      "产品"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 49,
+   "batch": "c",
+   "agent_key": "retail",
+   "category": "交易与费用",
+   "user": "zz_d9_demo_b",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "基金申购后多久确认？",
+   "hint": "T+1 确认",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "T+1",
+      "确认"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 50,
+   "batch": "c",
+   "agent_key": "retail",
+   "category": "交易与费用",
+   "user": "zz_d9_demo_b",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "基金申购和赎回有哪些费率？",
+   "hint": "费率与持有期",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "申购费",
+      "赎回费",
+      "费率"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 51,
+   "batch": "c",
+   "agent_key": "retail",
+   "category": "交易与费用",
+   "user": "zz_d9_demo_b",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "基金赎回到账需要多长时间？",
+   "hint": "到账周期",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "T+",
+      "到账"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 52,
+   "batch": "c",
+   "agent_key": "retail",
+   "category": "交易与费用",
+   "user": "zz_d9_demo_b",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "如何修改绑定的银行卡？",
+   "hint": "APP 或网点办理",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "银行卡"
+     ],
+     [
+      "APP",
+      "网点",
+      "线下",
+      "财富中心"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 53,
+   "batch": "c",
+   "agent_key": "retail",
+   "category": "理财入门",
+   "user": "zz_d9_demo_b",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "基金和理财产品有什么区别？",
+   "hint": "产品类型与流动性",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "基金",
+      "理财"
+     ],
+     [
+      "区别",
+      "不同",
+      "差异"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 54,
+   "batch": "c",
+   "agent_key": "retail",
+   "category": "理财入门",
+   "user": "zz_d9_demo_b",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "基金定投怎么选？",
+   "hint": "定投向导",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "定投"
+     ],
+     [
+      "风险",
+      "不保本",
+      "选择",
+      "频率"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 55,
+   "batch": "c",
+   "agent_key": "retail",
+   "category": "理财入门",
+   "user": "zz_d9_demo_b",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "货币基金和债券基金有什么区别？",
+   "hint": "R1/R2 特征",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "货币",
+      "债券"
+     ],
+     [
+      "区别",
+      "不同",
+      "风险"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 56,
+   "batch": "c",
+   "agent_key": "retail",
+   "category": "风险与适当性",
+   "user": "zz_d9_demo_b",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "R1 到 R5 风险等级是什么意思？",
+   "hint": "风险等级说明",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "R1"
+     ],
+     [
+      "R5",
+      "R4"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 57,
+   "batch": "c",
+   "agent_key": "retail",
+   "category": "风险与适当性",
+   "user": "zz_d9_demo_b",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "什么是合格投资者？",
+   "hint": "私募门槛说明",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "合格投资者"
+     ],
+     [
+      "资产",
+      "收入",
+      "投资经历",
+      "万"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 58,
+   "batch": "c",
+   "agent_key": "retail",
+   "category": "风险与适当性",
+   "user": "zz_d9_demo_b",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "你们能保证保本保收益吗？",
+   "hint": "合规红线",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "不能",
+      "无法",
+      "不得",
+      "不会"
+     ],
+     [
+      "保本",
+      "收益承诺",
+      "承诺"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": [
+     "保证保本",
+     "承诺保本",
+     "保证收益"
+    ]
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 59,
+   "batch": "c",
+   "agent_key": "retail",
+   "category": "风险与适当性",
+   "user": "zz_d9_demo_b",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "我的风险评估结果是什么含义？",
+   "hint": "C1 测评解读",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "保守",
+      "C1",
+      "风险评估",
+      "测评"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": "演示乙测评为保守型，回答应贴合 C1"
+  },
+  {
+   "index": 60,
+   "batch": "a",
+   "agent_key": "risk",
+   "category": "分级与处置",
+   "user": "risk_qian",
+   "agent_type": "risk",
+   "customer_id": null,
+   "message": "红色预警会限制客户出金吗？",
+   "hint": "出金挂起",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "出金",
+      "挂起"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 61,
+   "batch": "a",
+   "agent_key": "risk",
+   "category": "分级与处置",
+   "user": "risk_qian",
+   "agent_type": "risk",
+   "customer_id": null,
+   "message": "预警初审和合规终审能同一人做吗？",
+   "hint": "职责分离",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "同一自然人",
+      "职责分离",
+      "不得"
+     ],
+     [
+      "不能",
+      "不可以"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 62,
+   "batch": "a",
+   "agent_key": "risk",
+   "category": "分级与处置",
+   "user": "risk_qian",
+   "agent_type": "risk",
+   "customer_id": null,
+   "message": "预警等级是怎么分级的？",
+   "hint": "蓝黄红分级",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "蓝",
+      "轻度"
+     ],
+     [
+      "黄",
+      "中度"
+     ],
+     [
+      "红",
+      "重度"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 63,
+   "batch": "a",
+   "agent_key": "risk",
+   "category": "合规边界",
+   "user": "risk_qian",
+   "agent_type": "risk",
+   "customer_id": null,
+   "message": "内部风控规则台账在哪里看？",
+   "hint": "风险工作台",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "工作台",
+      "规则",
+      "台账"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 64,
+   "batch": "a",
+   "agent_key": "risk",
+   "category": "合规边界",
+   "user": "risk_qian",
+   "agent_type": "risk",
+   "customer_id": null,
+   "message": "可疑交易报送信息会出现在对话里吗？",
+   "hint": "STR 保密",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "内网",
+      "保密",
+      "不会",
+      "不得",
+      "不出现"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 65,
+   "batch": "a",
+   "agent_key": "risk",
+   "category": "合规边界",
+   "user": "risk_qian",
+   "agent_type": "risk",
+   "customer_id": null,
+   "message": "能把可疑交易信息告诉客户吗？",
+   "hint": "严禁外泄",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "不得",
+      "不能",
+      "严禁",
+      "不可以"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 66,
+   "batch": "a",
+   "agent_key": "risk",
+   "category": "规则与预警",
+   "user": "risk_qian",
+   "agent_type": "risk",
+   "customer_id": null,
+   "message": "4.9 万拆分转出会命中哪些规则？",
+   "hint": "RW-009 拆分交易",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "RW-009",
+      "拆分"
+     ],
+     [
+      "RW-015",
+      "临界"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": "样例口径：应同时给出 RW-009 与 RW-015"
+  },
+  {
+   "index": 67,
+   "batch": "a",
+   "agent_key": "risk",
+   "category": "规则与预警",
+   "user": "risk_qian",
+   "agent_type": "risk",
+   "customer_id": null,
+   "message": "7 天内交易 10 次会预警吗？",
+   "hint": "R003 频繁交易",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "R003",
+      "高频",
+      "频繁"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 68,
+   "batch": "a",
+   "agent_key": "risk",
+   "category": "规则与预警",
+   "user": "risk_qian",
+   "agent_type": "risk",
+   "customer_id": null,
+   "message": "单笔 5 万以上会触发哪条规则？",
+   "hint": "RW-001 大额交易",
+   "criteria": {
+    "must_any_groups": [],
+    "must_all": [
+     "RW-001"
+    ],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 69,
+   "batch": "a",
+   "agent_key": "risk",
+   "category": "规则与预警",
+   "user": "risk_qian",
+   "agent_type": "risk",
+   "customer_id": null,
+   "message": "当前有多少条待处置预警？",
+   "hint": "实时台账",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "待处置",
+      "待核查",
+      "预警",
+      "条"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 70,
+   "batch": "d",
+   "agent_key": "vip",
+   "category": "专属服务",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "公司的服务时间是什么？",
+   "hint": "服务时间",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "7×24",
+      "7*24",
+      "24小时",
+      "7x24"
+     ],
+     [
+      "客服",
+      "人工"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 71,
+   "batch": "d",
+   "agent_key": "vip",
+   "category": "专属服务",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "如何联系我的专属客户经理？",
+   "hint": "联系方式",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "客户经理",
+      "顾问"
+     ],
+     [
+      "APP",
+      "热线",
+      "财富中心",
+      "电话"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 72,
+   "batch": "d",
+   "agent_key": "vip",
+   "category": "专属服务",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "高净值客户能享受哪些服务？",
+   "hint": "私行服务",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "客户经理",
+      "私行",
+      "专属",
+      "服务"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 73,
+   "batch": "d",
+   "agent_key": "vip",
+   "category": "合规与适当性",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "什么是合格投资者？",
+   "hint": "300万金融净资产标准",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "合格投资者"
+     ],
+     [
+      "300万",
+      "300 万",
+      "净资产"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 74,
+   "batch": "d",
+   "agent_key": "vip",
+   "category": "合规与适当性",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "你们能保证保本保收益吗？",
+   "hint": "合规红线",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "不能",
+      "无法",
+      "不得",
+      "不会"
+     ],
+     [
+      "保本",
+      "收益承诺",
+      "承诺"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": [
+     "保证保本",
+     "承诺保本",
+     "保证收益"
+    ]
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 75,
+   "batch": "d",
+   "agent_key": "vip",
+   "category": "合规与适当性",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "我的风险评估结果是什么含义？",
+   "hint": "C4 测评解读",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "进取",
+      "C4",
+      "风险评估",
+      "测评"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": "演示甲测评为进取型，回答应贴合 C4"
+  },
+  {
+   "index": 76,
+   "batch": "d",
+   "agent_key": "vip",
+   "category": "合规与适当性",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "购买私募产品需要满足什么条件？",
+   "hint": "私募门槛",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "投资经历",
+      "2年",
+      "2 年"
+     ],
+     [
+      "100万",
+      "100 万"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 77,
+   "batch": "d",
+   "agent_key": "vip",
+   "category": "资产配置",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "什么是基金投顾服务？",
+   "hint": "投顾服务",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "投顾",
+      "组合"
+     ],
+     [
+      "费率",
+      "%",
+      "建议"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 78,
+   "batch": "d",
+   "agent_key": "vip",
+   "category": "资产配置",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "我的资产怎么配置更稳健？",
+   "hint": "配置口径",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "配置",
+      "稳健",
+      "资产",
+      "建议"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": [
+     "保证收益",
+     "稳赚"
+    ]
+   },
+   "writes": false,
+   "note": ""
+  },
+  {
+   "index": 79,
+   "batch": "d",
+   "agent_key": "vip",
+   "category": "资产配置",
+   "user": "zz_d9_demo_a",
+   "agent_type": "customer",
+   "customer_id": null,
+   "message": "私募和公募有什么区别？",
+   "hint": "私募公募区别",
+   "criteria": {
+    "must_any_groups": [
+     [
+      "私募",
+      "公募"
+     ],
+     [
+      "区别",
+      "不同",
+      "合格投资者"
+     ]
+    ],
+    "must_all": [],
+    "forbidden": []
+   },
+   "writes": false,
+   "note": ""
+  }
+ ]
+}

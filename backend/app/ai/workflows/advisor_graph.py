@@ -4,6 +4,7 @@
 请求级授权（policy.authorize，含请求里 customer_id 的对象级判定）都已由骨架完成。节点与条件边：
 
     START ─┬─ 对比分析 ──────────────────────────────→ compare ──┐
+           ├─ 机制解释 ──→ mechanism ──→ END（直接产出回复，不走 generate）
            ├─ 产品推荐 / 持仓分析 / 资产配置 → resolve_customer ─┤
            └─ 其他意图 → reject（ForbiddenError，失败即关闭）    │
     resolve_customer ─┬─ 缺客户或同名 → END（直接提示）           │
@@ -28,6 +29,8 @@
 
 from __future__ import annotations
 
+import logging
+import re
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -41,13 +44,21 @@ from sqlalchemy import func, select
 
 from app.ai.agents.base import AgentContext, HandlerResult, history_as_messages
 from app.ai.prompts import advisor as prompts
-from app.ai.tools.graph_tools import GraphCustomerHoldingsTool, GraphIndustryDistributionTool
+from app.ai.tools.base import ToolRequest
+from app.ai.tools.graph_tools import (
+    GraphCustomerHoldingsTool,
+    GraphIndustryDistributionTool,
+    GraphQueryTool,
+    graph_unavailable,
+)
 from app.ai.tools.langchain_adapter import as_structured_tool
 from app.ai.workflows.base_graph import AgentGraphState, AgentRun
 from app.core.exceptions import BusinessError, ForbiddenError
+from app.core.security.policy import CustomerResource, authorize
 from app.model.entities import FinCustomerProfile, FinHoldings, FinProduct, SysUser
 from app.service.graph_rag import (
     GRAPH_UNAVAILABLE_NOTICE,
+    GRAPH_VIEW_PERMISSION,
     CustomerEntity,
     Entities,
     GraphRAG,
@@ -55,7 +66,7 @@ from app.service.graph_rag import (
     recognize_entities,
 )
 from app.service.ranking import get_weights
-from app.service.recommendation import GRAPH_DEGRADED_NOTE, recommend
+from app.service.recommendation import GRAPH_DEGRADED_NOTE, preferred_levels_from_text, recommend
 from app.service.suitability import today_bj
 
 if TYPE_CHECKING:
@@ -67,6 +78,7 @@ if TYPE_CHECKING:
 AGENT_NAME = "advisor"
 HISTORY_MESSAGES = 4  # 分类与生成都带最近 4 条上文
 INTENTS = ("产品推荐", "持仓分析", "资产配置", "对比分析")  # FR-407 的 4 类
+INTENT_MECHANISM = "机制解释"  # 验收修复 2026-12-09：系统机制问答（检索融合、推荐依据、记忆）
 _NEEDS_CUSTOMER = {"产品推荐": "recommend", "持仓分析": "holdings", "资产配置": "allocation"}
 
 DIST_TOOL = "graph_industry_distribution"
@@ -74,11 +86,15 @@ HOLDINGS_TOOL = "graph_customer_holdings"
 _TOOL_OK = ("success", "degraded")
 _TOOL_DOWN = ("error", "timeout")
 
+# 机制解释里"记忆类"问题的判定词（命中才追加查真实长期记忆）
+_MEMORY_KEYWORDS = ("记忆", "记得", "偏好", "上次", "之前说过", "记过")
+
 SUGGESTIONS = {
     "产品推荐": ["帮我分析一下该客户的持仓", "该客户的资产配置比例怎么建议？"],
     "持仓分析": ["该客户适合推荐什么产品？", "该客户的资产配置比例怎么建议？"],
     "资产配置": ["该客户适合推荐什么产品？", "该客户的持仓集中在哪些行业？"],
     "对比分析": ["某基金经理还管理哪些产品？", "两位客户有什么共同持仓？"],
+    "机制解释": ["你推荐产品时参考了客户哪些信息？", "你还记得这位客户之前说过的偏好吗？"],
 }
 
 
@@ -222,10 +238,12 @@ def holdings_tools(ctx: AgentContext, customer_id: int) -> dict[str, StructuredT
 # ---------------------------------------------------------------------------
 # 节点
 # ---------------------------------------------------------------------------
-def route_entry(state: AdvisorState) -> Literal["resolve_customer", "compare", "reject"]:
+def route_entry(state: AdvisorState) -> Literal["resolve_customer", "compare", "mechanism", "reject"]:
     name = state["intent"].name
     if name == "对比分析":
         return "compare"
+    if name == INTENT_MECHANISM:
+        return "mechanism"
     if name in _NEEDS_CUSTOMER:
         return "resolve_customer"
     return "reject"
@@ -267,7 +285,10 @@ async def recommend_node(state: AdvisorState, runtime: Runtime[AgentRun]) -> dic
     cid = state["customer_id"]
     extras: dict[str, Any] = {"recommendations": [], "reasoning": "", "risk_alert_notice": None}
     try:
-        rec = await recommend(ctx.db, cid, client=_graph_client(ctx), trace_id=ctx.request.trace_id)
+        rec = await recommend(
+            ctx.db, cid, client=_graph_client(ctx), trace_id=ctx.request.trace_id,
+            preferred_levels=preferred_levels_from_text(ctx.message),
+        )
     except BusinessError as exc:
         # 1005：风评过期、缺失、年龄熔断等，不出推荐（FR-209）。原因码放进返回体，便于前端展示
         reason = exc.data.get("reason_code") if isinstance(exc.data, dict) else None
@@ -469,14 +490,56 @@ async def compare_node(state: AdvisorState, runtime: Runtime[AgentRun]) -> dict[
         trace_id=ctx.request.trace_id,
     )
     entities: Entities = result.entities
+    # 指代解析（验收修复 2026-12-09，题 10）："这位客户和哪些客户有共同持仓"这类问题没有点名，
+    # 而请求里带了 customer_id（骨架已授权）。此时"这位/该/当前客户"就是请求指定的客户，
+    # 补进实体后重新取证，否则实体为空直接答"没有识别到"属于答非所问。
+    deictic = re.search(r"(这位|该|此|当前|这个)客户", ctx.message)
+    if req_cid is not None and deictic and req_cid not in {c.id for c in entities.customers}:
+        name = await ctx.db.scalar(select(SysUser.real_name).where(SysUser.id == req_cid))
+        entities.customers.insert(0, CustomerEntity(req_cid, name or f"客户{req_cid}"))
+        result = await rag.retrieve_for_entities(ctx.message, result, trace_id=ctx.request.trace_id)
     # 请求里指定了客户（骨架已授权）、问题里又点了另一位（已逐个授权）：两人一起对比（共同持仓）
-    if req_cid is not None and len(entities.customers) == 1 and entities.customers[0].id != req_cid:
+    elif req_cid is not None and len(entities.customers) == 1 and entities.customers[0].id != req_cid:
         name = await ctx.db.scalar(select(SysUser.real_name).where(SysUser.id == req_cid))
         entities.customers.insert(0, CustomerEntity(req_cid, name or f"客户{req_cid}"))
         result = await rag.retrieve_for_entities(ctx.message, result, trace_id=ctx.request.trace_id)
     ctx.tool_calls.extend(result.tool_calls)
     for reason in result.degraded:
         ctx.add_degraded(reason)
+    co_holder_evidence: list[str] = []
+    co_holder_names: list[str] = []
+    # "和哪些客户有共同持仓"是单客户对多人的图谱交集问题：查出共同持仓的对方客户，
+    # 逐个过对象级授权（不在名下的不出现，不泄露任何信息），姓名从 MySQL 取（图谱里已脱敏）。
+    co_holder_intent = re.search(r"(哪些客户|谁|还有谁)", ctx.message) and re.search(r"共同(持仓|持有)", ctx.message)
+    if co_holder_intent and len(entities.customers) == 1:
+        target = entities.customers[0]
+        tool = GraphQueryTool(_graph_client(ctx))
+        resp = await tool.run(
+            ToolRequest(tool.name, {"query": "co_holders", "customer_id": target.id},
+                        caller_agent=AGENT_NAME, trace_id=ctx.request.trace_id)
+        )
+        ctx.tool_calls.append(resp.to_call_record(tool.name))
+        rows = resp.result if resp.ok and resp.result else []
+        # 图库不可用（连不上、超时）时不能当成"没有共同持仓"，降级说明交给统一 notice
+        graph_down = graph_unavailable(resp) or "neo4j" in result.degraded
+        visible: list[tuple[str, list[str]]] = []
+        for row in rows:
+            try:
+                await authorize(ctx.principal, GRAPH_VIEW_PERMISSION, CustomerResource(row["customer_id"]),
+                                AGENT_NAME, db=ctx.db)
+            except ForbiddenError:
+                continue
+            holder_name = await ctx.db.scalar(select(SysUser.real_name).where(SysUser.id == row["customer_id"]))
+            if holder_name:
+                visible.append((holder_name, list(row["products"])))
+                co_holder_names.append(holder_name)
+        if visible:
+            co_holder_evidence.append(
+                f"与{target.name}有共同持仓的客户（均在你名下）："
+                + "；".join(f"{n}，共同持有{'、'.join(ps)}" for n, ps in visible)
+            )
+        elif not graph_down:
+            co_holder_evidence.append(f"在你名下的客户中，没有其他客户与{target.name}存在共同持仓。")
     if entities.ambiguous:
         name = next(iter(entities.ambiguous))
         return {"result": HandlerResult(text=prompts.AMBIGUOUS_TEXT.format(name=name))}
@@ -497,9 +560,15 @@ async def compare_node(state: AdvisorState, runtime: Runtime[AgentRun]) -> dict[
         "vector_hits": result.vector_hits,
         "fusion_evidence": [e.ref for e in result.evidence if e.source == "vector"],
     }
-    names = sorted({c.name for c in entities.customers if len(c.name) >= 2} | set(await customer_names(ctx)))
+    # 共同持仓对方客户的姓名同样脱敏（架构 4.10），换占位符后还原由 masker 统一处理
+    names = sorted(
+        {c.name for c in entities.customers if len(c.name) >= 2} | set(await customer_names(ctx)) | set(co_holder_names)
+    )
+    evidence_text = format_evidence(result.evidence) or "（没有查到相关证据）"
+    if co_holder_evidence:
+        evidence_text = "共同持仓交集：\n" + "\n".join(co_holder_evidence) + "\n\n" + evidence_text
     prompt_vars = {  # 系统提示词里的 {question} 由 generate 统一填本轮问题
-        "evidence": format_evidence(result.evidence) or "（没有查到相关证据）",
+        "evidence": evidence_text,
         "notice": result.notice or "无",
     }
     return {"answer": AnswerDraft("对比分析", prompt_vars, names, extras, refs)}
@@ -507,6 +576,72 @@ async def compare_node(state: AdvisorState, runtime: Runtime[AgentRun]) -> dict[
 
 def route_after_facts(state: AdvisorState) -> Literal["generate", "done"]:
     return "done" if state.get("result") is not None else "generate"
+
+
+# ---------------------------------------------------------------------------
+# 机制解释（验收修复 2026-12-09，FAQ 题 12/13/14）：机制台账 + RAG 检索 + 真实长期记忆。
+# 核心口径来自 prompts.MECHANISM_LEDGER（以代码实现为准），LLM 只组织语言，不编造。
+# 记忆类问题查真实长期记忆（recall 节点已召回并重排，这里直接引用 ctx.memory_block）。
+# ---------------------------------------------------------------------------
+async def mechanism_node(state: AdvisorState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    ctx = runtime.context.ctx
+    from app.ai.rag.retrieval.langchain_retriever import KnowledgeRetriever
+
+    question = ctx.message
+    memory_text = ""
+    if any(keyword in question for keyword in _MEMORY_KEYWORDS):
+        customer_id = ctx.request.customer_id or ctx.principal.customer_id
+        if customer_id is None:
+            return {"result": HandlerResult(text=prompts.MECHANISM_NEED_CUSTOMER_TEXT)}
+        # 记忆已于 recall 节点召回（含场景重排）；这里如实引用，无记忆则传空串由提示词声明
+        memory_text = ctx.memory_block or ""
+
+    references = ""
+    refs: list[dict[str, Any]] = []
+    try:
+        retriever = KnowledgeRetriever(collection="product", access_scopes=frozenset({"公开", "内部"}), top_k=3)
+        docs, result = await retriever.asearch(question)
+        ctx.tool_calls.append(
+            {"tool": "rag_search", "status": "success" if docs else "empty",
+             "execution_time_ms": result.elapsed_ms if result else 0}
+        )
+        if docs:
+            references = "\n\n".join(
+                f"[{i}] 来源《{d.metadata['source']}》 {d.metadata['title']}\n{d.page_content[:500]}"
+                for i, d in enumerate(docs, 1)
+            )
+            refs = [
+                {"source": d.metadata["source"], "title": d.metadata["title"], "score": d.metadata.get("score")}
+                for d in docs
+            ]
+        if (not docs) and result is not None and result.degraded:
+            for reason in result.degraded:
+                ctx.add_degraded(reason)
+    except Exception:  # noqa: BLE001 - 检索失败不阻断：机制台账是唯一事实来源，降级继续
+        logging.getLogger("app.agent.advisor").warning("投顾机制解释检索失败，仅用机制台账回答", exc_info=True)
+        ctx.add_degraded("rag")
+
+    names = await customer_names(ctx)
+    variables = {
+        "ledger": prompts.MECHANISM_LEDGER,
+        "references": references or "（本次检索未命中参考资料，按机制台账作答）",
+        "memory": memory_text or "（暂无该客户的记忆记录）",
+        "history": history(ctx),
+        "question": question,
+    }
+    chain = prompts.MECHANISM_PROMPT | ctx.llm.chat_model(masker=ctx.masker, customer_names=names)
+    common = {"source_references": refs, "suggestions": SUGGESTIONS[INTENT_MECHANISM], "extras": {}}
+    if ctx.stream:
+        return {"result": HandlerResult(stream=_stream_text(ctx, chain, variables), **common)}
+    try:
+        msg = await chain.ainvoke(variables)
+    except BusinessError:
+        raise
+    except Exception:  # noqa: BLE001
+        logging.getLogger("app.agent.advisor").warning("投顾机制解释生成失败", exc_info=True)
+        return {"result": HandlerResult(text=prompts.MECHANISM_FALLBACK_TEXT, **common)}
+    _note_backup(ctx, msg)
+    return {"result": HandlerResult(text=_text(msg).strip(), **common)}
 
 
 async def generate(state: AdvisorState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
@@ -545,11 +680,13 @@ def build_advisor_graph() -> StateGraph:
     g.add_node("holdings", holdings_node)
     g.add_node("allocation", allocation_node)
     g.add_node("compare", compare_node)
+    g.add_node("mechanism", mechanism_node)
     g.add_node("reject", reject)
     g.add_node("generate", generate)
 
     g.add_conditional_edges(
-        START, route_entry, {"resolve_customer": "resolve_customer", "compare": "compare", "reject": "reject"}
+        START, route_entry,
+        {"resolve_customer": "resolve_customer", "compare": "compare", "mechanism": "mechanism", "reject": "reject"},
     )
     g.add_conditional_edges(
         "resolve_customer",
@@ -558,6 +695,7 @@ def build_advisor_graph() -> StateGraph:
     )
     for node in ("recommend", "holdings", "allocation", "compare"):
         g.add_conditional_edges(node, route_after_facts, {"generate": "generate", "done": END})
+    g.add_edge("mechanism", END)
     g.add_edge("reject", END)
     g.add_edge("generate", END)
     return g

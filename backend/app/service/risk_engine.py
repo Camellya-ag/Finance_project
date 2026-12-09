@@ -184,6 +184,57 @@ class RiskEngine:
         await self.db.commit()
         return alert
 
+    async def report_manual_suspicion(
+        self, customer_id: int, reason: str, reporter_id: int, session_id: str | None = None
+    ) -> tuple[FinRiskAlert, BizWorkOrder]:
+        """风控专员人工上报可疑交易（验收修复 2026-12-09，需求 5.11 可疑上报——"上报客户A的可疑交易"）。
+
+        与客服可疑意图留痕（record_suspicious_intent，不建工单）不同：人工主动上报是正式线索，
+        生成"可疑意图"预警并同步创建"可疑交易上报"工单进入待处理队列，由风控专员处置。
+        原因文本截断 200 字，不落账号等敏感信息（调用方已对对话做占位符脱敏）。
+        """
+        at = datetime.now(_TZ)
+        alert = FinRiskAlert(
+            alert_no=f"ALT{at:%Y%m%d%H%M%S}{secrets.token_hex(3)}",
+            customer_id=customer_id,
+            alert_source="可疑意图",
+            alert_type="疑似洗钱",
+            alert_level="低",
+            confidence=Decimal("0.40"),
+            trigger_rules=[],
+            history_hits=[],
+            transaction_ids=[],
+            session_id=session_id,
+            trigger_detail=json.dumps(
+                {"topic": "人工上报", "reason": (reason or "")[:200], "reporter_id": reporter_id},
+                ensure_ascii=False,
+            ),
+        )
+        self.db.add(alert)
+        await self.db.flush()
+        order = BizWorkOrder(
+            work_order_no=new_work_order_no(at),
+            order_type=ALERT_TYPE,
+            sub_type=alert.alert_type,
+            customer_id=customer_id,
+            submitter_id=reporter_id,
+            current_node="初审",
+            priority="普通",
+            status="待处理",
+            biz_content={
+                "alert_no": alert.alert_no,
+                "alert_level": "blue",
+                "reason": (reason or "")[:200],
+                "source": "人工上报",
+            },
+            flow_log=[flow_entry(None, "待处理", reporter_id, "create", "人工上报可疑交易：待核查线索", at=at)],
+            alert_id=alert.id,
+        )
+        self.db.add(order)
+        await self.db.flush()
+        await self.db.commit()
+        return alert, order
+
     # -- 对外 -----------------------------------------------------------------
     async def monitor(self, transaction_id: int) -> MonitorResult:
         outcome = await self._in_tx(lambda: self._monitor_locked(transaction_id))

@@ -39,6 +39,7 @@ logger = logging.getLogger("app.agent.risk")
 INTENT_QUERY = "查预警"
 INTENT_HANDLE = "处置预警"
 INTENT_REPORT = "可疑上报"
+INTENT_KNOWLEDGE = "规则问答"
 LIST_LIMIT = 20  # 对话里一次列出的条数
 
 
@@ -89,6 +90,7 @@ def route_intent(state: RiskState) -> str:
         INTENT_QUERY: "query",
         INTENT_HANDLE: "handle",
         INTENT_REPORT: "report",
+        INTENT_KNOWLEDGE: "knowledge",
     }.get(state["intent"].name, "reject")
 
 
@@ -189,6 +191,151 @@ async def report(state: RiskState, runtime: Runtime[AgentRun]) -> dict[str, Any]
 
 
 # ---------------------------------------------------------------------------
+# 规则问答（验收修复 2026-12-09）：制度知识 + 本系统规则台账，LLM 只组织语言
+# ---------------------------------------------------------------------------
+_RULE_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    # 用户说法 → 相关的 RW 规则编号（用于"某种交易命中哪些规则"的候选筛选）
+    ("拆分", ("RW-009", "RW-015")),
+    ("化整为零", ("RW-009", "RW-015")),
+    ("频繁", ("RW-002",)),
+    ("快进快出", ("RW-003",)),
+    ("大额", ("RW-001", "RW-006", "RW-008")),
+    ("现金", ("RW-001",)),
+    ("境外", ("RW-011", "RW-013", "RW-020")),
+    ("洗钱", ("RW-003", "RW-004", "RW-005")),
+)
+
+
+def _rule_params_text(params: dict[str, Any]) -> str:
+    labels = {
+        "daily_cash_min": "自然日现金合计阈值",
+        "window_days": "时间窗口（天）",
+        "min_count": "最少笔数",
+        "min_total": "合计金额阈值",
+        "window_hours": "时间窗口（小时）",
+        "out_ratio": "转出占入账比例",
+        "min_out": "转出金额阈值",
+        "min_sources": "不同来源账户数",
+        "concentration": "集中度比例",
+        "inflow_min": "单笔转入阈值",
+        "spread_hours": "分散转出窗口（小时）",
+        "min_targets": "不同目标账户数",
+        "income_multiple": "与申报年收入倍数",
+        "daily_min": "当日交易额下限",
+        "open_window_days": "开销户统计窗口（天）",
+        "open_count": "开户次数阈值",
+        "close_within_days": "销户窗口（天）",
+        "close_count": "销户数阈值",
+    }
+    parts = []
+    for key, value in params.items():
+        parts.append(f"{labels.get(key, key)}={value}")
+    return "、".join(parts)
+
+
+def _rulebook_text(question: str) -> str:
+    """本系统规则台账：全量概要 + 与问题相关的规则参数明细。配置是唯一事实来源（risk_rules.yaml）。"""
+    from app.rules.config import get_rules_config
+
+    cfg = get_rules_config()
+    hit_ids: list[str] = []
+    for keyword, ids in _RULE_KEYWORDS:
+        if keyword in question:
+            hit_ids.extend(ids)
+    # 问题里点名编号的优先列出
+    import re as _re
+
+    for match in _re.findall(r"RW-?\d{1,3}|R0?\d{1,2}(?!\d)", question, flags=_re.IGNORECASE):
+        digits = _re.sub(r"\D", "", match).zfill(3)
+        candidate = f"RW-{digits}"
+        if candidate in cfg.rules and candidate not in hit_ids:
+            hit_ids.insert(0, candidate)
+
+    grading = cfg.grading
+    lines = [
+        f"规则版本：{cfg.rule_version}，共 {len(cfg.rules)} 条规则（RW-001 至 RW-0{len(cfg.rules):02d}）。",
+        "预警分级（OQ-03/OQ-26 就高原则）：按命中条数——1 条且无 30 天同类历史为蓝色（低）；"
+        "2–3 条或 1 条加历史为黄色（中）；4 条及以上或 3 条加历史为红色（高）。"
+        "按规则自带等级——高风险至少红色，中高风险至少黄色，中低风险至少蓝色。两者取较高。",
+        f"置信度按级别固定：蓝 {grading.confidence['blue']}、黄 {grading.confidence['yellow']}、"
+        f"红 {grading.confidence['red']}；红色预警触发客户出金挂起并进入合规终审，"
+        "初审与合规终审职责分离，同一自然人不得完成两段审核。",
+        "可疑交易报送（STR）细节只在内网风控与合规岗位可见，不进入对话、日志或客户页面；"
+        "不得向客户透露报送状态、规则命中或证据。",
+        "大额交易报告标准：现金类 5 万元，转账类 20 万元。",
+    ]
+    for rule_id in dict.fromkeys(hit_ids):
+        spec = cfg.rules.get(rule_id)
+        if spec is None:
+            continue
+        lines.append(
+            f"{spec.rule_id} {spec.name}（风险等级{spec.risk_level}，预警类型{spec.alert_type}）："
+            f"{_rule_params_text(spec.params)}"
+        )
+    if not hit_ids:
+        overview = "、".join(f"{spec.rule_id} {spec.name}" for spec in list(cfg.rules.values())[:20])
+        lines.append(f"规则清单：{overview}")
+    return "\n".join(lines)
+
+
+async def knowledge(state: RiskState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    """规则问答：RAG 检索制度资料（反洗钱手册、销售办法等，员工可见内部资料）+ 规则台账，生成口径回答。"""
+    ctx = _ctx(runtime)
+    from langchain_core.output_parsers import StrOutputParser
+
+    from app.ai.agents.base import history_as_messages
+    from app.ai.rag.retrieval.langchain_retriever import KnowledgeRetriever
+
+    question = ctx.message
+    references = ""
+    refs: list[dict[str, Any]] = []
+    try:
+        retriever = KnowledgeRetriever(collection="policy", access_scopes=frozenset({"公开", "内部"}), top_k=4)
+        docs, result = await retriever.asearch(question)
+        ctx.tool_calls.append(
+            {"tool": "rag_search", "status": "success" if docs else "empty",
+             "execution_time_ms": result.elapsed_ms if result else 0}
+        )
+        if docs:
+            references = "\n\n".join(
+                f"[{i}] 来源《{d.metadata['source']}》 {d.metadata['title']}\n{d.page_content[:600]}"
+                for i, d in enumerate(docs, 1)
+            )
+            refs = [
+                {"source": d.metadata["source"], "title": d.metadata["title"], "score": d.metadata.get("score")}
+                for d in docs
+            ]
+        if (not docs) and result is not None and result.degraded:
+            for reason in result.degraded:
+                ctx.add_degraded(reason)
+    except Exception:  # noqa: BLE001 - 检索失败不阻断：台账仍在，降级继续
+        logger.warning("风控规则问答检索失败，仅用规则台账回答", exc_info=True)
+        ctx.add_degraded("rag")
+
+    # 实时台账：问待处置/待核查数量时补充当前未结预警统计
+    live_note = ""
+    if any(k in question for k in ("待处置", "待核查", "多少条", "几条", "当前有")):
+        open_items, open_total = await alert_svc.list_alerts(ctx.db, offset=0, limit=1, status="未处理")
+        live_note = f"\n当前未处理待核查线索共 {open_total} 条（实时台账）。"
+
+    variables = {
+        "rulebook": _rulebook_text(question) + live_note,
+        "references": references or "（本次检索未命中制度资料，按规则台账作答）",
+        "history": history_as_messages(ctx.history, 4),
+        "question": question,
+    }
+    model = ctx.llm.chat_model(masker=ctx.masker)
+    try:
+        text = await (prompts.KNOWLEDGE_PROMPT | model | StrOutputParser()).ainvoke(variables)
+    except AppError:
+        raise
+    except Exception:  # noqa: BLE001
+        logger.warning("风控规则问答生成失败", exc_info=True)
+        return {"result": HandlerResult(text=prompts.KNOWLEDGE_FALLBACK_TEXT)}
+    return {"result": HandlerResult(text=text.strip(), source_references=refs)}
+
+
+# ---------------------------------------------------------------------------
 # 组装
 # ---------------------------------------------------------------------------
 def build_risk_graph() -> StateGraph:
@@ -198,9 +345,11 @@ def build_risk_graph() -> StateGraph:
     g.add_node("query", query)
     g.add_node("handle", handle)
     g.add_node("report", report)
+    g.add_node("knowledge", knowledge)
     g.add_conditional_edges(
-        START, route_intent, {"query": "query", "handle": "handle", "report": "report", "reject": "reject"}
+        START, route_intent,
+        {"query": "query", "handle": "handle", "report": "report", "knowledge": "knowledge", "reject": "reject"},
     )
-    for terminal in ("reject", "query", "handle", "report"):
+    for terminal in ("reject", "query", "handle", "report", "knowledge"):
         g.add_edge(terminal, END)
     return g

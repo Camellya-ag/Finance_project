@@ -27,7 +27,14 @@ from app.ai.agents.base import AgentBase, AgentContext, Handler, IntentResult
 from app.ai.agents.registry import register_agent
 from app.ai.prompts import advisor as prompts
 from app.ai.tools.neo4j_tool import Neo4jClient
-from app.ai.workflows.advisor_graph import INTENTS, build_advisor_graph, customer_names, history, invoke_json
+from app.ai.workflows.advisor_graph import (
+    INTENT_MECHANISM,
+    INTENTS,
+    build_advisor_graph,
+    customer_names,
+    history,
+    invoke_json,
+)
 from app.core.exceptions import ForbiddenError
 from app.core.security.policy import CustomerResource
 
@@ -38,13 +45,14 @@ logger = logging.getLogger("app.agent.advisor")
 
 FALLBACK_TEXT = "抱歉，投顾服务暂时不可用，请稍后重试。"
 OTHER_INTENT = "其他"
-ALL_LABELS = (*INTENTS, OTHER_INTENT)
+ALL_LABELS = (*INTENTS, INTENT_MECHANISM, OTHER_INTENT)
 
 _PERMISSION_BY_INTENT = {
     "产品推荐": "product.recommend",
     "持仓分析": "graph.view",
     "资产配置": "product.recommend",
     "对比分析": "graph.view",
+    "机制解释": "chat.advisor",
 }
 
 
@@ -57,6 +65,10 @@ class AdvisorAgent(AgentBase):
         {"chat.advisor", "product.recommend", "graph.view", "profile.view"}
     )
     fallback_text: ClassVar[str] = FALLBACK_TEXT
+    clarify_default_text: ClassVar[str] = (
+        "我不太确定您的意思。您可以让我推荐产品、分析客户持仓、给资产配置建议，"
+        "或对比客户与产品；也可以问推荐排序口径、推荐理由依据和客户的记忆偏好，请具体说明。"
+    )
     # 记忆闭环（OQ-52）：召回被咨询客户的长期记忆注入生成提示词 + 对话后自动抽取
     memory_recall: ClassVar[bool] = True
     memory_extraction: ClassVar[bool] = True

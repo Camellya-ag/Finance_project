@@ -164,6 +164,14 @@ RETURN p.product_id AS product_id, p.product_name AS product_name, p.risk_level 
 ORDER BY p.product_id
 """
 
+# 与某位客户有共同持仓的其他客户（按客户聚合，列出共同持有的产品名）
+_CO_HOLDERS = """
+MATCH (a:Customer {customer_id: $cid})-[:INVESTS_IN]->(p:Product)<-[:INVESTS_IN]-(b:Customer)
+WHERE b.customer_id <> $cid
+RETURN b.customer_id AS customer_id, collect(DISTINCT p.product_name) AS products
+ORDER BY size(products) DESC, b.customer_id
+"""
+
 _MANAGER_PRODUCTS = """
 MATCH (f:FundManager) WHERE f.manager_id = $key OR f.name = $key
 MATCH (p:Product)-[:MANAGED_BY]->(f)
@@ -244,6 +252,14 @@ async def suitable_products_for_customer(client: Neo4jClient, customer_id: int) 
 
 async def common_holdings(client: Neo4jClient, customer_a: int, customer_b: int) -> list[dict[str, Any]]:
     return await client.read(_COMMON_HOLDINGS, a=customer_a, b=customer_b)
+
+
+async def co_holders(client: Neo4jClient, customer_id: int) -> list[dict[str, Any]]:
+    """与某位客户有共同持仓的其他客户：customer_id 加共同持有的产品名列表，按共同产品数从多到少。
+
+    只返回客户编号和产品名（图谱里客户姓名已脱敏）；姓名和授权过滤由调用方负责。
+    """
+    return await client.read(_CO_HOLDERS, cid=customer_id)
 
 
 async def manager_products(client: Neo4jClient, manager: str) -> list[dict[str, Any]]:

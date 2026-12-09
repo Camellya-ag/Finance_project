@@ -169,3 +169,59 @@ async def test_compare_with_named_customer_not_under_advisor_is_403(db_session, 
     with pytest.raises(ForbiddenError):  # 请求里指定的是名下客户，问题里另点一位非名下客户
         await ask(db_session, seed.users["advisor_li"], "和陈秀兰有什么共同持仓", customer_id=seed.customer_a, graph_client=broken_neo4j)
     assert llm.main.generate_calls == []
+
+
+# -- 对比分析：指代解析与共同持仓交集（验收修复 2026-12-09，题 10） -------------------------
+class CoHolderSpyGraph(SpyGraph):
+    """SpyGraph 加 co_holders 假数据：张晓明（在李明哲名下）与王建国共同持有两款产品，
+    陈秀兰（不在李明哲名下）也共同持有一款——用来验证授权过滤。"""
+
+    def __init__(self, rows: list[dict[str, Any]]) -> None:
+        super().__init__()
+        self.rows = rows
+
+    async def read(self, query: str, **params: Any) -> list[dict[str, Any]]:
+        self.params.append(params)
+        if "b.customer_id <> $cid" in query:
+            return self.rows
+        return []
+
+
+async def test_compare_this_customer_deictic_resolves_to_request_customer(db_session, seed, llm):
+    # "这位客户"没有点名任何客户：应解析为请求里指定的客户（骨架已授权），不再答"没有识别到要对比的客户"
+    spy = CoHolderSpyGraph([])
+    ctx = _ctx(db_session, seed.users["advisor_li"], customer_id=seed.customer_a, intent="对比分析",
+               graph=spy, message="这位客户和哪些客户有共同持仓？")
+    path, result = await _run_subgraph(ctx)
+    assert path == ["compare", "generate"]
+    assert result.extras["entities"]["customers"] == ["王建国"]
+    prompt = llm.main.generate_calls[-1]
+    evidence_text = " ".join(m["content"] for m in prompt)
+    assert "没有其他客户" in evidence_text  # 空图：如实说明没有共同持仓，而不是答非所问
+
+
+async def test_compare_co_holders_filtered_by_authorization(db_session, seed, llm):
+    zx = seed.users["zhangxiaoming"]  # 张晓明在李明哲名下
+    rows = [
+        {"customer_id": zx.id, "products": ["XX稳健增利债券A", "XX短债优选债券A"]},
+        {"customer_id": seed.customer_b, "products": ["XX稳健增利债券A"]},  # 陈秀兰不在李明哲名下：必须被过滤
+    ]
+    spy = CoHolderSpyGraph(rows)
+    ctx = _ctx(db_session, seed.users["advisor_li"], customer_id=seed.customer_a, intent="对比分析",
+               graph=spy, message="这位客户和哪些客户有共同持仓？")
+    _, result = await _run_subgraph(ctx)
+    prompt = llm.main.generate_calls[-1]
+    evidence_text = " ".join(m["content"] for m in prompt)
+    # 姓名送出前换成占位符（架构 4.10 脱敏），证据里出现的是 <CUST_n> 加共同持有的产品名
+    assert "共同持有XX稳健增利债券A、XX短债优选债券A" in evidence_text
+    # 授权过滤：非名下的陈秀兰不能出现——证据里只有张晓明这一条共同持仓记录（"，共同持有"是拼接格式）
+    assert evidence_text.count("，共同持有") == 1
+
+
+async def test_compare_non_deictic_message_does_not_inject_request_customer(db_session, seed, llm):
+    # 问题里没有"这位客户"这类指代（问的是基金经理）：请求里的 customer_id 不能被误当成对比对象
+    spy = CoHolderSpyGraph([])
+    ctx = _ctx(db_session, seed.users["advisor_li"], customer_id=seed.customer_a, intent="对比分析",
+               graph=spy, message="李明哲这位基金经理还管理哪些产品")
+    _, result = await _run_subgraph(ctx)
+    assert "王建国" not in result.extras["entities"]["customers"]

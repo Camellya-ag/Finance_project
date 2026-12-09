@@ -21,6 +21,7 @@ meta、delta 由骨架的 respond 节点统一发出。知识问答和闲聊的�
 
 from __future__ import annotations
 
+import asyncio
 import re
 from collections.abc import AsyncIterator
 from typing import Any
@@ -218,23 +219,47 @@ async def _generate(
 
 async def _answer_knowledge(ctx: AgentContext, collection: CollectionName) -> HandlerResult:
     assert ctx.intent is not None  # noqa: S101
-    retriever = KnowledgeRetriever(collection=collection, access_scopes=knowledge_scopes(ctx))
-    resp = await _KnowledgeSearch().run(
-        ToolRequest(
-            tool_name="rag_search",
-            parameters={"retriever": retriever, "query": ctx.intent.standalone_query or ctx.message},
-            caller_agent=ctx.agent.name,
-            trace_id=ctx.request.trace_id,
-        )
+    query = ctx.intent.standalone_query or ctx.message
+    scopes = knowledge_scopes(ctx)
+    # 跨集合择优（验收修复 2026-12-09 第二轮）：通用概念题（私募准入、基金投顾等）常被分到
+    # 产品咨询或政策解读，而答案实际在 FAQ 集合；三个集合的候选并行检索（各自用集合自己的
+    # 阈值），按向量分数取最高的一组。只从命中的资料回答，仍满足 FR-105：不产生知识库外的内容。
+    all_collections: tuple[CollectionName, ...] = (collection,) + tuple(
+        c for c in ("faq", "product", "policy") if c != collection
     )
-    ctx.tool_calls.append(resp.to_call_record("rag_search"))
-    for reason in resp.degraded_reasons:
-        ctx.add_degraded(reason)
 
-    docs, result = resp.result if resp.ok else ([], None)
-    if result is None or result.below_threshold or not docs:
-        # FR-105：低于阈值（或检索失败）直接兜底，不调用 LLM，保证不出现知识库外的产品名或数字
+    async def search_one(coll: CollectionName) -> tuple[list[Document], RetrievalResult | None]:
+        retriever = KnowledgeRetriever(collection=coll, access_scopes=scopes)
+        resp = await _KnowledgeSearch().run(
+            ToolRequest(
+                tool_name="rag_search",
+                parameters={"retriever": retriever, "query": query},
+                caller_agent=ctx.agent.name,
+                trace_id=ctx.request.trace_id,
+            )
+        )
+        ctx.tool_calls.append(resp.to_call_record("rag_search"))
+        for reason in resp.degraded_reasons:
+            ctx.add_degraded(reason)
+        if not resp.ok or resp.result is None:
+            return [], None
+        found_docs, found_result = resp.result
+        return found_docs, found_result
+
+    outcomes = await asyncio.gather(*(search_one(coll) for coll in all_collections))
+    candidates: list[tuple[float, int, list[Document], RetrievalResult]] = []
+    for order, (found_docs, found_result) in enumerate(outcomes):
+        if found_result is None or found_result.below_threshold or not found_docs:
+            continue
+        # 关键词降级时 score 为 None，按 0 参与排序；同分保持集合声明顺序（主集合优先）
+        top_score = found_docs[0].metadata.get("score")
+        candidates.append((float(top_score) if top_score is not None else 0.0, order, found_docs, found_result))
+    candidates.sort(key=lambda item: (-item[0], item[1]))
+    if not candidates:
+        # FR-105：三个集合都低于阈值（或检索失败）直接兜底，不调用 LLM，
+        # 保证不出现知识库外的产品名或数字
         return HandlerResult(text=FALLBACK_TEXT, extras={"fallback": True, "sources": []})
+    _, _, docs, result = candidates[0]
 
     refs = _source_references(docs)
     suffix = "\n\n参考来源：" + "、".join(f"《{s}》" for s in _unique_sources(refs))

@@ -36,7 +36,7 @@ from app.ai.workflows.operator.tools import (
     missing_fields,
     number_in_text,
 )
-from app.core.exceptions import AppError, ForbiddenError, NotFoundError
+from app.core.exceptions import AppError, BadRequestError, ForbiddenError, NotFoundError
 from app.core.mask import mask_bank_card, mask_name, mask_phone, phone_tail
 from app.core.security.policy import CustomerResource, authorize
 from app.model.entities import FinHoldings, FinProduct, FinTransaction, SysUser
@@ -55,6 +55,7 @@ from app.service.order import (
     mask_email,
 )
 from app.service.product import ProductService
+from app.service.risk_engine import RiskEngine
 
 logger = logging.getLogger("app.agent.operator")
 
@@ -235,15 +236,19 @@ async def resolve_customer(state: OperatorState, runtime: Runtime[AgentRun]) -> 
     ctx = _ctx(runtime)
     agent = _agent_name(runtime)
     spec = _spec(state)
-    if not spec.needs_customer or state.get("customer_id"):
-        return {"outcome": "next"}
     name = (state.get("params") or {}).get("customer_name")
+    # 可疑上报（needs_customer=False）之类：参数里有 customer_name 仍需解析成 customer_id；
+    # 没带姓名且不强制需要客户时才直接跳过
+    if state.get("customer_id") or (not spec.needs_customer and not name):
+        return {"outcome": "next"}
     if not name:
         target = ctx.request.customer_id  # 前端选定的客户
         if target is not None:
             if not await _in_scope(ctx, spec, target, agent):
                 return _reject(403, prompts.REJECTED_TEXT.format(reason=prompts.REQUEST_CUSTOMER_OUT_OF_SCOPE))
             return {"outcome": "next", "customer_id": target}
+        if not spec.needs_customer:
+            return {"outcome": "next"}
         return _ask(prompts.ASK_CUSTOMER.format(intent=spec.intent), ["customer_name"])
 
     start = time.perf_counter()
@@ -536,10 +541,36 @@ async def _exec_customer_query(state: OperatorState, ctx: AgentContext, spec: In
 
 async def _exec_suspicious(state: OperatorState, ctx: AgentContext, spec: IntentSpec, agent: str) -> dict[str, Any]:
     """可疑上报（D7）：调用预警服务的 report。授权已在子图 authorize 节点按 alert.report 判过角色与能力上限，
-    这里再做对象级判定后报送；预警未确认、不存在或已报送时按业务异常转成 rejected。"""
+    这里再做对象级判定后报送；预警未确认、不存在或已报送时按业务异常转成 rejected。
+
+    两种形态（验收修复 2026-12-09，需求 5.11"上报客户A的可疑交易"）：
+    - 带 alert_id：报送既有已确认预警（模拟报送）。
+    - 不带 alert_id、给了客户：人工上报该客户的可疑交易，生成"可疑意图"预警 + 可疑交易上报工单（进入待核查队列）。
+    """
     from app.service import alert as alert_svc
 
     ref = str((state.get("params") or {}).get("alert_id", "")).strip()
+    if not ref:
+        customer_id = state.get("customer_id")
+        if customer_id is None:
+            raise BadRequestError("请提供预警编号，或指明要上报可疑交易的客户")
+        reason = str((state.get("params") or {}).get("reason") or "").strip() or "人工上报可疑交易"
+        await authorize(ctx.principal, spec.permission, CustomerResource(int(customer_id)), via_agent=agent, db=ctx.db)
+        engine = RiskEngine(ctx.db)
+        alert, order = await engine.report_manual_suspicion(
+            int(customer_id), reason, reporter_id=ctx.principal.user_id, session_id=ctx.request.session_id
+        )
+        result = {
+            "alert_no": alert.alert_no,
+            "work_order_no": order.work_order_no,
+            "customer_id": int(customer_id),
+            "status": order.status,
+        }
+        reply = (
+            f"已受理可疑上报：生成待核查线索 {alert.alert_no} 与可疑交易上报工单 {order.work_order_no}（待处理）。"
+            "报送细节仅内网风控与合规岗位可见。"
+        )
+        return {"outcome": "accepted", "op_result": result, "reply": reply}
     alert = await alert_svc.find_alert(ctx.db, ref)
     if alert is None:
         raise NotFoundError("没有找到这条预警")

@@ -23,7 +23,7 @@ from langchain_core.output_parsers import JsonOutputParser
 from app.ai.agents.base import AgentBase, AgentContext, Handler, IntentResult, history_as_messages
 from app.ai.agents.registry import register_agent
 from app.ai.prompts import risk as prompts
-from app.ai.workflows.risk_graph import INTENT_HANDLE, INTENT_QUERY, INTENT_REPORT, build_risk_graph
+from app.ai.workflows.risk_graph import INTENT_HANDLE, INTENT_KNOWLEDGE, INTENT_QUERY, INTENT_REPORT, build_risk_graph
 from app.core.exceptions import ForbiddenError
 
 if TYPE_CHECKING:
@@ -33,7 +33,7 @@ logger = logging.getLogger("app.agent.risk")
 
 FALLBACK_TEXT = "抱歉，风控服务暂时不可用，请稍后重试。未执行任何处置。"
 OTHER_INTENT = "其他"
-ALL_LABELS = (INTENT_QUERY, INTENT_HANDLE, INTENT_REPORT, OTHER_INTENT)
+ALL_LABELS = (INTENT_QUERY, INTENT_HANDLE, INTENT_REPORT, INTENT_KNOWLEDGE, OTHER_INTENT)
 HISTORY_MESSAGES = 4
 
 # 意图 → 授权项：查预警只读（风、管都有）；处置、报送只有风控专员
@@ -41,6 +41,7 @@ _PERMISSION_BY_INTENT = {
     INTENT_QUERY: "alert.view",
     INTENT_HANDLE: "alert.handle",
     INTENT_REPORT: "alert.report",
+    INTENT_KNOWLEDGE: "alert.view",
 }
 
 
@@ -51,6 +52,10 @@ class RiskAgent(AgentBase):
     entry_permission: ClassVar[str] = "chat.risk"
     capabilities: ClassVar[frozenset[str]] = frozenset({"chat.risk", "alert.view", "alert.handle", "alert.report"})
     fallback_text: ClassVar[str] = FALLBACK_TEXT
+    clarify_default_text: ClassVar[str] = (
+        "我不太确定您的意思。您可以查询预警（按级别、状态、客户或编号）、处置预警、对已确认预警做模拟报送，"
+        "或咨询预警分级、规则口径与合规要求，请具体说明。"
+    )
 
     # -- 钩子 -------------------------------------------------------------------
     def _scenario_name(self) -> str:

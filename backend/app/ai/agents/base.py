@@ -169,6 +169,9 @@ class AgentBase(ABC):
     entry_permission: ClassVar[str]  # 进入对话的权限码，如 chat.customer（路由层做角色级判定）
     capabilities: ClassVar[frozenset[str]] = frozenset()  # 能力上限（权限码集合）
     fallback_text: ClassVar[str] = ""  # LLM 主备都失败时的兜底话术
+    # 低置信追问的默认话术（OQ 验收修复 2026-12-09）：分类器没写出 clarify_question 时用；
+    # 默认是客服向模板，风控、投顾等员工向 Agent 必须覆写，避免角色错配。
+    clarify_default_text: ClassVar[str] = ""
     # 记忆闭环开关（OQ-52）：默认关，客服/投顾显式打开。
     # memory_recall：recall 节点顺带召回长期记忆（场景重排后放 ctx.memory_block / ctx.memory_units_recalled）
     # memory_extraction：publish 节点后异步触发自动抽取（后台任务，绝不阻塞对话）

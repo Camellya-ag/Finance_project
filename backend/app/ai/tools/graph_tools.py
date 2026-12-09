@@ -101,6 +101,9 @@ class GraphQueryTool(_GraphTool):
             a = _int_id(parameters.get("a"), "a")
             b = _int_id(parameters.get("b"), "b")
             return await graph_svc.common_holdings(self.client, a, b)
+        if kind == "co_holders":
+            cid = _int_id(parameters.get("customer_id"), "customer_id")
+            return await graph_svc.co_holders(self.client, cid)
         if kind == "manager_products":
             return await graph_svc.manager_products(self.client, _text(parameters, "manager"))
         if kind == "industry_products":

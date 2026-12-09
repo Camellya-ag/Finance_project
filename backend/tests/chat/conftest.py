@@ -160,6 +160,7 @@ class FakeRetriever:
     def __init__(self) -> None:
         self.calls: list[dict[str, Any]] = []
         self.result = RetrievalResult(hits=[make_hit()])
+        self.results_by_collection: dict[str, RetrievalResult] = {}  # 按集合覆盖默认结果（跨集合补位测试用）
         self.raise_error: Exception | None = None
 
     async def retrieve(self, query, *, collection=None, top_k=None, min_score=None, access_scopes=frozenset({"公开"})):
@@ -168,6 +169,8 @@ class FakeRetriever:
         )
         if self.raise_error:
             raise self.raise_error
+        if collection in self.results_by_collection:
+            return self.results_by_collection[collection]
         return self.result
 
 

@@ -54,6 +54,9 @@ DOCUMENTS: tuple[ImportDoc, ...] = (
     ImportDoc("金融政策/反洗钱合规操作手册.md", "policy-aml-operation-manual", "政策法规", "公开"),
     ImportDoc("金融政策/理财产品销售管理办法.md", "policy-wealth-sales-measures", "政策法规", "公开"),
     ImportDoc("公司信息/公司新人指南.md", "guide-new-employee", "操作指南", "内部"),
+    # 补充 FAQ（验收修复 2026-12-09）：资管新规净值型、私募公募区别、定投选择、私募准入、
+    # 保本红线、资产配置六个高频问题的覆盖缺口。一条问答一块，不限定块数。
+    ImportDoc("公司信息/补充问答对.txt", "faq-supplement-qa", "FAQ", "公开"),
 )
 
 

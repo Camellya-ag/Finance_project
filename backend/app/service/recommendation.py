@@ -37,6 +37,33 @@ OPEN_ALERT_STATUSES = ("未处理", "处理中")
 GRAPH_DEGRADED_NOTE = "图谱服务不可用，未评估行业分散度"
 MAX_COUNT = 10
 
+# 用户点名风格 → 优先展示的产品风险等级（验收修复 2026-12-09，题 17）。
+# 只影响挑选顺序，不构成适当性过滤；所有产品仍先过 SuitabilityService。
+STYLE_PREFERRED_LEVELS: dict[str, tuple[str, ...]] = {
+    "稳健": ("R1", "R2"),
+    "保守": ("R1",),
+    "平衡": ("R2", "R3"),
+    "进取": ("R3", "R4"),
+    "激进": ("R4", "R5"),
+}
+_STYLE_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("稳健", ("R1", "R2")),
+    ("保守", ("R1",)),
+    ("平衡", ("R2", "R3")),
+    ("进取", ("R3", "R4")),
+    ("激进", ("R4", "R5")),
+)
+
+
+def preferred_levels_from_text(text: str | None) -> tuple[str, ...]:
+    """从用户提问里识别点名的风险风格，返回优先风险等级；没点名返回空。"""
+    if not text:
+        return ()
+    for keyword, levels in _STYLE_KEYWORDS:
+        if keyword in text:
+            return levels
+    return ()
+
 
 @dataclass
 class Reason:
@@ -211,6 +238,7 @@ async def recommend(
     *,
     client: Neo4jClient | None = None,
     trace_id: str | None = None,
+    preferred_levels: tuple[str, ...] = (),
 ) -> RecommendationResult:
     """为客户生成推荐。授权由调用方做（API 层或 Agent 的 authorize）。"""
     weights = get_weights().rank
@@ -304,7 +332,25 @@ async def recommend(
         )
 
     # 3. 排序、取前 N、理由
-    ranked = rank_products(candidates, ctx, weights)[:count]
+    ranked_all = rank_products(candidates, ctx, weights)
+    if preferred_levels:
+        # 用户点名风格（稳健/保守/平衡/进取/激进）：优先取该风险段的产品；
+        # 该风格段不足 count 时由其他合格产品补足，并在 shortage_note 如实说明。
+        preferred = [r for r in ranked_all if r.candidate.risk_level in preferred_levels]
+        others = [r for r in ranked_all if r.candidate.risk_level not in preferred_levels]
+        style_label = "/".join(preferred_levels)
+        if preferred and len(preferred) < count:
+            out.shortage_note = (
+                f"您要求的风格（{style_label}）合格产品只有 {len(preferred)} 款，已用其他合格产品补足；"
+                "这些产品同样通过适当性校验"
+            )
+        elif not preferred:
+            out.shortage_note = (
+                f"您要求的风格（{style_label}）没有合格产品，以下是通过适当性校验的其他产品"
+            )
+        ranked = (preferred + others)[:count] if preferred else ranked_all[:count]
+    else:
+        ranked = ranked_all[:count]
     for r in ranked:
         c = r.candidate
         out.recommendations.append(
@@ -327,7 +373,7 @@ async def recommend(
             )
         )
 
-    if len(passed_ids) < count:
+    if len(passed_ids) < count and out.shortage_note is None:
         out.shortage_note = f"符合您适当性要求的在售产品只有 {len(passed_ids)} 款，不足 {count} 款，已如实返回"
     parts = [
         f"适当性规则 {rule_version}：共 {len(products)} 款产品，{filtered_out} 款不符合要求，{len(passed_ids)} 款合格；"

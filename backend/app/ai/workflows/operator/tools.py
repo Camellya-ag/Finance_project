@@ -202,12 +202,20 @@ INTENT_SPECS: tuple[IntentSpec, ...] = (
         tool="report_suspicious",
         action="PUT /api/risk/alert/{alert_id}/handle",
         permission="alert.report",
-        description="把一条风控预警（可疑交易）上报监管（模拟报送）",
+        description="上报可疑交易：把一条已确认的风控预警做模拟报送（需预警编号）；"
+        "或直接上报某位客户的可疑交易行为（需客户姓名和可疑原因），系统会生成待核查线索和上报工单",
+        needs_customer=False,
         properties={
             "alert_id": {"type": "string", "description": "预警编号，如 ALT20261204000041，或预警的数字 ID"},
+            "customer_name": _CUSTOMER,
+            "reason": {"type": "string", "description": "可疑原因或情况说明，如资金来源不明、频繁大额转账"},
         },
-        needs_customer=False,
-        required=((("alert_id",), "请问要上报哪条预警？请提供预警编号。"),),
+        required=(
+            (
+                ("alert_id", "customer_name"),
+                "请问要报送哪条已确认的预警（提供预警编号），还是上报哪位客户的可疑交易（提供客户姓名）？",
+            ),
+        ),
     ),
     IntentSpec(
         intent="工单创建",
