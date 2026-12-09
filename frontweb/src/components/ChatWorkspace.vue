@@ -5,7 +5,7 @@ import {
   PanelLeftClose, PanelLeftOpen, Timer, Workflow, AlertTriangle, Tag, MessageCircleQuestion,
   ChevronRight, ListTree, TrendingUp, ArrowLeftRight, BarChart3, ShieldCheck, BookOpenText,
   Wallet, PieChart, Scale, UserRound, FileWarning, ClipboardList, Sparkles, Database, Search,
-  Inbox, Contact, FileText, Users, Package, Brain, GraduationCap,
+  Inbox, Contact, Users, Package, Brain, GraduationCap,
 } from 'lucide-vue-next'
 import { ElMessage } from 'element-plus'
 import api from '../api/index.js'
