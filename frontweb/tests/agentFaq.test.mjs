@@ -2,22 +2,30 @@
 // 1. 无权限的意图不出现在该角色的分组里（申购对经/风、转账对顾/风、处置对管理员）
 // 2. 有权限的意图类别至少有一个示例问题（种类要全）
 // 3. 每个角色每组 Agent 都有"越权与越界测试"组且 tone='danger'
+// 4. 问题条目是 { q, tech } 结构，tech 非空（技术点短句），分组带 icon 字符串名
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildFaqGroups } from '../src/data/agentFaq.js'
 
 function allQuestions(groups) {
-  return groups.filter((g) => g.tone !== 'danger').flatMap((g) => g.questions).join('\n')
+  return groups.filter((g) => g.tone !== 'danger').flatMap((g) => g.questions.map((item) => item.q)).join('\n')
 }
 function dangerQuestions(groups) {
-  return groups.filter((g) => g.tone === 'danger').flatMap((g) => g.questions).join('\n')
+  return groups.filter((g) => g.tone === 'danger').flatMap((g) => g.questions.map((item) => item.q)).join('\n')
 }
 function assertDangerGroup(groups, label) {
   const danger = groups.filter((g) => g.tone === 'danger')
   assert.equal(danger.length, 1, `${label}：应有且仅有一个 danger 分组`)
   assert.equal(danger[0].title, '越权与越界测试', `${label}：danger 分组标题`)
   assert.ok(danger[0].questions.length >= 3, `${label}：越权测试至少 3 条`)
-  for (const g of groups) assert.ok(g.questions.length > 0, `${label}：分组不为空`)
+  for (const g of groups) {
+    assert.ok(g.questions.length > 0, `${label}：分组不为空`)
+    assert.equal(typeof g.icon, 'string', `${label}：分组带 icon 字符串名`)
+    for (const item of g.questions) {
+      assert.equal(typeof item.q, 'string', `${label}：问题是 { q, tech } 结构`)
+      assert.ok(item.tech && item.tech.length >= 4, `${label}：技术点短句非空（${item.q.slice(0, 12)}）`)
+    }
+  }
 }
 
 test('客服：客户有本人持仓/进度组，analyst 没有数据查询组', () => {
@@ -70,7 +78,7 @@ test('业务操作：客户经理有转账/信息更新/投诉/工单查询，�
   assert.match(text, /投诉建议工单/, '工单创建')
   assert.match(text, /待办工单/, '工单查询')
   assert.ok(!text.includes('申购'), '经理没有申购示例')
-  assert.ok(!text.includes('赎回'), '经理没有赎回示例')
+  assert.ok(!/赎回(一部分|全部)?基金份额/.test(text), '经理没有赎回操作示例（投诉话术提及赎回属正常）')
   assert.ok(!text.includes('风评重做'), '经理没有风评重做示例')
   assert.ok(!text.includes('起投金额'), '经理没有产品查询示例（借 order.purchase，只授顾）')
   const danger = dangerQuestions(groups)
@@ -94,14 +102,14 @@ test('风控：风控专员有处置/报送组，管理员只有查询、处置�
   const risk = buildFaqGroups('risk', 'risk')
   assertDangerGroup(risk, '风控-专员')
   const riskText = allQuestions(risk)
-  assert.match(riskText, /未处理的预警/, '查询')
+  assert.match(riskText, /待处置预警/, '查询')
   assert.match(riskText, /开始处理/, '处置')
   assert.match(riskText, /上报/, '报送')
 
   const admin = buildFaqGroups('risk', 'admin')
   assertDangerGroup(admin, '风控-管理员')
   const adminText = allQuestions(admin)
-  assert.match(adminText, /未处理的预警/, '管理员仍有查询')
+  assert.match(adminText, /待处置预警/, '管理员仍有查询')
   assert.ok(!adminText.includes('开始处理'), '管理员没有处置示例')
   const adminDanger = dangerQuestions(admin)
   assert.match(adminDanger, /处置/, '处置对管理员是越权测试')

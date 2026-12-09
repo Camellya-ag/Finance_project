@@ -28,12 +28,35 @@ from app.core.security.audit import audit
 from app.core.security.policy import CustomerResource, authorize, require_permission
 from app.core.security.principal import Principal, get_principal
 from app.model.entities import FinTransaction
+from app.rules import build_rules, get_rules_config
 from app.service import alert as alert_svc
 from app.service.risk_engine import NewTransaction, RiskEngine, now_bj
 
 router = APIRouter(tags=["风控"])
 _TZ = ZoneInfo("Asia/Shanghai")
 ACTION = "risk.monitor"
+
+
+@router.get("/api/risk/rules", response_model=ApiResponse[dict[str, Any]], summary="查询风控规则台账")
+async def list_risk_rules(_: Principal = Depends(require_permission("alert.view"))):
+    """只展示实际注册并加载的规则；当前引擎不支持停用单条规则。"""
+    config = get_rules_config()
+    rules = build_rules(config)
+    return ok({
+        "rule_version": config.rule_version,
+        "items": [
+            {
+                "rule_id": rule.rule_id,
+                "name": rule.spec.name,
+                "condition": (type(rule).__doc__ or "").strip() or rule.spec.name,
+                "parameters": rule.spec.params,
+                "risk_level": rule.spec.risk_level,
+                "enabled": True,
+            }
+            for rule in rules
+        ],
+        "total": len(rules),
+    })
 
 # 新交易模式下的业务字段；transaction_id 模式下不能出现
 _NEW_FIELDS = (

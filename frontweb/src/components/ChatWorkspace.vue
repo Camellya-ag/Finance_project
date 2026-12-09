@@ -3,6 +3,9 @@ import { ref, nextTick, defineProps, defineExpose, defineEmits, computed, onUnmo
 import {
   FileText, Send, Square, ShieldAlert, CheckCircle2, Copy, Bot,
   PanelLeftClose, PanelLeftOpen, Timer, Workflow, AlertTriangle, Tag, MessageCircleQuestion,
+  ChevronRight, ListTree, TrendingUp, ArrowLeftRight, BarChart3, ShieldCheck, BookOpenText,
+  Wallet, PieChart, Scale, UserRound, FileWarning, ClipboardList, Sparkles, Database, Search,
+  Inbox, Contact, FileText, Users, Package, Brain, GraduationCap,
 } from 'lucide-vue-next'
 import { ElMessage } from 'element-plus'
 import api from '../api/index.js'
@@ -597,6 +600,29 @@ const faqGroups = computed(() => {
     : (props.suggestions.length ? [{ title: '常见问题', tone: '', questions: props.suggestions }] : [])
   return groups.filter((g) => Array.isArray(g.questions) && g.questions.length)
 })
+// 分组图标：数据层只给字符串名，这里映射到 lucide 组件；未知名字回落到 ListTree
+const FAQ_ICONS = {
+  ListTree, TrendingUp, ArrowLeftRight, BarChart3, ShieldCheck, BookOpenText,
+  Wallet, PieChart, Scale, UserRound, FileWarning, ClipboardList, Sparkles,
+  Database, Search, MessageCircleQuestion,
+  Inbox, Contact, FileText, Users, Package, Brain, GraduationCap, ShieldAlert,
+}
+function faqGroupIcon(g) {
+  return FAQ_ICONS[g.icon] || ListTree
+}
+// 问题条目规范化：兼容纯字符串（旧数据/退化的 suggestions）和 { q, tech } 对象
+function normFaqQuestion(item) {
+  return typeof item === 'string' ? { q: item, tech: '' } : { q: item.q, tech: item.tech || '' }
+}
+// 左栏分组导航：默认选中第一组，切换问题集（角色变化）时重置
+const faqActiveTitle = ref('')
+const faqActiveGroup = computed(() =>
+  faqGroups.value.find((g) => g.title === faqActiveTitle.value) || faqGroups.value[0] || null
+)
+function openFaq() {
+  faqActiveTitle.value = faqGroups.value[0]?.title || ''
+  faqVisible.value = true
+}
 const faqVisible = ref(false)
 // 默认位置：输入框区域左下角外侧（bottom 为负，悬在输入框下缘之外），
 // 26px 圆形小按钮，默认不遮挡输入框；可向上拖进对话区（台账2-2：可拖动保留）
@@ -631,7 +657,7 @@ function onFaqPointerUp() {
   faqDragging.value = false
   dragBase = null
   // 位移小于 6px 视为点击而不是拖动
-  if (dragMoved < 6) faqVisible.value = true
+  if (dragMoved < 6) openFaq()
 }
 function sendFaqQuestion(q) {
   faqVisible.value = false
@@ -1336,24 +1362,54 @@ defineExpose({ pushAssistant, messages, sessionId, clear, restoreHistory, send }
     <!-- 调用链路抽屉（OQ-42：右侧划出） -->
     <TraceDrawer v-model="traceVisible" :trace-id="traceId" />
 
-    <el-dialog v-model="faqVisible" title="常见问题" width="min(520px, 92vw)" class="faq-dialog">
-      <div class="tiny muted" style="margin-bottom:10px">问题按当前角色有权限的意图分组，点击即发送；最后一组是越权与越界测试。</div>
-      <div v-for="g in faqGroups" :key="g.title" class="faq-group">
-        <div class="faq-group-title">
-          <el-tag v-if="g.tone === 'danger'" size="small" type="danger" effect="plain" class="faq-group-tag">越权测试</el-tag>
-          <span class="small strong">{{ g.title }}</span>
+    <el-dialog v-model="faqVisible" width="min(720px, 94vw)" class="faq-dialog">
+      <template #header>
+        <div class="faq-header">
+          <span class="faq-header-title">{{ agentName }} · 常见问题</span>
+          <span v-if="agentSubtitle" class="tiny muted">{{ agentName }}：{{ agentSubtitle }}。</span>
         </div>
-        <div class="faq-group-items">
+      </template>
+      <div class="faq-layout">
+        <!-- 左栏：分组导航，数字是该组问题数 -->
+        <nav class="faq-nav">
           <button
-            v-for="q in g.questions"
-            :key="q"
+            v-for="g in faqGroups"
+            :key="g.title"
             type="button"
-            class="cw-suggestion-chip faq-chip"
-            :class="{ 'faq-chip-danger': g.tone === 'danger' }"
-            @click="sendFaqQuestion(q)"
-          >{{ q }}</button>
+            class="faq-nav-item"
+            :class="{ active: faqActiveGroup && faqActiveGroup.title === g.title, 'is-danger': g.tone === 'danger' }"
+            @click="faqActiveTitle = g.title"
+          >
+            <component :is="faqGroupIcon(g)" :size="15" class="faq-nav-icon" />
+            <span class="faq-nav-text">{{ g.title }}</span>
+            <span class="faq-nav-count">{{ g.questions.length }}</span>
+          </button>
+        </nav>
+        <!-- 右栏：当前分组的卡片问题，小字是技术点 -->
+        <div v-if="faqActiveGroup" class="faq-panel">
+          <div class="faq-panel-title" :class="{ 'is-danger': faqActiveGroup.tone === 'danger' }">
+            <el-tag v-if="faqActiveGroup.tone === 'danger'" size="small" type="danger" effect="plain">越权测试</el-tag>
+            {{ faqActiveGroup.title }}
+          </div>
+          <button
+            v-for="item in faqActiveGroup.questions.map(normFaqQuestion)"
+            :key="item.q"
+            type="button"
+            class="faq-card"
+            :class="{ 'is-danger': faqActiveGroup.tone === 'danger' }"
+            @click="sendFaqQuestion(item.q)"
+          >
+            <span class="faq-card-body">
+              <span class="faq-card-q">{{ item.q }}</span>
+              <span v-if="item.tech" class="faq-card-tech">{{ item.tech }}</span>
+            </span>
+            <ChevronRight :size="16" class="faq-card-arrow" />
+          </button>
         </div>
       </div>
+      <template #footer>
+        <div class="tiny muted" style="text-align:center">点击问题将填入输入框，可按 Enter 直接发送</div>
+      </template>
     </el-dialog>
   </div>
 </template>
@@ -1444,13 +1500,48 @@ html.reduce-transparency .cw-suggestion-chip { background: #fff; }
 }
 .cw-faq-btn:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(15, 27, 51, 0.32); }
 .cw-faq-btn.dragging { cursor: grabbing; transition: none; transform: scale(1.05); }
-.faq-group { margin-bottom: 14px; }
-.faq-group-title { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-.faq-group-tag { flex: 0 0 auto; }
-.faq-group-items { display: flex; flex-wrap: wrap; gap: 8px; }
-.faq-chip { margin: 0; }
-.faq-chip-danger { border-color: rgba(220, 38, 38, 0.4); color: #b91c1c; }
-.faq-chip-danger:hover { background: rgba(254, 242, 242, 0.9); }
+/* 常见问题弹框：左栏分组导航 + 右栏卡片问题（问题下小字是技术点） */
+.faq-header { display: flex; flex-direction: column; gap: 3px; }
+.faq-header-title { font-weight: 700; font-size: 15px; color: var(--navy-900); }
+.faq-layout { display: flex; gap: 14px; min-height: 320px; max-height: 62vh; }
+.faq-nav {
+  flex: 0 0 168px; display: flex; flex-direction: column; gap: 2px;
+  border-right: 1px solid var(--glass-border); padding-right: 10px; overflow-y: auto;
+}
+.faq-nav-item {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+  border: none; border-radius: 8px; background: transparent; cursor: pointer;
+  color: var(--text-secondary); font-size: 12.5px; text-align: left;
+}
+.faq-nav-item:hover { background: rgba(255, 255, 255, 0.72); color: var(--text); }
+.faq-nav-item.active { background: rgba(47, 107, 255, 0.1); color: var(--navy-900); font-weight: 600; }
+.faq-nav-item.is-danger { color: #b91c1c; }
+.faq-nav-item.is-danger.active { background: rgba(254, 242, 242, 0.9); }
+.faq-nav-icon { flex: 0 0 auto; }
+.faq-nav-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.faq-nav-count { flex: 0 0 auto; font-size: 11px; color: var(--text-secondary); }
+.faq-panel { flex: 1; min-width: 0; overflow-y: auto; padding-right: 4px; }
+.faq-panel-title {
+  font-weight: 700; font-size: 13.5px; color: var(--navy-900);
+  display: flex; align-items: center; gap: 8px; margin-bottom: 10px;
+}
+.faq-panel-title.is-danger { color: #b91c1c; }
+.faq-card {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 12px 14px; margin-bottom: 10px;
+  border: 1px solid var(--glass-border); border-radius: 10px;
+  background: rgba(255, 255, 255, 0.55); cursor: pointer; text-align: left;
+  transition: background .15s, border-color .15s;
+}
+.faq-card:hover { background: rgba(255, 255, 255, 0.92); border-color: rgba(47, 107, 255, 0.35); }
+.faq-card.is-danger:hover { border-color: rgba(220, 38, 38, 0.45); }
+.faq-card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.faq-card-q { font-size: 13px; font-weight: 600; color: var(--navy-900); }
+.faq-card.is-danger .faq-card-q { color: #b91c1c; }
+.faq-card-tech { font-size: 11px; color: var(--text-secondary); }
+.faq-card-arrow { flex: 0 0 auto; color: var(--text-secondary); }
+html.reduce-transparency .faq-card { background: #fff; }
+html.reduce-transparency .faq-nav-item:hover { background: #f3f4f6; }
 
 /* 消息：用户右气泡，助手无气泡带头像（OQ-42） */
 .msg { display: flex; gap: 10px; margin-bottom: 22px; align-items: flex-start; }

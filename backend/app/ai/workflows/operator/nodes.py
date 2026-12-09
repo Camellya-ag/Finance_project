@@ -39,7 +39,7 @@ from app.ai.workflows.operator.tools import (
 from app.core.exceptions import AppError, ForbiddenError, NotFoundError
 from app.core.mask import mask_bank_card, mask_name, mask_phone, phone_tail
 from app.core.security.policy import CustomerResource, authorize
-from app.model.entities import SysUser
+from app.model.entities import FinHoldings, FinProduct, FinTransaction, SysUser
 from app.service import workorder as workorder_svc
 from app.service.confirm_store import EXPIRED_MESSAGE, ConfirmStore
 from app.service.order import (
@@ -499,6 +499,41 @@ async def _exec_workorder_query(state: OperatorState, ctx: AgentContext, spec: I
     return {"outcome": "accepted", "op_result": {"total": total, "orders": shown}, "reply": reply}
 
 
+async def _exec_customer_query(state: OperatorState, ctx: AgentContext, spec: IntentSpec, agent: str) -> dict[str, Any]:
+    """仅查询已授权的客户；对象级授权在每次执行前再次核验。"""
+    customer_id = int(state["customer_id"])
+    await authorize(ctx.principal, spec.permission, CustomerResource(customer_id), via_agent=agent, db=ctx.db)
+    if spec.tool == "query_customer":
+        from app.service.profile import get_profile_cached
+
+        data = await get_profile_cached(ctx.db, customer_id, include_staff_fields=False)
+        result = {key: data.get(key) for key in ("customer_id", "customer_level", "risk_level", "risk_level_code")}
+        result["real_name"] = mask_name(data.get("real_name") or "")
+        return {"outcome": "accepted", "op_result": result, "reply": f"客户 {result['real_name']} 的资料已查询。"}
+    if spec.tool == "query_holdings":
+        rows = (await ctx.db.execute(
+            select(FinHoldings, FinProduct).outerjoin(FinProduct, FinProduct.id == FinHoldings.product_id)
+            .where(FinHoldings.customer_id == customer_id, FinHoldings.status == "持有中")
+            .order_by(FinHoldings.id).limit(50)
+        )).all()
+        items = [{"product_name": p.product_name if p else None, "shares": str(h.shares),
+                  "current_value": str(h.current_value)} for h, p in rows]
+        lines = [f"- {item['product_name'] or '未知产品'}：{item['shares']} 份，市值 {item['current_value']} 元" for item in items]
+        return {"outcome": "accepted", "op_result": {"holdings": items},
+                "reply": f"查询到 {len(items)} 条持仓。" + ("\n\n" + "\n".join(lines) if lines else "")}
+    rows = (await ctx.db.execute(
+        select(FinTransaction, FinProduct).outerjoin(FinProduct, FinProduct.id == FinTransaction.product_id)
+        .where(FinTransaction.customer_id == customer_id)
+        .order_by(FinTransaction.trade_time.desc(), FinTransaction.id.desc()).limit(10)
+    )).all()
+    items = [{"transaction_no": t.transaction_no, "transaction_type": t.transaction_type,
+              "product_name": p.product_name if p else None, "amount": str(t.amount) if t.amount is not None else None,
+              "status": t.status, "trade_time": t.trade_time.isoformat() if t.trade_time else None} for t, p in rows]
+    lines = [f"- {item['transaction_type']}：{item['amount'] or '—'} 元，{item['status']}" for item in items]
+    return {"outcome": "accepted", "op_result": {"transactions": items},
+            "reply": f"查询到最近 {len(items)} 笔交易。" + ("\n\n" + "\n".join(lines) if lines else "")}
+
+
 async def _exec_suspicious(state: OperatorState, ctx: AgentContext, spec: IntentSpec, agent: str) -> dict[str, Any]:
     """可疑上报（D7）：调用预警服务的 report。授权已在子图 authorize 节点按 alert.report 判过角色与能力上限，
     这里再做对象级判定后报送；预警未确认、不存在或已报送时按业务异常转成 rejected。"""
@@ -524,6 +559,9 @@ _EXECUTORS = {
     "create_workorder": _exec_work_order,
     "query_product": _exec_product_query,
     "query_workorder": _exec_workorder_query,
+    "query_customer": _exec_customer_query,
+    "query_holdings": _exec_customer_query,
+    "query_transactions": _exec_customer_query,
     "report_suspicious": _exec_suspicious,
 }
 

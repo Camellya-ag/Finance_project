@@ -81,10 +81,10 @@ async def test_chitchat_branch_generates_without_retrieval(db_session, world, ll
     assert len(llm.main.generate_calls) == 1
 
 
-async def test_handoff_branch_only_gives_contact_entry(db_session, world, llm, retriever):
+async def test_handoff_branch_creates_pending_request(db_session, world, llm, retriever):
     visited, result, _ = await run_subgraph(world, db_session, "cust1", "转人工", message="我要找人工客服")
     assert visited == ["handoff"]
-    assert result.extras["handoff"] == {"type": "contact", "hotline": "400-XXX-XXXX"} and "无法为您转接" in result.text
+    assert result.extras["handoff"]["status"] == "待处理" and "尚未接通" in result.text
     assert llm.main.generate_calls == [] and retriever.calls == []
 
 

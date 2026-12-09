@@ -254,6 +254,17 @@ class BizWorkOrder(TimestampMixin, Base):
 # ---------------------------------------------------------------------------
 # 表9 conversation_archive（只有 create_time）
 # ---------------------------------------------------------------------------
+class CustomerHandoff(TimestampMixin, Base):
+    __tablename__ = "customer_handoff"
+
+    id: Mapped[int] = _pk()
+    session_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    turn_no: Mapped[int] = mapped_column(INTEGER(unsigned=True), nullable=False)
+    requester_id: Mapped[int] = mapped_column(UBigInt, nullable=False)
+    customer_id: Mapped[int] = mapped_column(UBigInt, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, server_default=text("'待处理'"))
+
+
 class ConversationArchive(CreateTimeMixin, Base):
     __tablename__ = "conversation_archive"
 

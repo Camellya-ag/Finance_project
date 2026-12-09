@@ -480,3 +480,20 @@ CREATE TABLE sys_role_permission (
   UNIQUE KEY uk_role_permission (role_id, permission_id),
   KEY idx_permission (permission_id)
 ) ENGINE = InnoDB COMMENT = '角色权限关联表';
+
+-- 人工客服请求；不设物理外键。
+CREATE TABLE customer_handoff (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  session_id VARCHAR(64) NOT NULL,
+  turn_no INT UNSIGNED NOT NULL,
+  requester_id BIGINT UNSIGNED NOT NULL,
+  customer_id BIGINT UNSIGNED NOT NULL,
+  status VARCHAR(16) NOT NULL DEFAULT '待处理',
+  create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_handoff_session_turn (session_id, turn_no),
+  KEY idx_handoff_customer_time (customer_id, create_time),
+  KEY idx_handoff_status_time (status, create_time),
+  CONSTRAINT ck_handoff_status CHECK (status IN ('待处理','处理中','已完成','已取消'))
+) ENGINE=InnoDB COMMENT='客户人工服务转接请求';

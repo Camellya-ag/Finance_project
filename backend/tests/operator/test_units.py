@@ -49,9 +49,9 @@ def test_workorder_and_product_tool_params_match_api():
     assert _fields_of("query_product") <= set(inspect.signature(product_api.list_products).parameters)
 
 
-def test_nine_tools_each_with_one_intent():
-    assert len(INTENT_SPECS) == 9 and len(TOOL_SCHEMAS) == 9
-    assert {s.intent for s in INTENT_SPECS} == {"申购", "赎回", "转账", "信息更新", "风评重做", "产品查询", "可疑上报", "工单创建", "工单查询"}
+def test_twelve_tools_each_with_one_intent():
+    assert len(INTENT_SPECS) == 12 and len(TOOL_SCHEMAS) == 12
+    assert {s.intent for s in INTENT_SPECS} == {"申购", "赎回", "转账", "信息更新", "风评重做", "产品查询", "可疑上报", "工单创建", "工单查询", "持仓查询", "交易查询", "客户查询"}
     assert all(t["function"]["parameters"]["required"] == [] for t in TOOL_SCHEMAS)  # 缺参由服务端追问
 
 

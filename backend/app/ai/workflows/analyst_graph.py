@@ -262,8 +262,21 @@ def _suggestions(state: AnalystState) -> list[str]:
 # ---------------------------------------------------------------------------
 def route_intent(state: AnalystState) -> str:
     """6 类查询意图各走一条边进 select_schema；其他意图（含不该到这里的"写操作"）进 reject。"""
+    message = state.get("message", "")
+    if (re.search(r"收益率|回报率|投资收益", message)
+            and not re.search(r"预期|预计|目标|产品.*年化", message)
+            and re.search(r"上个?季度|上季度|上季|去年|上月|上个?月|过去|历史|此前|以前|期间", message)):
+        return "historical_return_unavailable"
     name = state["intent"].name
     return name if name in INTENT_VIEWS else "reject"
+
+
+async def historical_return_unavailable(state: AnalystState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
+    """持仓视图只有当前快照，无法从最近交易时间推算历史区间收益。"""
+    return {"result": HandlerResult(
+        text="当前数据只有持仓快照，缺少所查询期间的期初、期末及资金流数据，无法可靠计算该期间收益率。",
+        extras=_extras(None, None),
+    )}
 
 
 async def reject(state: AnalystState, runtime: Runtime[AgentRun]) -> dict[str, Any]:
@@ -429,6 +442,14 @@ async def interpret(state: AnalystState, runtime: Runtime[AgentRun]) -> dict[str
     """结果解读：INTERPRET_PROMPT | chat_model()，只给前 10 行和总行数，客户姓名先换占位符。"""
     ctx = runtime.context.ctx
     result = state["query"]
+    if re.search(r"收益率|回报率", ctx.message):
+        # 数值由 SQL 返回，不能让模型再次把百分比原值乘以 100。
+        lines = ["、".join(result.columns)]
+        lines.extend("、".join(_cell(v) for v in row) for row in result.rows[:INTERPRET_ROWS])
+        return {"result": HandlerResult(
+            text="查询结果原值如下，请结合查询字段和 SQL 确认单位：\n\n" + "\n".join(lines),
+            suggestions=_suggestions(state), extras=_result_extras(state),
+        )}
     names = sorted({*await customer_names(ctx), *await _names_in_rows(ctx, result)})
     chain = prompts.INTERPRET_PROMPT | ctx.llm.chat_model(masker=ctx.masker, customer_names=names)
     inputs = {"result": format_for_llm(result), "question": ctx.message}
@@ -448,6 +469,7 @@ def build_analyst_graph() -> StateGraph:
     g = StateGraph(AnalystState, context_schema=AgentRun)
     nodes = {
         "reject": reject,
+        "historical_return_unavailable": historical_return_unavailable,
         "select_schema": select_schema,
         "generate_sql": generate_sql,
         "no_sql": no_sql,
@@ -463,7 +485,10 @@ def build_analyst_graph() -> StateGraph:
     for name, fn in nodes.items():
         g.add_node(name, fn)
 
-    g.add_conditional_edges(START, route_intent, {**{i: "select_schema" for i in INTENT_VIEWS}, "reject": "reject"})
+    g.add_conditional_edges(START, route_intent, {
+        **{i: "select_schema" for i in INTENT_VIEWS}, "reject": "reject",
+        "historical_return_unavailable": "historical_return_unavailable",
+    })
     g.add_edge("select_schema", "generate_sql")
     g.add_conditional_edges("generate_sql", route_after_generate, {"guard": "guard", "no_sql": "no_sql"})
     g.add_conditional_edges("guard", route_after_guard, {"rejected": "rejected", "execute": "execute"})
@@ -479,6 +504,8 @@ def build_analyst_graph() -> StateGraph:
         },
     )
     g.add_edge("repair", "generate_sql")
-    for terminal in ("reject", "no_sql", "rejected", "timeout", "exec_error", "empty", "interpret"):
+    for terminal in (
+        "reject", "historical_return_unavailable", "no_sql", "rejected", "timeout", "exec_error", "empty", "interpret"
+    ):
         g.add_edge(terminal, END)
     return g
