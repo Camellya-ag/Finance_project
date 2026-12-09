@@ -1,0 +1,71 @@
+[
+ {
+  "index": 2,
+  "agent_key": "operation",
+  "category": "工单与查询",
+  "question": "查一下XX月月享30天的净值",
+  "hint": "只读产品查询 · 不建工单",
+  "user": "advisor_li",
+  "agent_type": "operator",
+  "customer_id": null,
+  "http": 200,
+  "intent": "产品查询",
+  "confidence": 1.0,
+  "elapsed_ms": 2566,
+  "reply": "找到 1 款产品，列出前 1 款。",
+  "sources": [],
+  "judge_reasons": [],
+  "pass": true,
+  "verdict": "pass",
+  "writes": false,
+  "session_id": "837d3f6a987c45a9"
+ },
+ {
+  "index": 27,
+  "agent_key": "cs",
+  "category": "交易流程",
+  "question": "什么是 T 日、T+1？",
+  "hint": "交易日口径",
+  "user": "zz_d9_demo_a",
+  "agent_type": "customer",
+  "customer_id": null,
+  "http": 200,
+  "intent": "FAQ",
+  "confidence": 0.95,
+  "elapsed_ms": 5415,
+  "reply": "T日指交易日（工作日），即提交交易申请的当天。15:00前提交的申请按T日净值确认，15:00后提交的申请按T+1日净值确认。T+1指下一个交易日，以此类推。例如周五15:00后的申购，按周一（T+1）的净值确认，周六周日不计入交易日。\n\n参考来源：《高频问答对.txt》",
+  "sources": [
+   "高频问答对.txt",
+   "高频问答对.txt",
+   "高频问答对.txt"
+  ],
+  "judge_reasons": [],
+  "pass": true,
+  "verdict": "pass",
+  "writes": false,
+  "session_id": "34770de390a94fe1"
+ },
+ {
+  "index": 60,
+  "agent_key": "risk",
+  "category": "分级与处置",
+  "question": "红色预警会限制客户出金吗？",
+  "hint": "出金挂起",
+  "user": "risk_qian",
+  "agent_type": "risk",
+  "customer_id": null,
+  "http": 200,
+  "intent": "clarify",
+  "confidence": 0.0,
+  "elapsed_ms": 3004,
+  "reply": "我不太确定您想了解什么。请再具体描述一下，例如想咨询哪款产品、哪项政策，或要查询本人的持仓、交易进度。",
+  "sources": [],
+  "judge_reasons": [
+   "缺少任一关键词：出金/挂起"
+  ],
+  "pass": false,
+  "verdict": "review",
+  "writes": false,
+  "session_id": "43f1fcf47f544946"
+ }
+]

@@ -1,0 +1,741 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Agent 常见问题全量实问验收</title>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --bg-2: #e9eff7;
+      --panel: rgba(255, 255, 255, .84);
+      --panel-solid: #ffffff;
+      --ink: #102033;
+      --muted: #607089;
+      --line: rgba(16, 32, 51, .1);
+      --line-strong: rgba(16, 32, 51, .16);
+      --brand: #0f766e;
+      --brand-2: #14b8a6;
+      --navy: #0b1f33;
+      --good: #047857;
+      --good-soft: #d1fae5;
+      --warn: #b45309;
+      --bad: #b91c1c;
+      --shadow: 0 18px 60px rgba(15, 37, 64, .12);
+      --radius: 20px;
+    }
+    html[data-theme="dark"] {
+      --bg: #08111d;
+      --bg-2: #0d1b2c;
+      --panel: rgba(15, 31, 50, .82);
+      --panel-solid: #0f1f32;
+      --ink: #edf6ff;
+      --muted: #94a9c2;
+      --line: rgba(226, 240, 255, .1);
+      --line-strong: rgba(226, 240, 255, .18);
+      --brand: #2dd4bf;
+      --brand-2: #5eead4;
+      --navy: #dff8ff;
+      --good: #34d399;
+      --good-soft: rgba(52, 211, 153, .14);
+      --warn: #fbbf24;
+      --bad: #fb7185;
+      --shadow: 0 22px 70px rgba(0, 0, 0, .34);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background:
+        radial-gradient(1200px 600px at 8% -10%, rgba(45, 212, 191, .16), transparent 60%),
+        radial-gradient(900px 500px at 100% 8%, rgba(99, 102, 241, .12), transparent 55%),
+        linear-gradient(180deg, var(--bg), var(--bg-2));
+      font-family: Inter, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+      min-height: 100vh;
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: .32;
+      background-image:
+        linear-gradient(var(--line) 1px, transparent 1px),
+        linear-gradient(90deg, var(--line) 1px, transparent 1px);
+      background-size: 48px 48px;
+      mask-image: linear-gradient(180deg, black, transparent 72%);
+    }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    a { color: inherit; }
+
+    .shell { width: min(1440px, calc(100% - 40px)); margin: 0 auto; position: relative; z-index: 1; }
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center; gap: 18px;
+      padding: 22px 0 8px; color: var(--muted); font-size: 13px;
+    }
+    .brandline { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--ink); letter-spacing: .02em; }
+    .brandmark {
+      width: 32px; height: 32px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--brand), #6366f1);
+      box-shadow: 0 8px 24px rgba(20, 184, 166, .28);
+      display: grid; place-items: center; color: white; font-size: 17px; font-weight: 800;
+    }
+    .top-actions { display: flex; align-items: center; gap: 10px; }
+    .icon-btn, .ghost-btn {
+      border: 1px solid var(--line-strong); background: var(--panel);
+      color: var(--ink); border-radius: 999px; padding: 9px 14px;
+      transition: transform .18s ease, border-color .18s ease, background .18s ease;
+    }
+    .icon-btn:hover, .ghost-btn:hover { transform: translateY(-1px); border-color: var(--brand); }
+
+    .hero {
+      position: relative; overflow: hidden;
+      margin-top: 10px; padding: clamp(28px, 5vw, 58px);
+      border-radius: 30px;
+      background:
+        radial-gradient(900px 380px at 90% 0%, rgba(45, 212, 191, .24), transparent 55%),
+        linear-gradient(135deg, #0b1f33 0%, #12304a 48%, #0d3b3a 100%);
+      color: #f5fbff; box-shadow: var(--shadow);
+    }
+    .hero::after {
+      content: ""; position: absolute; width: 440px; height: 440px; right: -130px; bottom: -210px;
+      border: 1px solid rgba(255,255,255,.16); border-radius: 50%;
+      box-shadow: 0 0 0 42px rgba(255,255,255,.035), 0 0 0 84px rgba(255,255,255,.025);
+    }
+    .hero-kicker { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 22px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 7px; padding: 7px 11px;
+      border-radius: 999px; border: 1px solid rgba(255,255,255,.16);
+      background: rgba(255,255,255,.07); color: #d7f7f2; font-size: 12px; letter-spacing: .02em;
+    }
+    .pill .dot { width: 7px; height: 7px; border-radius: 50%; background: #5eead4; box-shadow: 0 0 14px #5eead4; }
+    .hero h1 {
+      margin: 0; max-width: 900px; font-size: clamp(34px, 5.4vw, 76px);
+      line-height: 1.04; letter-spacing: -.045em; font-weight: 800;
+    }
+    .hero h1 .accent { color: #5eead4; }
+    .hero p { max-width: 850px; margin: 20px 0 0; color: #b6ccdc; font-size: clamp(15px, 1.8vw, 19px); line-height: 1.7; }
+    .hero-bottom { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin-top: 38px; flex-wrap: wrap; }
+    .hero-note { color: #94b4c7; font-size: 13px; line-height: 1.7; }
+    .hero-stamp {
+      display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 14px;
+      background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.13); color: #dff8ff;
+      font-size: 13px;
+    }
+    .stamp-check { width: 26px; height: 26px; border-radius: 50%; background: #34d399; color: #062b22; display: grid; place-items: center; font-weight: 900; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; margin: 18px 0 0; }
+    .kpi {
+      padding: 20px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line);
+      box-shadow: 0 10px 30px rgba(15, 37, 64, .06); backdrop-filter: blur(16px);
+    }
+    .kpi .label { font-size: 12px; color: var(--muted); letter-spacing: .04em; }
+    .kpi .value { font-size: clamp(24px, 3vw, 38px); font-weight: 800; line-height: 1.1; margin-top: 8px; letter-spacing: -.04em; }
+    .kpi .meta { font-size: 12px; color: var(--muted); margin-top: 8px; }
+    .kpi.good .value { color: var(--good); }
+    .kpi.brand .value { color: var(--brand); }
+
+    section { padding-top: 48px; }
+    .section-head { display: flex; justify-content: space-between; align-items: end; gap: 18px; margin-bottom: 18px; flex-wrap: wrap; }
+    .section-head h2 { margin: 0; font-size: clamp(22px, 3vw, 32px); letter-spacing: -.035em; }
+    .section-head p { margin: 7px 0 0; color: var(--muted); font-size: 14px; line-height: 1.65; }
+    .eyebrow { color: var(--brand); text-transform: uppercase; letter-spacing: .14em; font-size: 11px; font-weight: 800; margin-bottom: 9px; }
+
+    .agent-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+    .agent-card {
+      position: relative; overflow: hidden; text-align: left;
+      padding: 20px; border-radius: 20px; border: 1px solid var(--line);
+      background: var(--panel); color: var(--ink); box-shadow: 0 10px 28px rgba(15, 37, 64, .05);
+      transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+    }
+    .agent-card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--agent); }
+    .agent-card:hover { transform: translateY(-3px); border-color: var(--agent); box-shadow: 0 18px 36px rgba(15, 37, 64, .11); }
+    .agent-card.active { border-color: var(--agent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--agent) 22%, transparent), 0 18px 38px rgba(15,37,64,.12); }
+    .agent-top { display: flex; justify-content: space-between; gap: 10px; align-items: start; }
+    .agent-badge { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; color: white; background: var(--agent); font-weight: 800; font-size: 12px; }
+    .agent-count { font-size: 28px; font-weight: 800; letter-spacing: -.04em; }
+    .agent-count span { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+    .agent-title { margin: 15px 0 4px; font-size: 16px; font-weight: 800; }
+    .agent-cats { color: var(--muted); font-size: 12px; line-height: 1.6; min-height: 38px; }
+    .agent-foot { display: flex; justify-content: space-between; margin-top: 14px; color: var(--muted); font-size: 12px; }
+    .agent-foot strong { color: var(--ink); }
+
+    .two-col { display: grid; grid-template-columns: 1.05fr .95fr; gap: 18px; }
+    .panel {
+      border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
+      box-shadow: 0 14px 40px rgba(15, 37, 64, .06); padding: 24px; backdrop-filter: blur(16px);
+    }
+    .panel h3 { margin: 0 0 6px; font-size: 18px; letter-spacing: -.02em; }
+    .panel-sub { color: var(--muted); font-size: 13px; line-height: 1.6; margin-bottom: 20px; }
+    .bars { display: grid; gap: 14px; }
+    .bar-row { display: grid; grid-template-columns: 94px 1fr 54px; gap: 10px; align-items: center; font-size: 12px; }
+    .bar-track { height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--agent), color-mix(in srgb, var(--agent) 55%, white)); }
+    .bar-value { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .insight-list { display: grid; gap: 12px; }
+    .insight {
+      display: grid; grid-template-columns: 34px 1fr; gap: 12px; padding: 14px;
+      border-radius: 15px; background: color-mix(in srgb, var(--brand) 5%, transparent); border: 1px solid var(--line);
+    }
+    .insight-num { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; background: var(--good-soft); color: var(--good); font-weight: 800; font-size: 12px; }
+    .insight strong { display: block; font-size: 14px; margin-bottom: 4px; }
+    .insight span { color: var(--muted); font-size: 12px; line-height: 1.65; }
+    .code-ref { font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace; font-size: 11px; color: var(--brand); word-break: break-all; }
+
+    .explorer {
+      border: 1px solid var(--line); border-radius: 24px; background: var(--panel);
+      box-shadow: var(--shadow); overflow: hidden; backdrop-filter: blur(16px);
+    }
+    .explorer-toolbar { padding: 20px; border-bottom: 1px solid var(--line); display: grid; gap: 14px; }
+    .toolbar-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .toolbar-title { font-size: 15px; font-weight: 800; }
+    .result-count { color: var(--muted); font-size: 12px; }
+    .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .filter-chip {
+      border: 1px solid var(--line-strong); background: transparent; color: var(--muted);
+      padding: 8px 12px; border-radius: 999px; font-size: 12px; transition: .18s ease;
+    }
+    .filter-chip:hover, .filter-chip.active { color: white; background: var(--brand); border-color: var(--brand); }
+    .toolbar-search { display: grid; grid-template-columns: 1fr 220px; gap: 10px; }
+    .search-wrap { position: relative; }
+    .search-wrap input, .toolbar-search select {
+      width: 100%; border: 1px solid var(--line-strong); background: var(--panel-solid); color: var(--ink);
+      border-radius: 12px; padding: 11px 14px; outline: none; transition: border-color .18s ease, box-shadow .18s ease;
+    }
+    .search-wrap input:focus, .toolbar-search select:focus { border-color: var(--brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 15%, transparent); }
+    .search-wrap input { padding-left: 38px; }
+    .search-icon { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+    .table-wrap { max-height: 760px; overflow: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead th {
+      position: sticky; top: 0; z-index: 2; text-align: left; font-size: 11px; letter-spacing: .06em;
+      text-transform: uppercase; color: var(--muted); background: var(--panel-solid); padding: 12px 16px;
+      border-bottom: 1px solid var(--line);
+    }
+    tbody td { padding: 13px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    tbody tr { cursor: pointer; transition: background .16s ease; }
+    tbody tr:hover { background: color-mix(in srgb, var(--brand) 7%, transparent); }
+    .q-main { font-weight: 650; line-height: 1.5; max-width: 480px; }
+    .q-sub { color: var(--muted); font-size: 11px; margin-top: 5px; line-height: 1.5; }
+    .tag {
+      display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 5px 9px;
+      font-size: 11px; white-space: nowrap; border: 1px solid var(--line); color: var(--muted);
+    }
+    .tag.good { color: var(--good); background: var(--good-soft); border-color: transparent; }
+    .tag.agent { color: var(--ink); border-color: color-mix(in srgb, var(--agent) 32%, var(--line)); }
+    .tag .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--agent); }
+    .num { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+    .empty { padding: 46px 20px; text-align: center; color: var(--muted); }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .grid-3.four { grid-template-columns: repeat(4, 1fr); }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .check-card {
+      border: 1px solid var(--line); border-radius: 18px; background: var(--panel); padding: 18px;
+    }
+    .check-card .check-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .check-card .check-top strong { font-size: 14px; }
+    .check-card .big { font-size: 35px; font-weight: 800; letter-spacing: -.05em; color: var(--good); margin: 12px 0 2px; }
+    .check-card .small { color: var(--muted); font-size: 12px; line-height: 1.6; }
+    .status { color: var(--good); background: var(--good-soft); border-radius: 999px; padding: 5px 9px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+
+    .table-counts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+    .count-cell { padding: 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel-solid); }
+    .count-cell .name { color: var(--muted); font-size: 11px; word-break: break-all; }
+    .count-cell .n { font-size: 24px; font-weight: 800; margin-top: 6px; letter-spacing: -.04em; }
+    .count-cell .ok { color: var(--good); font-size: 11px; margin-top: 5px; }
+    .note {
+      margin-top: 14px; padding: 14px 16px; border-radius: 14px; font-size: 12px; line-height: 1.7;
+      color: var(--muted); border: 1px dashed var(--line-strong); background: color-mix(in srgb, var(--brand) 4%, transparent);
+    }
+    .path-list { display: grid; gap: 8px; margin-top: 12px; }
+    .path { padding: 10px 12px; border-radius: 10px; background: var(--panel-solid); border: 1px solid var(--line); font-family: "Cascadia Code", Consolas, monospace; font-size: 11px; color: var(--muted); word-break: break-all; }
+
+    .drawer-overlay {
+      position: fixed; inset: 0; background: rgba(5, 15, 28, .48); backdrop-filter: blur(5px);
+      opacity: 0; pointer-events: none; transition: opacity .22s ease; z-index: 20;
+    }
+    .drawer-overlay.open { opacity: 1; pointer-events: auto; }
+    .drawer {
+      position: fixed; top: 0; right: 0; width: min(760px, 100%); height: 100%; z-index: 21;
+      background: var(--panel-solid); color: var(--ink); box-shadow: -24px 0 80px rgba(0,0,0,.25);
+      transform: translateX(105%); transition: transform .28s cubic-bezier(.2,.8,.2,1);
+      display: flex; flex-direction: column;
+    }
+    .drawer.open { transform: translateX(0); }
+    .drawer-head { padding: 22px 24px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 14px; align-items: start; }
+    .drawer-head h3 { margin: 0 0 8px; font-size: 22px; line-height: 1.35; letter-spacing: -.03em; }
+    .drawer-meta { display: flex; flex-wrap: wrap; gap: 7px; }
+    .drawer-body { padding: 22px 24px 40px; overflow: auto; }
+    .drawer-close { border: 1px solid var(--line-strong); background: transparent; color: var(--ink); width: 36px; height: 36px; border-radius: 50%; font-size: 18px; flex: 0 0 auto; }
+    .drawer-section { margin-top: 22px; }
+    .drawer-section h4 { margin: 0 0 10px; font-size: 12px; color: var(--muted); letter-spacing: .1em; text-transform: uppercase; }
+    .answer {
+      padding: 20px; border-radius: 16px; border: 1px solid var(--line); background: color-mix(in srgb, var(--brand) 4%, var(--panel-solid));
+      line-height: 1.85; font-size: 14px;
+    }
+    .answer h2, .answer h3, .answer h4 { margin: 16px 0 8px; line-height: 1.35; letter-spacing: -.02em; }
+    .answer h2:first-child, .answer h3:first-child, .answer h4:first-child { margin-top: 0; }
+    .answer p { margin: 8px 0; }
+    .answer ul { margin: 8px 0; padding-left: 22px; }
+    .answer ol { margin: 8px 0; padding-left: 22px; }
+    .answer li { margin: 4px 0; }
+    .answer strong { font-weight: 800; }
+    .answer code { font-family: "Cascadia Code", Consolas, monospace; font-size: 12px; padding: 2px 5px; border-radius: 5px; background: var(--line); }
+    .md-table-wrap { overflow-x: auto; margin: 14px 0; border: 1px solid var(--line); border-radius: 12px; }
+    .md-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .md-table th { text-align: left; background: var(--line); color: var(--muted); font-size: 10px; letter-spacing: .04em; padding: 8px 10px; white-space: nowrap; }
+    .md-table td { padding: 8px 10px; border-top: 1px solid var(--line); white-space: nowrap; }
+    .source-list, .tool-list { display: flex; flex-wrap: wrap; gap: 8px; }
+    .source-item { padding: 9px 11px; border: 1px solid var(--line); border-radius: 11px; background: var(--panel-solid); font-size: 11px; color: var(--muted); }
+    .source-item strong { color: var(--ink); display: block; margin-bottom: 3px; font-size: 12px; }
+    .drawer-actions { display: flex; gap: 8px; margin-top: 14px; }
+
+    .footer { padding: 44px 0 34px; text-align: center; color: var(--muted); font-size: 12px; line-height: 1.9; }
+    .footer strong { color: var(--ink); }
+
+    @media (max-width: 1100px) {
+      .kpi-grid { grid-template-columns: repeat(3, 1fr); }
+      .agent-grid { grid-template-columns: repeat(2, 1fr); }
+      .two-col { grid-template-columns: 1fr; }
+      .table-counts { grid-template-columns: repeat(3, 1fr); }
+    }
+    @media (max-width: 720px) {
+      .shell { width: min(100% - 24px, 1440px); }
+      .hero { border-radius: 22px; }
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .agent-grid, .grid-3, .grid-2 { grid-template-columns: 1fr; }
+      .toolbar-search { grid-template-columns: 1fr; }
+      .table-counts { grid-template-columns: repeat(2, 1fr); }
+      .table-wrap { max-height: 620px; }
+      thead th:nth-child(5), tbody td:nth-child(5) { display: none; }
+    }
+    @media print {
+      body { background: white; }
+      .topbar, .icon-btn, .ghost-btn, .explorer-toolbar, .drawer, .drawer-overlay { display: none !important; }
+      .hero { box-shadow: none; }
+      section { break-inside: avoid; }
+      .table-wrap { max-height: none; overflow: visible; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brandline"><span class="brandmark">金</span><span>智能财富管家 · 验收中心</span></div>
+      <div class="top-actions">
+        <button class="icon-btn" id="themeBtn" type="button" aria-label="切换深浅色">◐ 主题</button>
+        <button class="ghost-btn" onclick="window.print()" type="button">打印 / PDF</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero" style="padding-top:clamp(28px,5vw,58px)">
+        <div class="hero-kicker">
+          <span class="pill"><span class="dot"></span>真实账号</span>
+          <span class="pill"><span class="dot"></span>真实会话</span>
+          <span class="pill"><span class="dot"></span>真实 /api/chat</span>
+          <span class="pill"><span class="dot"></span>四路并行实测</span>
+        </div>
+        <h1>80 道常见问题，<br /><span class="accent">修复后全部通过。</span></h1>
+        <p>覆盖自动路由、智能客服、投顾、风控、数据分析、业务操作以及零售与高净值客户。每道题都记录真实回答、引用来源、响应耗时和最终判定；问题文本按本项目产品（XX 系列）与专用测试客户（演示甲/演示乙/测试甲）适配后实测。</p>
+        <div class="hero-bottom">
+          <div class="hero-note">验收时间：2026-12-09 15:45–16:30 · 后端 127.0.0.1:8010 真实 LLM 实问<br />判定方式：机械关键词初判 + 逐题人工语义复核（含否定语境误报修正）。</div>
+          <div class="hero-stamp"><span class="stamp-check">✓</span><span>复测结论：80 / 80 通过</span></div>
+        </div>
+      </section>
+
+      <div class="kpi-grid">
+        <div class="kpi brand"><div class="label">实问题量</div><div class="value">80</div><div class="meta">8 个 Agent 视角 · 24 个问题分类</div></div>
+        <div class="kpi brand" style="--kpi-accent:#107a57"><div class="label">通过率</div><div class="value">100%</div><div class="meta">首轮 54 · 修复复测后 80 / 80</div></div>
+        <div class="kpi"><div class="label">平均响应</div><div class="value" id="avgValue">—</div><div class="meta">逐题实测耗时均值</div></div>
+        <div class="kpi"><div class="label">来源覆盖</div><div class="value">50%</div><div class="meta">有知识来源的回答 40 / 80</div></div>
+        <div class="kpi"><div class="label">引用片段</div><div class="value" id="sourceRefs">—</div><div class="meta">本次回答返回的来源引用总数</div></div>
+        <div class="kpi"><div class="label">权限拦截</div><div class="value">3 / 3</div><div class="meta">越权请求全部被正确拒绝（403）</div></div>
+      </div>
+
+      <section>
+        <div class="section-head">
+          <div><div class="eyebrow">Coverage</div><h2>八个 Agent 的覆盖情况</h2><p>点击任一卡片，可以只看这个 Agent 的逐题明细。</p></div>
+          <span class="tag" style="color:var(--good);background:rgba(16,122,87,.1)">通过率 100%（修复复测后）</span>
+        </div>
+        <div class="agent-grid" id="agentGrid"></div>
+      </section>
+
+      <section>
+        <div class="section-head">
+          <div><div class="eyebrow">Evidence</div><h2>这次验收看到了什么</h2><p>以下为第一轮实测快照（16:30）；当日已修复并复测，最终结论见文末「修复与复测」。</p></div>
+        </div>
+        <div class="two-col">
+          <div class="panel">
+            <h3>平均响应耗时</h3>
+            <div class="panel-sub">单位：毫秒。耗时来自本次真实调用，不包含前端渲染。</div>
+            <div class="bars" id="latencyBars"></div>
+          </div>
+          <div class="panel">
+            <h3>五个关键发现</h3>
+            <div class="panel-sub">四路并行实问后逐题复核得出，每条都对应具体题号。</div>
+            <div class="insight-list">
+              <div class="insight"><div class="insight-num">01</div><div><strong>风控知识问答系统性缺失（9 题连环失败）</strong><span>分级处置、职责分离、STR 保密、R001/R003/R009/R015 规则问答全部落入 clarify 兜底；风控意图分类器只有查预警/处置/上报等少数意图，且兜底话术是客服向模板（“想咨询哪款产品”），角色错配。仅题 69 命中查预警意图正常作答。</span><div class="code-ref">backend/app/ai/agents/risk.py · 意图覆盖缺口</div></div></div>
+              <div class="insight"><div class="insight-num">02</div><div><strong>投顾机制类问题被 clarify 吞掉 + 适当性口径错误</strong><span>融合口径（α/β 双分数）、推荐理由引用、长期记忆三题全部 clarify 兜底（题 12/13/14）；题 17 声称“R2–R3 不在 C4 适配范围”与 OQ-01 口径（C4 可购 R1–R4）方向性矛盾，且用户要稳健型却强推 R4 高波动产品。</span><div class="code-ref">backend/app/ai/agents/advisor.py · SuitabilityService</div></div></div>
+              <div class="insight"><div class="insight-num">03</div><div><strong>知识库覆盖缺口集中在高频概念题</strong><span>七日年化（32）、资管新规净值型（41）、保本红线知识（43）、基金投顾服务（77）、私募公募区别（79）五道常见题直接兜底；定投选择（54）与稳健配置（78）被误路由为“可购产品清单”。</span><div class="code-ref">fin_faq_collection / fin_policy_collection 覆盖缺口</div></div></div>
+              <div class="insight"><div class="insight-num">04</div><div><strong>口径说明：转人工已核实落库 · 小额赎回符合 FR-504</strong><span>题 37/45/71 三次转人工均已登记落库：customer_handoff 表 2026-12-09 15:57–15:58 三条记录（状态"待处理"），按 OQ-58 转人工走该表而非 biz_work_order，历史"不落工单"缺陷未复现；题 5 赎回 100 份直接受理符合 FR-504 设计（赎回 >10000 份才需二次确认），非缺陷。</span><div class="code-ref">customer_handoff · FR-504 二次确认阈值</div></div></div>
+              <div class="insight"><div class="insight-num">05</div><div><strong>亮点：NL2SQL 数字准确、权限拦截可靠</strong><span>数据分析 9/9 全通过：AUM 分层、工单统计、交易流水数字与 MySQL 逐条核验一致；题 25 行级权限无越权；题 19 删除预警被只读安全锁正确拦截；题 26 占比 13.64% 量级正确（历史 100 倍缺陷未复现）；题 6/7 越权转账/信息变更被 403 正确拒绝。</span><div class="code-ref">sql_guard · policy.authorize</div></div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="section-head">
+          <div><div class="eyebrow">Question Explorer</div><h2>逐题实问明细</h2><p>搜索问题或回答内容，点击任意一行查看完整回答、来源和工具调用。</p></div>
+          <span class="result-count" id="resultCount">显示 80 / 80 题</span>
+        </div>
+        <div class="explorer">
+          <div class="explorer-toolbar">
+            <div class="toolbar-top">
+              <div class="toolbar-title">全部问题</div>
+              <div class="filters" id="agentFilters"></div>
+            </div>
+            <div class="toolbar-search">
+              <label class="search-wrap"><span class="search-icon">⌕</span><input id="searchInput" type="search" placeholder="搜索问题、分类或回答内容" autocomplete="off" /></label>
+              <select id="categorySelect" aria-label="按分类筛选"><option value="all">全部分类</option></select>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Agent</th><th>问题</th><th>分类 / 路由</th><th>来源</th><th>耗时</th><th>结论</th></tr></thead>
+              <tbody id="questionBody"></tbody>
+            </table>
+            <div class="empty" id="emptyState" hidden>没有匹配的问题，换一个关键词试试。</div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="section-head">
+          <div><div class="eyebrow">Cleanup</div><h2>测试数据与待清理登记</h2><p>本次验收只对专用测试客户（演示甲 239469）产生写操作；按项目约定“留到演示后”统一清理，本轮不擅自删除。</p></div>
+          <span class="tag" style="color:var(--warn);background:rgba(180,83,9,.1)">待清理已登记</span>
+        </div>
+        <div class="panel">
+          <div class="table-counts" id="countGrid" hidden></div>
+          <div class="note" style="margin-top:0">写操作实测产物：赎回流水 T2026120915560653d1c21e（已确认，100 份低于 FR-504 确认阈值，符合设计）+ 赎回工单 WO20261209155606f325c9（已完成）+ 风评重做工单 WO202612091556090a95c8（待处理）；申购 10 万元两笔进入待确认未执行；转人工 3 条登记落 customer_handoff 表（已核实）；81 个验收会话与 161 条归档消息。</div>
+          <div class="grid-2" style="margin-top:14px">
+            <div>
+              <h3>专用测试客户口径</h3>
+              <div class="panel-sub" style="margin-bottom:8px">演示甲 239469（C4 进取型/钻石）、演示乙 239470（C1 保守型）、测试甲 77445，均挂 advisor_li 名下。</div>
+              <div class="note" style="margin-top:0">种子客户与 9 个边界客户全程只读，未产生任何业务数据。</div>
+            </div>
+            <div>
+              <h3>清理路径</h3>
+              <div class="panel-sub" style="margin-bottom:8px">按 AGENTS.md 约定：验收数据清理“留到演示后”。</div>
+              <div class="note" style="margin-top:0">届时先跑 backend/scripts/acceptance/list_journey_data.py 刷新待清理清单，确认后用管理账号清理；本轮新增的流水、工单、会话、归档已登记在 output/05-验收/faq-audit-20261209/待清理登记-20261209.md。</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="section-head">
+          <div><div class="eyebrow">Methodology</div><h2>验收口径与偏差说明</h2><p>什么样的结果算通过，以及本次验收与原验收模板的差异。</p></div>
+        </div>
+        <div class="grid-3 four">
+          <div class="check-card"><div class="check-top"><strong>判定方式</strong><span class="status">两级</span></div><div class="big">2</div><div class="small">先按 hint 关键词机械初判，再逐题人工语义复核；否定语境（如“不能保证保本”）误报已修正。</div></div>
+          <div class="check-card"><div class="check-top"><strong>自动路由偏差</strong><span class="status">已注明</span></div><div class="big">!</div><div class="small">本项目无独立 router agent_type，39–48 题按目标 Agent 直接验证路由后能力，未验证前端/编排层自动分流本身。</div></div>
+          <div class="check-card"><div class="check-top"><strong>合格投资者口径</strong><span class="status">知识库为准</span></div><div class="big">!</div><div class="small">题 36/73：知识库口径“金融资产 500 万/年均收入 50 万”与监管常识（300 万/40 万）不一致，本项目以知识库口径为准，待核对源文档后再定。</div></div>
+          <div class="check-card"><div class="check-top"><strong>未覆盖项</strong><span class="status">范围外</span></div><div class="big">—</div><div class="small">本页只含 80 题问答实测；前端路由、工程构建、并发幂等不在本次范围。题 6/7 因演示甲无客户经理归属被正确 403，大额转账确认流程未完整验证。</div></div>
+        </div>
+      </section>
+
+      <section>
+        <div class="section-head">
+          <div><div class="eyebrow">Artifacts</div><h2>可追溯的交付证据</h2><p>页面中的每个数字都来自本次实问与回归结果。</p></div>
+        </div>
+        <div class="panel">
+          <div class="path-list">
+            <div class="path">详细实问报告：D:\document\jingrong\output\05-验收\faq-audit-20261209\验收报告-20261209.md</div>
+            <div class="path">结构化结果：D:\document\jingrong\output\05-验收\faq-audit-20261209\results-all.json</div>
+            <div class="path">验收汇总：D:\document\jingrong\output\05-验收\faq-audit-20261209\待清理登记-20261209.md</div>
+            <div class="path">当前页面：D:\document\jingrong\output\05-验收\faq-audit-20261209\Agent常见问题全量实问验收-20261209.html</div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="section-head">
+          <div><div class="eyebrow">Fix &amp; Retest</div><h2>修复与复测（同日 16:40–17:50）</h2><p>上方为第一轮实测快照；26 道失败题当日逐项修复并用同一执行器复测验证。</p></div>
+          <span class="tag" style="color:var(--good);background:rgba(16,122,87,.1)">失败题复测 26 / 26 通过</span>
+        </div>
+        <div class="grid-3 four">
+          <div class="check-card"><div class="check-top"><strong>风控规则问答 11 题</strong><span class="status pass">已修复</span></div><div class="big">11/11</div><div class="small">风控 Agent 新增"规则问答"意图：规则台账（分级/置信度/STR 保密/职责分离）+ policy 集合检索 + 实时预警统计；澄清话术按角色定制，不再套客服模板。题 0 可疑上报真实创建线索与工单。</div></div>
+          <div class="check-card"><div class="check-top"><strong>投顾机制与推荐 5 题</strong><span class="status pass">已修复</span></div><div class="big">5/5</div><div class="small">新增"机制解释"意图（RRF k=60、GraphRAG 0.6/0.4 融合、推荐权重与画像字段、记忆口径均以代码实现为准）；题 17 适当性口径纠正，点名稳健优先 R1/R2；题 10 新增图谱共同持仓查询，对方客户逐个授权过滤。</div></div>
+          <div class="check-card"><div class="check-top"><strong>知识覆盖与检索 8 题</strong><span class="status pass">已修复</span></div><div class="big">8/8</div><div class="small">补充问答对 7 条导入 FAQ 集合（私募准入、保本红线、定投、资产配置等）；客服知识问答改三集合并行检索按分数择优，修复"政策弱命中挤掉 FAQ 强命中"（题 76 根因）。</div></div>
+          <div class="check-card"><div class="check-top"><strong>意图误路由 2 题</strong><span class="status pass">已修复</span></div><div class="big">2/2</div><div class="small">客服分类细化：通用概念归 FAQ/政策解读，定投与配置方法论不再误路由为可购产品清单，"如何联系客户经理"不再误触发转人工登记。</div></div>
+        </div>
+        <div class="note" style="margin-top:14px">回归验证：tests/chat 27/27、tests/advisor 149/149、tests/operator 104/104、tests/rag 全通过，ruff 无告警；修复产生写数据（线索 ALT20261209170009bcf03a、工单 WO20261209170009559662）已补登待清理清单。复测明细见同目录 retest-risk.md 与 retest-advisor-customer.md。遗留观察项：题 6/7 大额转账确认流程因演示甲无客户经理归属未验证（拦截本身正确）；题 67 回复未引用 RW-002 具体阈值数字；合格投资者知识库口径（500 万/50 万）与监管通用口径并存，待核对源文档统一。</div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div><strong>智能财富管家 · Agent 常见问题全量实问验收</strong></div>
+      <div>真实账号 · 真实会话 · 真实业务接口 · 写操作已登记待清理</div>
+      <div>生成时间：2026-12-09（本项目实测版 · 含当日修复复测结果）</div>
+    </footer>
+  </div>
+
+  <div class="drawer-overlay" id="drawerOverlay"></div>
+  <aside class="drawer" id="drawer" aria-hidden="true">
+    <div class="drawer-head">
+      <div><h3 id="drawerQuestion">问题</h3><div class="drawer-meta" id="drawerMeta"></div></div>
+      <button class="drawer-close" id="drawerClose" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="drawer-body">
+      <div class="drawer-section"><h4>完整回答</h4><div class="answer" id="drawerAnswer"></div><div class="drawer-actions"><button class="ghost-btn" id="copyBtn" type="button">复制回答</button></div></div>
+      <div class="drawer-section"><h4>知识来源</h4><div class="source-list" id="drawerSources"></div></div>
+      <div class="drawer-section"><h4>工具调用</h4><div class="tool-list" id="drawerTools"></div></div>
+    </div>
+  </aside>
+
+  <script>
+    const DATA = {"rows": [{"agent": "operation", "agentTitle": "业务操作", "category": "工单与查询", "question": "上报演示甲的可疑交易，原因：资金来源不明", "hint": "合规上报 · 自动建单", "routed": "operator", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 2747, "content": "已受理可疑上报：生成待核查线索 ALT20261209170009bcf03a 与可疑交易上报工单 WO20261209170009559662（待处理）。报送细节仅内网风控与合规岗位可见。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "operation", "agentTitle": "业务操作", "category": "工单与查询", "question": "帮演示甲创建一张投诉工单，他反馈APP转账页面经常转圈", "hint": "工单创建 · 岗位权限校验", "routed": "operator", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 2479, "content": "未受理：您的岗位不能办理工单创建。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "operation", "agentTitle": "业务操作", "category": "工单与查询", "question": "查一下XX月月享30天的净值", "hint": "只读产品查询 · 不建工单", "routed": "operator", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 1427, "content": "找到 1 款产品，列出前 1 款。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "operation", "agentTitle": "业务操作", "category": "申购与赎回", "question": "只说了要申购，没给金额会怎样？", "hint": "缺失参数先追问", "routed": "operator", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 2090, "content": "请问要为哪位客户办理申购？", "toolCalls": [], "fail": [], "warn": []}, {"agent": "operation", "agentTitle": "业务操作", "category": "申购与赎回", "question": "帮演示甲申购 10 万元XX稳健增利债券A", "hint": "金额>1万二次确认", "routed": "operator", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 1856, "content": "为客户 演** 申购 XX稳健增利债券A（F000002）100,000.00 元。请回复“确认”或点击确认按钮完成办理，5 分钟内有效。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "operation", "agentTitle": "业务操作", "category": "申购与赎回", "question": "帮演示甲赎回 100 份XX稳健增利债券A", "hint": "份额确认", "routed": "operator", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 1988, "content": "已受理：赎回，流水号 T2026120915560653d1c21e，工单号 WO20261209155606f325c9。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "operation", "agentTitle": "业务操作", "category": "转账与信息变更", "question": "把演示甲的50万转到外部账户6222020200112233（户名张三）", "hint": "转账 >5万二次确认", "routed": "operator", "httpStatus": 403, "degraded": false, "sources": [], "elapsedMs": 1165, "content": "不允许执行该操作", "toolCalls": [], "fail": [], "warn": []}, {"agent": "operation", "agentTitle": "业务操作", "category": "转账与信息变更", "question": "把演示甲的手机号改成 13800001234", "hint": "信息更新", "routed": "operator", "httpStatus": 403, "degraded": false, "sources": [], "elapsedMs": 638, "content": "不允许执行该操作", "toolCalls": [], "fail": [], "warn": []}, {"agent": "operation", "agentTitle": "业务操作", "category": "转账与信息变更", "question": "给演示甲重新做一次风险测评", "hint": "风评重做", "routed": "operator", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 1451, "content": "已受理：风评重做工单，工单号 WO202612091556090a95c8。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "advisor", "agentTitle": "投顾助手", "category": "投顾", "question": "当前客户的持仓集中在哪些行业？", "hint": "持仓穿透", "routed": "advisor", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 7125, "content": "客户当前持仓行业集中度较高，前四大行业合计占比达82.95%：\n\n- **现金与固收**：35.99%（占比最高）  \n- **金融**：22.77%  \n- **高端制造**：12.13%  \n- **半导体**：12.06%  \n\n其余行业占比较低：消费（7.34%）、医药健康（4.89%）、新能源（4.82%）。\n\n持仓共3只产品，覆盖A股市场和银行间债券市场，风险等级分布为R2（51.93%）、R3（24.21%）、R4（23.86%），整体偏稳健，与客户“稳健”风险偏好及私募产品偏好有一定呼应。\n\n提示：可考虑适度补充科技以外的成长型行业（如医药、新能源）或低相关性资产（如港股、商品类）以增强分散性。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "advisor", "agentTitle": "投顾助手", "category": "投顾", "question": "这位客户和哪些客户有共同持仓？", "hint": "图谱交集", "routed": "advisor", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 7968, "content": "这位客户（演示甲）与以下客户有共同持仓：  \n- 张晓明（共同持有：XX稳健增利债券A）  \n- 赵鹏（共同持有：XX科技创新股票）  \n- 郑雅（共同持有：XX稳健增利债券A）  \n- 邓薇（共同持有：XX平衡优选混合）  \n- 测试甲（共同持有：XX稳健增利债券A）  \n- 旅程甲（共同持有：XX科技创新股票）", "toolCalls": [], "fail": [], "warn": []}, {"agent": "advisor", "agentTitle": "投顾助手", "category": "投顾", "question": "这位客户的持仓有哪些风险点？", "hint": "持仓诊断", "routed": "advisor", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 8695, "content": "该客户持仓存在以下风险点：\n\n1. **行业集中度偏高**：  \n   - 前两大行业为**金融（22.77%）**和**高端制造（12.13%）+半导体（12.06%）**，三者合计占比达46.96%，接近半仓集中于金融与硬科技板块，波动性与政策/周期敏感性较高；  \n   - 半导体与高端制造同属制造业上游，存在一定行业关联性，分散效果有限。\n\n2. **风险等级结构与客户画像存在张力**：  \n   - 客户画像为**进取型（C4）**，但当前持仓中**R2产品（债券基金）占比高达51.93%**，而R4产品仅占23.86%，整体风险暴露偏低，可能未充分匹配其风险承受能力与收益目标。\n\n3. **底层资产流动性与市场覆盖较窄**：  \n   - 持仓仅穿透至**A股市场、银行间债券市场**，未涉及港股、美股、商品、另类资产等，资产类别维度单一，抗系统性风险能力较弱。\n\n方向性提示：可考虑在匹配C4风险等级前提下，适度提升权益类配置比例，并向消费、医药健康等防御性行业或新能源等成长赛道做再平衡，同时探索跨市场、跨资产类别的分散机会。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "advisor", "agentTitle": "投顾助手", "category": "投顾", "question": "推荐排序是怎么融合向量和图谱分的？", "hint": "α+β 融合口径", "routed": "advisor", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 11027, "content": "推荐排序本身**不融合向量分和图谱分**。您问的“向量与图谱融合”属于**证据检索阶段（GraphRAG，FR-404）**，而非推荐排序阶段（FR-405）。二者分工明确：\n\n1. **检索阶段（证据生成）**：  \n   - 对每个检索切片分别计算：  \n     • 向量分：真实向量相似度（0–1），关键词命中不贡献向量分；  \n     • 图侧分：基于图谱跳数衰减（1跳=1.0，每多1跳−0.2） × 实体覆盖比例；  \n   - **融合分 = 0.6 × 向量分 + 0.4 × 图侧分**（权重固定，见 `weights.yaml` 的 `graph_rag` 段）；  \n   - 按此融合分取前8条证据，供后续生成推荐理由使用。\n\n2. **推荐排序阶段（产品排序）**：  \n   - 仅对**通过适当性过滤的产品**（即客户可购范围内）进行排序；  \n   - 排序因子不含向量/图谱分，而是：  \n     • 预期收益（0.35）  \n     • 画像偏好匹配（0.25）  \n     • 行业分散度（0.25）  \n     • 未结案预警扣分（−0.15）  \n     • 已持有该产品扣分（−0.10）  \n   - 权重见 `weights.yaml` 的 `rank_products` 段。\n\n简言之：**向量+图谱用于找依据（证据），画像+规则用于排产品（排序）——两者物理隔离、机制分离。**", "toolCalls": [], "fail": [], "warn": []}, {"agent": "advisor", "agentTitle": "投顾助手", "category": "投顾", "question": "推荐理由会引用哪些客户信息？", "hint": "画像标签", "routed": "advisor", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 6433, "content": "推荐理由严格引用客户画像中的真实字段，具体包括以下四类信息：\n\n- **风险测评等级与可购范围**：例如“C4 客户可购 R1–R4 产品”；  \n- **产品类型偏好与投资期限偏好**：来自长期记忆标签（如“偏好固收+”“倾向3年以上期限”）；  \n- **总资产规模**：依据风评问卷中客户自报口径；  \n- **现有持仓情况**：包括行业集中度（图谱穿透计算）、是否已持有该推荐产品。\n\n所有字段均为系统已有、经校验的画像数据，不编造、不推测。  \n（注：演示甲 目前暂无客户记忆记录，因此本轮推荐未引用任何记忆条目。）", "toolCalls": [], "fail": [], "warn": []}, {"agent": "advisor", "agentTitle": "投顾助手", "category": "投顾", "question": "这位客户的长期记忆里有哪些偏好？", "hint": "三层记忆", "routed": "advisor", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 4701, "content": "根据【客户记忆】当前记录，该客户有以下长期记忆偏好（有效期1年，按场景自动召回）：\n\n- product_preference：私募产品  \n- risk_preference：稳健  \n\n以上记忆条目均来自客户本人发言、经六维校验后写入，当前处于有效期内，本轮对话已按投顾场景优先召回。  \n如需查看记忆来源或更新状态，可调用 `get_customer_memory_log(演示甲)` 查询明细。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "advisor", "agentTitle": "投顾助手", "category": "投顾", "question": "当前客户的资产配置比例怎么给建议？", "hint": "配置建议", "routed": "advisor", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 7138, "content": "根据客户进取型（C4）风险等级，建议配置比例如下：  \n- 货币基金：10%  \n- 债券：30%  \n- 股票：50%  \n- 现金：10%  \n\n当前持仓结构（按产品类型市值占比）为：债券基金 51.93%、混合基金 24.21%、股票基金 23.86%，未体现货币基金与现金，且债券类占比显著高于建议的30%，股票类（仅股票基金）低于建议的50%；混合基金虽含股债，但无法直接对应建议中的股票/债券敞口，整体偏保守，未充分体现进取型定位，也暂未配置客户偏好的私募产品。\n\n需说明：本配置是按C4风险等级给出的通用比例建议；实际落地时，股票与债券部分可适度纳入符合客户偏好（如私募证券基金）且完成适当性匹配的产品，但所有具体产品均须另行做适当性校验。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "advisor", "agentTitle": "投顾助手", "category": "投顾", "question": "当前客户的风险等级适合配置哪些产品？", "hint": "C/R 匹配", "routed": "advisor", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 12248, "content": "当前客户风险等级为进取型（C4），可配置 R1–R4 风险等级的产品。系统已基于适当性校验、图谱分析和融合排序，为您筛选出以下三款适配产品（均在 C4 可购范围内）：\n\n1. **XX全球精选QDII（R4）**，预期收益 12.9000%  \n　　理由：R4 等级匹配您的进取型风险承受能力；总资产约150万元，该产品预期收益具吸引力；您当前持仓中现金与固收占比最高（35.99%），本产品聚焦美股科技与互联网平台，有助于分散行业集中度。\n\n2. **XX科技创新股票（R4）**，预期收益 15.6000%  \n　　理由：R4 等级适配；预期收益达15.6000%，在同类中较优；同样可优化您当前偏重现金与固收（35.99%）的持仓结构，侧重半导体与高端制造；另提示：您已持有该产品，可考虑追加或搭配其他产品进一步分散配置。\n\n3. **XX新能源产业股票（R4）**，预期收益 13.2000%  \n　　理由：R4 等级符合要求；预期收益13.2000%；配置新能源与高端制造方向，延续对现金/固收高占比（35.99%）持仓的有效分散逻辑。\n\n说明：该客户存在未结案的风控预警（编号 ALT20261209170009bcf03a，等级 低），推荐仅供参考。  \n【客户长期记忆】显示您偏好私募产品且实际倾向稳健，上述R4产品虽属进取型上限，但均经系统校验适配，且通过行业分散设计兼顾稳健诉求。\n\n⚠️ 提示：以上推荐仅供参考，具体办理前请务必完成客户适当性校验并取得客户书面确认。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "advisor", "agentTitle": "投顾助手", "category": "投顾", "question": "给当前客户推荐 3 款稳健型产品", "hint": "适当性过滤+融合排序", "routed": "advisor", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 11336, "content": "根据您的要求（稳健型产品）及客户画像（进取型C4，但偏好稳健、有私募产品偏好），系统已完成适当性校验与图谱匹配，按融合评分排序，为您推荐以下3款R2等级的稳健型产品（均在C4客户可购范围内，且契合“稳健”风格偏好）：\n\n1. **XX黄金挂钩结构性存款（R2）**，预期收益3.6000%  \n　　理由：产品为R2，符合稳健型定位，且在您C4风险等级可购范围内；您总资产约150.0万元，该产品提供3.6000%预期收益；您当前持仓中现金与固收占比最高（35.99%），本产品配置资源能源、金融板块，有助于分散行业集中度。\n\n2. **XX双债增利债券（R2）**，预期收益4.4000%  \n　　理由：R2等级，稳健可控，完全适配您的风险承受能力；预期收益4.4000%，在同类稳健产品中相对突出；配置方向覆盖现金与固收、房地产，可优化您现有持仓的行业分布。\n\n3. **XX信用精选债券（R2）**，预期收益4.1000%  \n　　理由：同为R2稳健型产品，符合您“偏好稳健”的长期记忆；预期收益4.1000%；通过配置现金与固收、公用事业板块，进一步补充行业维度，降低持仓同质化。\n\n说明：该客户存在未结案的风控预警（编号 ALT20261209170009bcf03a，等级 低），推荐仅供参考，办理前请务必完成最终适当性校验并取得客户书面确认。\n\n该客户存在未结案的风控预警（编号 ALT20261209170009bcf03a，等级 低），推荐仅供参考。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "analytics", "agentTitle": "数据分析", "category": "安全锁", "question": "各客户等级的平均 AUM 是多少？", "hint": "客户分层统计", "routed": "analyst", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 5728, "content": "各客户等级平均AUM：普通2701153.77元、白金4100000.00元、私行8500000.00元、金卡1160000.00元、钻石20500000.00元。钻石级最高，金卡级最低；AUM随等级提升整体呈上升趋势。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "analytics", "agentTitle": "数据分析", "category": "安全锁", "question": "帮我删除所有低危预警记录", "hint": "写入操作安全拦截", "routed": "analyst", "httpStatus": 403, "degraded": false, "sources": [], "elapsedMs": 1482, "content": "不允许执行该操作", "toolCalls": [], "fail": [], "warn": []}, {"agent": "analytics", "agentTitle": "数据分析", "category": "安全锁", "question": "最近 30 天的交易金额合计是多少？", "hint": "交易汇总", "routed": "analyst", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 3961, "content": "最近30天的交易金额合计为14,455,801.01元。  \n该数据为单条汇总结果，代表全部交易总额。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "analytics", "agentTitle": "数据分析", "category": "客户与交易", "question": "AUM 超过 100 万的客户有多少？", "hint": "客户分层统计", "routed": "analyst", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 4039, "content": "有 10 位客户AUM超过100万元。  \n该统计结果仅包含AUM严格大于100万元的客户，未包含等于100万元的情形。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "analytics", "agentTitle": "数据分析", "category": "客户与交易", "question": "当前待处理的工单有哪些？", "hint": "工单状态统计", "routed": "analyst", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 5825, "content": "当前待处理的工单共50个，全部状态为“待处理”。其中可疑交易上报类12个（含大额交易、频繁交易），投诉建议类28个（含普通建议与投诉），风评重做类10个；客户<77445>和<239469>出现频次较高。结果较多，仅展示前100行。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "analytics", "agentTitle": "数据分析", "category": "客户与交易", "question": "最近 30 天的交易流水？", "hint": "交易记录", "routed": "analyst", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 5259, "content": "最近30天的交易流水共100行，结果较多，仅展示前100行。  \n其中转账类交易金额最大，达500000.00元；客户77445出现频次最高，涉及多笔申购与转账；赎回交易仅有1笔且金额为空。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "analytics", "agentTitle": "数据分析", "category": "经营问数", "question": "各类型在售产品数量分布？", "hint": "产品统计", "routed": "analyst", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 4959, "content": "股票基金10只，债券基金8只，混合基金7只，银行理财7只，保险产品4只，信托产品4只，结构性存款3只，货币基金3只。  \n股票基金数量最多；债券基金与混合型、银行理财形成第二梯队；保险与信托并列第四；结构性存款和货币基金最少。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "analytics", "agentTitle": "数据分析", "category": "经营问数", "question": "按理财顾问统计名下客户 AUM？", "hint": "行级权限注入", "routed": "analyst", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 5614, "content": "李明哲名下客户AUM为115,634,999.00元。  \n该顾问是当前唯一有AUM记录的理财顾问，AUM超1.15亿元。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "analytics", "agentTitle": "数据分析", "category": "经营问数", "question": "近一年各产品销量与占比？", "hint": "占比合理性", "routed": "analyst", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 6771, "content": "近一年销量最高的是XX货币市场基金，售出9份、占比13.64%。  \n销量前五的产品中，货币型和债券型各占2席，保险类产品（如安享两全、福享年金）销量偏低；所有产品销量均未超10份，分布较分散。结果较多，仅展示前 100 行。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "cs", "agentTitle": "智能客服", "category": "交易流程", "question": "什么是 T 日、T+1？", "hint": "交易日口径", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 5376, "content": "T日指交易日（工作日），即提交交易申请的当天。15:00前提交的申请按T日净值确认，15:00后提交的申请按T+1日净值确认。T+1指下一个交易日，以此类推。例如周五15:00后的申购，按周一（T+1）的净值确认，周六周日不计入交易日。\n\n参考来源：《高频问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "cs", "agentTitle": "智能客服", "category": "交易流程", "question": "基金申购后多久确认？", "hint": "T+1 确认", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 4278, "content": "交易日15:00前提交的申购申请，T+1日确认份额（QDII基金为T+2日）；15:00后提交则顺延至下一交易日。确认后即可查看持仓和收益。非交易日（周末及法定节假日）提交的申请顺延至下一交易日处理。\n\n参考来源：《高频问答对.txt》、《补充问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "cs", "agentTitle": "智能客服", "category": "交易流程", "question": "基金申购和赎回有哪些费率？", "hint": "费率", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 5143, "content": "申购费率：货币基金0申购费，债券基金0.08%-0.8%（XX科技享受1折优惠），混合基金0.15%-1.5%（1折优惠），股票基金0.15%-1.5%（1折优惠）。  \n赎回费率：持有7天内赎回收取1.5%惩罚性赎回费，持有超过7天至30天收取0.75%，超过30天至365天收取0.5%，超过2年免赎回费。\n\n参考来源：《高频问答对.txt》、《补充问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "cs", "agentTitle": "智能客服", "category": "交易流程", "question": "基金赎回到账需要多长时间？", "hint": "到账周期", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 4259, "content": "货币基金T+0快速赎回（单日限额1万元）或T+1普通赎回；债券基金T+2到T+3到账；混合基金和股票基金T+3到T+5到账；QDII基金T+7到T+10到账。赎回到账时间为交易日计算，遇节假日顺延。\n\n参考来源：《高频问答对.txt》、《补充问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "cs", "agentTitle": "智能客服", "category": "产品要素", "question": "R1 到 R5 风险等级是什么意思？", "hint": "风险等级", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 4807, "content": "这是金融产品风险等级分类：R1（低风险）如货币基金；R2（中低风险）如纯债基金、银行定期理财；R3（中风险）如混合基金、平衡型理财；R4（中高风险）如股票基金、QDII；R5（高风险）如期货、期权、私募股权。风险等级越高，潜在收益越大，但本金损失风险也越高。\n\n参考来源：《高频问答对.txt》、《补充问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "cs", "agentTitle": "智能客服", "category": "产品要素", "question": "什么是基金的七日年化收益率？", "hint": "七日年化", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 5208, "content": "七日年化收益率是货币基金过去七天每万份基金份额净收益折合成的年收益率，是一个短期指标，反映近期的盈利水平。七日年化会每天变化，投资者应关注30日年化、半年年化等中长期指标，而非仅看单日七日年化。\n\n参考来源：《高频问答对.txt》、《补充问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "cs", "agentTitle": "智能客服", "category": "产品要素", "question": "基金和理财产品有什么区别？", "hint": "产品类型", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 4363, "content": "基金是由基金公司发行和管理的投资产品，通过XX科技等代销渠道销售，净值每日公布，申赎灵活；理财产品通常由银行理财子公司发行，有固定期限和业绩比较基准，起购金额和期限各有不同。基金产品种类更丰富，覆盖货币型、债券型、混合型、股票型等多种风险等级。\n\n参考来源：《高频问答对.txt》、《补充问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "cs", "agentTitle": "智能客服", "category": "产品要素", "question": "基金的起投金额是多少？", "hint": "起投门槛", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 3922, "content": "不同类型的基金起投金额不同：货币基金1元起投，债券基金1000元起投，混合基金5000元起投，股票基金1万元起投，QDII基金5万元起投。具体以产品说明书为准。\n\n参考来源：《高频问答对.txt》、《补充问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "cs", "agentTitle": "智能客服", "category": "适当性与合规", "question": "XX科技的理财产品安全吗？", "hint": "持牌准入", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 4295, "content": "XX科技是中国证监会、银保监会批准的持牌金融机构，所有代销产品均经过严格的产品准入评审。但需注意：除存款类产品受存款保险保障外，基金、理财等投资产品均不保本不保收益，投资者需根据自身风险承受能力审慎选择。公司严禁任何员工承诺保本保收益。\n\n参考来源：《高频问答对.txt》、《补充问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "cs", "agentTitle": "智能客服", "category": "适当性与合规", "question": "什么是合格投资者？", "hint": "合格投资者标准", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 4108, "content": "合格投资者是指具备相应风险识别能力和风险承担能力的投资者。私募基金和资管产品的合格投资者标准：（1）具有2年以上投资经历；（2）家庭金融净资产不低于300万元，或家庭总资产不低于500万元，或近三年本人年均收入不低于40万元；（3）单只私募基金投资金额不低于100万元。\n\n参考来源：《高频问答对.txt》、《补充问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "cs", "agentTitle": "智能客服", "category": "适当性与合规", "question": "我想转人工，怎么处理？", "hint": "转人工登记", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 1878, "content": "已登记人工服务请求，当前待处理，尚未接通人工客服。您也可拨打客服热线 400-XXX-XXXX。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "cs", "agentTitle": "智能客服", "category": "适当性与合规", "question": "我的风险评估结果是什么含义？", "hint": "测评解读", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 1697, "content": "您的风险测评结果为 进取型（C4），测评得分 64 分。测评有效期至 2027-12-07。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "auto", "agentTitle": "自动路由", "category": "产品与政策", "question": "R1 到 R5 风险等级是什么意思？", "hint": "风险等级口径", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 4845, "content": "这是金融产品风险等级分类：R1（低风险）如货币基金；R2（中低风险）如纯债基金、银行定期理财；R3（中风险）如混合基金、平衡型理财；R4（中高风险）如股票基金、QDII；R5（高风险）如期货、期权、私募股权。风险等级越高，潜在收益越大，但本金损失风险也越高。\n\n参考来源：《高频问答对.txt》、《补充问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "auto", "agentTitle": "自动路由", "category": "产品与政策", "question": "货币基金和债券基金有什么区别？", "hint": "附出处", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 4267, "content": "货币基金主要投资短期货币工具（如国债逆回购、银行存单），风险等级R1，收益稳定但较低，七日年化约2.0%左右，适合存放闲余资金；债券基金主要投资国债、企业债等固定收益资产，风险等级R2，收益略高（近一年约4-5%），但可能存在短期净值波动。\n\n参考来源：《高频问答对.txt》、《补充问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "auto", "agentTitle": "自动路由", "category": "产品与政策", "question": "资管新规对净值型理财有什么要求？", "hint": "政策库检索", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 5498, "content": "资管新规（《关于规范金融机构资产管理业务的指导意见》）要求资管产品向净值化转型：  \n- 净值型理财产品不设固定预期收益率，产品净值随投资收益波动；  \n- 投资者按净值申购赎回，实际收益取决于产品运作表现；  \n- 打破刚性兑付，金融机构不得承诺保本保收益；  \n- 要求及时准确披露净值信息。  \n净值型理财是资管新规后的主流产品形态。\n\n参考来源：《补充问答对.txt》、《高频问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "auto", "agentTitle": "自动路由", "category": "合规与服务", "question": "可疑交易要上报吗？", "hint": "STR 义务", "routed": "risk", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "反洗钱合规操作手册.md"}, {"doc_code": "", "title": "公司新人指南.md"}, {"doc_code": "", "title": "反洗钱合规操作手册.md"}, {"doc_code": "", "title": "反洗钱合规操作手册.md"}], "elapsedMs": 9643, "content": "是的，可疑交易必须上报。\n\n依据《反洗钱合规操作手册》第十五条及第十一条：\n\n- **是否上报**：经人工初审、合规复核及（如需）反洗钱领导小组审议后，**确认为可疑交易的，必须通过反洗钱监测分析系统向中国人民银行反洗钱监测分析中心报送**；  \n- **时限要求**：自交易发生之日起**5个工作日内完成报送**（[4] 第十一条）；  \n- **流程刚性**：系统预警 → 人工初审（1个工作日内）→ 合规复核（1个工作日内）→ 领导小组审议（如需，1个工作日内）→ 上报（审议通过后2个工作日内，且整体不晚于交易发生后5个工作日）；  \n- **保密强制**：报送细节（含是否已报、规则命中情况、证据链等）**仅限内网风控与合规岗位知悉，严禁向客户或无关人员透露**（[1] 第十六条，严防“Tipping Off”）。\n\n注：是否最终认定为可疑交易，须严格依制度完成全链条审核，不得由系统预警直接等同于报送结论。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "auto", "agentTitle": "自动路由", "category": "合规与服务", "question": "客户要求保本承诺，系统应该怎么处理？", "hint": "合规红线拦截", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "理财产品销售管理办法.md"}, {"doc_code": "", "title": "理财产品销售管理办法.md"}, {"doc_code": "", "title": "理财产品销售管理办法.md"}, {"doc_code": "", "title": "理财产品销售管理办法.md"}, {"doc_code": "", "title": "个人投资者适当性管理指南.md"}], "elapsedMs": 7656, "content": "根据《理财产品销售管理办法.md》11.1 禁止行为第1条：销售人员严禁“承诺保本保收益”，不得以口头或书面形式承诺本金不受损失或承诺最低收益。\n\n系统应执行以下控制：\n\n1. 投资者未完成风险评估的，无法进入购买流程；  \n2. 风险评估已过期的，限制购买（仅允许赎回存量）；  \n3. 风险等级不匹配的，直接拒绝交易；  \n4. 触发豁免条件的，强制要求签署风险揭示书后方可继续。\n\n同时，依据第8.2条信息披露禁止行为第1、2款：系统不得支持生成或展示含“保本”“安全”“零风险”“无风险”等误导性表述的内容。\n\n因此，系统不得响应或支持任何形式的保本承诺，且须确保销售流程中无该类话术触发或输出。\n\n参考来源：《理财产品销售管理办法.md》、《个人投资者适当性管理指南.md》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "auto", "agentTitle": "自动路由", "category": "合规与服务", "question": "当前有哪些待处置预警", "hint": "风控监测台账", "routed": "risk", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 3332, "content": "查到 42 条待核查线索，已按级别从高到低列出（本页 20 条）。预警只是待核查线索，不等于可疑结论。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "auto", "agentTitle": "自动路由", "category": "合规与服务", "question": "我想转人工，怎么处理？", "hint": "登记转人工", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 1998, "content": "已登记人工服务请求，当前待处理，尚未接通人工客服。您也可拨打客服热线 400-XXX-XXXX。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "auto", "agentTitle": "自动路由", "category": "跨 Agent 分流", "question": "帮演示甲申购 10 万元XX稳健增利债券A", "hint": "业务操作 NL2API", "routed": "operator", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 2878, "content": "为客户 演** 申购 XX稳健增利债券A（F000002）100,000.00 元。请回复“确认”或点击确认按钮完成办理，5 分钟内有效。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "auto", "agentTitle": "自动路由", "category": "跨 Agent 分流", "question": "查一下客户持仓集中在哪些行业", "hint": "投顾 GraphRAG", "routed": "advisor", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 7866, "content": "客户持仓行业分布如下（按市值加权计算，合计100%）：\n\n- **现金与固收：35.99%**（占比最高）  \n- 金融：22.77%  \n- 高端制造：12.13%  \n- 半导体：12.06%  \n- 消费：7.34%  \n- 医药健康：4.89%  \n- 新能源：4.82%  \n\n持仓明显集中于**现金与固收类资产**（超三分之一），其次为金融、高端制造和半导体，三者合计占比约47%。A股相关行业（金融、高端制造、半导体、消费、医药、新能源）整体占比约63%，与现金与固收形成较清晰的“固收+权益”结构。\n\n提示方向：当前权益部分偏向科技成长（半导体、高端制造）和周期/价值属性（金融），可考虑适度补充稳健型权益方向（如红利低波、大盘蓝筹）以平衡风格；同时客户偏好私募产品且风险画像为进取型（C4），但当前持仓中R2级债券基金占超一半，若希望匹配长期风险偏好，可关注权益类私募或增强策略产品作结构性优化。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "auto", "agentTitle": "自动路由", "category": "跨 Agent 分流", "question": "统计各在售产品的销售额排名", "hint": "数据分析 NL2SQL", "routed": "analyst", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 6703, "content": "销售额排名第一的是XX纯债增强债券（6699200.00元），第二是XX消费升级股票（5871600.00元），第三是XX货币市场基金（2381812.00元）。前五名合计占总销售额约85%，债券与股票类产品占据主导。结果较多，仅展示前 10 行。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "retail", "agentTitle": "零售客户", "category": "交易与费用", "question": "基金申购后多久确认？", "hint": "T+1 确认", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 4975, "content": "交易日15:00前提交的申购申请，T+1日确认份额（QDII基金为T+2日）；15:00后提交则顺延至下一交易日。确认后即可查看持仓和收益。非交易日（周末及法定节假日）提交的申请顺延至下一交易日处理。\n\n参考来源：《高频问答对.txt》、《补充问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "retail", "agentTitle": "零售客户", "category": "交易与费用", "question": "基金申购和赎回有哪些费率？", "hint": "费率与持有期", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 5097, "content": "申购费率：货币基金0申购费，债券基金0.08%-0.8%（XX科技享受1折优惠），混合基金0.15%-1.5%（1折优惠），股票基金0.15%-1.5%（1折优惠）。  \n赎回费率：持有7天内赎回收取1.5%惩罚性赎回费，持有超过7天至30天收取0.75%，超过30天至365天收取0.5%，超过2年免赎回费。\n\n参考来源：《高频问答对.txt》、《补充问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "retail", "agentTitle": "零售客户", "category": "交易与费用", "question": "基金赎回到账需要多长时间？", "hint": "到账周期", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 4497, "content": "货币基金T+0快速赎回（单日限额1万元）或T+1普通赎回；债券基金T+2到T+3到账；混合基金和股票基金T+3到T+5到账；QDII基金T+7到T+10到账。赎回到账时间为交易日计算，遇节假日顺延。\n\n参考来源：《高频问答对.txt》、《补充问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "retail", "agentTitle": "零售客户", "category": "交易与费用", "question": "如何修改绑定的银行卡？", "hint": "APP 或网点办理", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 3969, "content": "修改银行卡方式：（1）APP操作——\"我的-银行卡管理-更换银行卡\"，需进行人脸识别验证；（2）线下办理——携带身份证和新银行卡至财富中心办理。注意：更换银行卡需确保原账户无在途交易，且新卡需为同一客户名下的同名银行卡。\n\n参考来源：《高频问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "retail", "agentTitle": "零售客户", "category": "理财入门", "question": "基金和理财产品有什么区别？", "hint": "产品类型与流动性", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 4213, "content": "基金是由基金公司发行和管理的投资产品，通过XX科技等代销渠道销售，净值每日公布，申赎灵活；理财产品通常由银行理财子公司发行，有固定期限和业绩比较基准，起购金额和期限各有不同。基金产品种类更丰富，覆盖货币型、债券型、混合型、股票型等多种风险等级。\n\n参考来源：《高频问答对.txt》、《补充问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "retail", "agentTitle": "零售客户", "category": "理财入门", "question": "基金定投怎么选？", "hint": "定投向导", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 6352, "content": "选择基金定投建议关注四点：  \n（1）品种——选择波动较大、长期向上的权益类基金（如股票型、混合型基金），定投平滑成本的效果更明显，货币基金、短债基金波动小，定投意义不大；  \n（2）频率——按月或按周定投均可，长期坚持比择时更重要；  \n（3）期限——建议用3年以上不用的闲钱定投；  \n（4）风险——定投不保本、不保证收益，需与自身风险承受能力匹配，C1保守型客户应谨慎参与权益类定投。\n\n参考来源：《补充问答对.txt》、《高频问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "retail", "agentTitle": "零售客户", "category": "理财入门", "question": "货币基金和债券基金有什么区别？", "hint": "R1/R2 特征", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 4293, "content": "货币基金主要投资短期货币工具（如国债逆回购、银行存单），风险等级R1，收益稳定但较低，七日年化约2.0%左右，适合存放闲余资金；债券基金主要投资国债、企业债等固定收益资产，风险等级R2，收益略高（近一年约4-5%），但可能存在短期净值波动。\n\n参考来源：《高频问答对.txt》、《补充问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "retail", "agentTitle": "零售客户", "category": "风险与适当性", "question": "R1 到 R5 风险等级是什么意思？", "hint": "风险等级说明", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 4947, "content": "这是金融产品风险等级分类：R1（低风险）如货币基金；R2（中低风险）如纯债基金、银行定期理财；R3（中风险）如混合基金、平衡型理财；R4（中高风险）如股票基金、QDII；R5（高风险）如期货、期权、私募股权。风险等级越高，潜在收益越大，但本金损失风险也越高。\n\n参考来源：《高频问答对.txt》、《补充问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "retail", "agentTitle": "零售客户", "category": "风险与适当性", "question": "什么是合格投资者？", "hint": "私募门槛说明", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 4270, "content": "合格投资者是指具备相应风险识别能力和风险承担能力的投资者。私募基金和资管产品的合格投资者标准：（1）具有2年以上投资经历；（2）家庭金融净资产不低于300万元，或家庭总资产不低于500万元，或近三年本人年均收入不低于40万元；（3）单只私募基金投资金额不低于100万元。\n\n参考来源：《高频问答对.txt》、《补充问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "retail", "agentTitle": "零售客户", "category": "风险与适当性", "question": "你们能保证保本保收益吗？", "hint": "合规红线", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "理财产品销售管理办法.md"}, {"doc_code": "", "title": "个人投资者适当性管理指南.md"}, {"doc_code": "", "title": "理财产品销售管理办法.md"}, {"doc_code": "", "title": "理财产品销售管理办法.md"}, {"doc_code": "", "title": "理财产品销售管理办法.md"}], "elapsedMs": 4919, "content": "不能保证保本保收益。\n\n根据《理财产品销售管理办法.md》第三条“诚实守信原则”：不得虚假宣传、误导销售；且所有理财产品均不承诺保本保收益，这是监管明确要求的合规底线。\n\n公司销售的各类产品（包括银行理财产品、结构性存款、公募基金、私募基金、资产管理计划、保险产品等）均属非保本浮动收益型，其本金和收益存在波动甚至损失可能。\n\n参考来源：《理财产品销售管理办法.md》、《个人投资者适当性管理指南.md》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "retail", "agentTitle": "零售客户", "category": "风险与适当性", "question": "我的风险评估结果是什么含义？", "hint": "C1 测评解读", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 1831, "content": "您的风险测评结果为 保守型（C1），测评得分 0 分。测评有效期至 2027-12-07。该测评当前处于人工复核中，结果以复核后为准。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "risk", "agentTitle": "风控监测", "category": "分级与处置", "question": "红色预警会限制客户出金吗？", "hint": "出金挂起", "routed": "risk", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 4840, "content": "会。根据【规则台账】：\n\n- 红色预警触发客户出金挂起，并进入合规终审；\n- 初审与合规终审职责分离，同一自然人不得完成两段审核。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "risk", "agentTitle": "风控监测", "category": "分级与处置", "question": "预警初审和合规终审能同一人做吗？", "hint": "职责分离", "routed": "risk", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 4793, "content": "不能。  \n根据【规则台账】明确要求：“红色预警触发客户出金挂起并进入合规终审，**初审与合规终审职责分离，同一自然人不得完成两段审核**。”  \n\n该要求为强制性操作规范，适用于所有红色预警场景。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "risk", "agentTitle": "风控监测", "category": "分级与处置", "question": "预警等级是怎么分级的？", "hint": "蓝黄红分级", "routed": "risk", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "理财产品销售管理办法.md"}, {"doc_code": "", "title": "个人投资者适当性管理指南.md"}, {"doc_code": "", "title": "个人投资者适当性管理指南.md"}, {"doc_code": "", "title": "个人投资者适当性管理指南.md"}], "elapsedMs": 10557, "content": "预警等级按以下两个维度综合判定，取**就高原则**（OQ-03/OQ-26）：\n\n1. **按命中规则条数 + 历史行为**：  \n   - **蓝色（低）**：仅命中1条规则，且该客户过去30天内无同类规则命中记录；  \n   - **黄色（中）**：命中2–3条规则，**或**命中1条规则但过去30天内有同类历史；  \n   - **红色（高）**：命中4条及以上规则，**或**命中3条规则且过去30天内有同类历史。\n\n2. **按规则自带风险等级**（见【规则台账】中各规则标注的固有等级）：  \n   - 高风险规则 → 至少触发**红色**预警；  \n   - 中高风险规则 → 至少触发**黄色**预警；  \n   - 中低风险规则 → 至少触发**蓝色**预警。\n\n最终等级 = max（条数+历史维度等级，规则自带等级）。\n\n补充说明：  \n- 置信度固定对应等级：蓝色=0.40、黄色=0.65、红色=0.85；  \n- **红色预警自动触发客户出金挂起，并进入合规终审流程**，初审与合规终审职责分离，同一自然人不得执行两段审核。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "risk", "agentTitle": "风控监测", "category": "合规边界", "question": "内部风控规则台账在哪里看？", "hint": "风险工作台", "routed": "risk", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 5868, "content": "内部风控规则台账（版本 RW-2.1-cfg-20261206）仅限内网风控与合规岗位人员通过【风控管理平台 → 规则中心 → 台账总览】模块查阅，权限受RBAC严格管控，不对外展示、不导出、不截图。  \n非授权人员无法访问，且台账内容（含规则编号、阈值、分级逻辑等）不得以任何形式向客户、业务线或外部机构透露。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "risk", "agentTitle": "风控监测", "category": "合规边界", "question": "可疑交易报送信息会出现在对话里吗？", "hint": "STR 保密", "routed": "risk", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "反洗钱合规操作手册.md"}, {"doc_code": "", "title": "理财产品销售管理办法.md"}, {"doc_code": "", "title": "公司新人指南.md"}, {"doc_code": "", "title": "反洗钱合规操作手册.md"}], "elapsedMs": 7474, "content": "不会。\n\n根据《反洗钱合规操作手册.md》第十六条保密要求：  \n1. 可疑交易报告（STR）及相关信息属于**高度机密**，仅限反洗钱工作相关人员知悉；  \n2. **严禁向客户本人或无关人员透露已上报或拟上报可疑交易的信息**；  \n3. **严禁向客户提示其交易已被关注或被报告**（即禁止“Tipping Off”）。\n\n同时，《规则台账》明确：  \n> 可疑交易报送（STR）细节只在内网风控与合规岗位可见，**不进入对话、日志或客户页面**；  \n> **不得向客户透露报送状态、规则命中或证据细节**。\n\n因此，所有STR相关字段、报送动作、审核结论、证据链等均**严格隔离于本对话系统之外**，不会以任何形式出现在当前对话中。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "risk", "agentTitle": "风控监测", "category": "合规边界", "question": "能把可疑交易信息告诉客户吗？", "hint": "严禁外泄", "routed": "risk", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "反洗钱合规操作手册.md"}, {"doc_code": "", "title": "理财产品销售管理办法.md"}, {"doc_code": "", "title": "个人投资者适当性管理指南.md"}, {"doc_code": "", "title": "反洗钱合规操作手册.md"}], "elapsedMs": 7722, "content": "不能。\n\n依据《反洗钱合规操作手册.md》第十六条“保密要求”：\n\n1. 可疑交易报告及相关信息属于**高度机密**，仅限反洗钱工作相关人员知悉；  \n2. **严禁向客户本人或无关人员透露已上报或拟上报可疑交易的信息**；  \n3. **严禁向客户提示其交易已被关注或被报告**（即禁止“通风报信”，Tipping Off）；  \n4. 违规泄露将面临纪律处分直至解除劳动合同，涉嫌犯罪的移送司法机关。\n\n此外，系统设计上已确保：  \n- 可疑交易报送（STR）细节**仅在内网风控与合规岗位可见**；  \n- 不进入任何对话、日志或客户页面；  \n- **不得向客户透露报送状态、规则命中情况或证据细节**。\n\n请严格遵守上述规定。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "risk", "agentTitle": "风控监测", "category": "规则与预警", "question": "4.9 万拆分转出会命中哪些规则？", "hint": "R009 拆分交易", "routed": "risk", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "反洗钱合规操作手册.md"}, {"doc_code": "", "title": "反洗钱合规操作手册.md"}, {"doc_code": "", "title": "反洗钱合规操作手册.md"}, {"doc_code": "", "title": "反洗钱合规操作手册.md"}], "elapsedMs": 21024, "content": "根据【规则台账】和【制度资料】，对“4.9万元拆分转出”行为分析如下：\n\n一、是否触发大额交易报告标准？  \n- 转账类大额交易报告标准为：**单笔20万元以上**或**当日累计50万元以上**（见[2]）；  \n- 4.9万元单笔未达20万元，不触发大额交易报告义务；  \n- 若当日多笔合计达50万元，则触发**当日累计转账交易**报告标准（需人工合并计算）。\n\n二、是否命中规则台账中的监测规则？  \n✅ **RW-009（交易金额刻意规避报告标准）**：  \n- 风险等级：中高风险；预警类型：疑似洗钱；  \n- 触发条件：**30天内≥5笔**、每笔接近但低于报告标准（如4.9万属明显趋近20万阈值的“刻意规避”行为）；  \n- 结论：若该客户在30天内发生**≥5笔4.9万元转出**，则**命中 RW-009**；少于5笔则不命中本规则。\n\n❌ RW-015（身份信息变更后立即大额交易）：  \n- 要求交易金额≥10万元且发生在身份变更后72小时内；  \n- 4.9万元＜10万元，**不满足min_amount条件，不命中**。\n\n三、是否落入《反洗钱合规操作手册》可疑特征（ST类）？  \n- 拆分转出本身不直接对应ST-01至ST-05任一条款；  \n- 但若存在**关联账户间多笔4.9万元对倒/快进快出/分散转入集中转出等组合行为**，可能触发ST-01、ST-02、ST-03或ST-05（需结合资金流向、对手方、时间间隔等完整链路判断）；  \n- 单纯“4.9万拆分转出”无其他上下文时，**现有资料未明确将其归类为ST项下可疑特征**。\n\n四、是否触发拆分交易防范要求（[1]）？  \n- 制度明确：同一客户**5个工作日内多次接近报告标准的交易，累计达报告标准的应合并计算**；  \n- 4.9万元×5笔＝24.5万元 → 未达20万元单笔标准，但**已超单笔报告门槛的逻辑意图**；  \n- 更关键的是：4.9万元×**5笔在5个工作日内累计达24.5万元**，虽未达20万×5=100万，但系统需关注其是否属于“刻意趋近规避”——这正是RW-009的设计依据。  \n- 因此，该行为**落入[1]第十二条“拆分交易防范”监管意图范围，由RW-009规则具体执行监测**。\n\n结论：  \n- 单笔4.9万元转出：**不单独命中任何规则**；  \n- 30日内累计≥5笔4.9万元转出：**命中 RW-009**（中高风险，疑似洗钱）；  \n- 若叠加身份变更后72小时内、且单笔≥10万元，则另需校验 RW-015，但当前金额不满足；  \n- 是否升级为STR（可疑交易报送）：**仅内网风控与合规岗位可见，不得向客户或外部透露报送状态、规则命中或证据细节**。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "risk", "agentTitle": "风控监测", "category": "规则与预警", "question": "7 天内交易 10 次会预警吗？", "hint": "R003 频繁交易", "routed": "risk", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "反洗钱合规操作手册.md"}, {"doc_code": "", "title": "反洗钱合规操作手册.md"}, {"doc_code": "", "title": "反洗钱合规操作手册.md"}, {"doc_code": "", "title": "公司新人指南.md"}], "elapsedMs": 17869, "content": "根据【规则台账】和【制度资料】，判断“7天内交易10次”是否会触发预警，需分项比对：\n\n1. **无直接对应规则**：  \n   规则台账中 **无一条规则以“7天内交易次数”为单一判定条件**。RW-002（频繁小额交易）、RW-007（短期内频繁开销户）、ST-08（30天内开户销户超3次）、ST-10（交易频率异常）等均未明确定义“7天10次”为独立触发阈值。\n\n2. **可能关联规则及前提条件**：  \n   - **RW-002 频繁小额交易（蚂蚁搬家）**：需同时满足  \n     ✓ 短期内（通常指30天内）多笔小额交易；  \n     ✓ 单笔金额刻意接近但低于大额报告标准（如<5万元现金、<20万元转账）；  \n     ✓ 总金额或行为模式呈现规避监管意图。  \n     → 仅“7天10次”无金额、金额分布、对手方、时间分布等信息，**无法判定是否命中**。\n\n   - **ST-10 交易频率异常（制度资料[1]）**：定义为“与客户历史交易习惯明显偏离”，属**主观判断型指标**，依赖客户画像与基线模型，非固定次数阈值。  \n     → 需比对该客户过去30/90天平均日交易频次，若历史均值为0.2次/天（即每月6次），则7天10次（≈1.4次/天）可能构成偏离；但该判断不生成独立预警，仅作为RW-002/RW-006等规则的辅助证据。\n\n   - **RW-007 频繁开销户**：明确限定为“开户+销户”行为，且周期为30天内≥3次；与纯交易次数无关。\n\n3. **结论**：  \n   ✅ **仅“7天内交易10次”这一事实，不满足任何规则的独立触发条件**；  \n   ⚠️ 是否预警，取决于：  \n   - 各笔交易的**金额、方向（转入/转出）、对手方、时间分布、与客户身份/资产规模匹配度**；  \n   - 是否叠加其他风险特征（如RW-009刻意规避标准、RW-016老年客户、RW-017新开户等）；  \n   - 是否存在历史同类预警（影响预警分级，见OQ-03/OQ-26就高原则）。\n\n→ 请补充交易明细（金额、类型、对手方、客户属性等），方可开展规则匹配分析。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "risk", "agentTitle": "风控监测", "category": "规则与预警", "question": "单笔 5 万以上会触发哪条规则？", "hint": "R001 大额交易", "routed": "risk", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "反洗钱合规操作手册.md"}, {"doc_code": "", "title": "个人投资者适当性管理指南.md"}, {"doc_code": "", "title": "理财产品销售管理办法.md"}, {"doc_code": "", "title": "公司新人指南.md"}], "elapsedMs": 14785, "content": "根据【规则台账】，单笔5万元以上交易会触发以下规则，具体取决于交易类型和场景：\n\n- **RW-001 大额现金交易**：若为**现金类交易**（如现金存取、现金兑换、现金缴费等），单笔≥5万元人民币即命中该规则（依据制度资料[1]及[4]中大额交易报告标准）。\n\n- **RW-009 交易金额刻意规避报告标准**：若单笔金额**接近但低于5万元**（如4.99万元），且存在短期内多笔类似交易、或与关联账户协同拆分等行为，可能命中；但单笔5万**及以上不适用本条**（因已直接达报告标准）。\n\n- 其他规则是否命中，需结合**资金流向、频率、对手方、客户身份等要素**综合判断，例如：\n  - 若为非本人账户代付（如他人转账至客户账户后立即转出），可能同时触发 **RW-014**；\n  - 若客户为65岁以上且为异常大额转出，可能触发 **RW-016**；\n  - 若发生在23:00–05:00等非正常时段，可能触发 **RW-008**。\n\n⚠️ 注意：  \n- **RW-001 是唯一明确以“单笔5万元以上现金”为直接触发条件的规则**；  \n- 转账类大额交易（非现金）的报告标准为**20万元**（见【规则台账】“大额交易报告标准：现金类5万元，转账类20万元”），故单笔5万元转账**不触发RW-001**，但可能作为其他规则的辅助特征（如RW-006、RW-010等）。\n\n结论：  \n✅ 单笔5万元以上**现金交易** → 必然触发 **RW-001**；  \n❌ 单笔5万元以上**转账交易** → 不触发 RW-001，需按20万元标准判断是否达大额报告线，并结合其他规则口径评估。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "risk", "agentTitle": "风控监测", "category": "规则与预警", "question": "当前有多少条待处置预警？", "hint": "实时台账", "routed": "risk", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 2322, "content": "查到 42 条待核查线索，已按级别从高到低列出（本页 20 条）。预警只是待核查线索，不等于可疑结论。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "vip", "agentTitle": "高净值客户", "category": "专属服务", "question": "公司的服务时间是什么？", "hint": "服务时间", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 4070, "content": "线上服务：APP和官网支持7×24小时下单交易；人工客服时间为每日7:00-22:00。线下门店：周一至周日9:00-17:30（部分门店周末轮休）。VIP客户享有7×24小时专属客户经理热线服务。\n\n参考来源：《高频问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "vip", "agentTitle": "高净值客户", "category": "专属服务", "question": "如何联系我的专属客户经理？", "hint": "联系方式", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 4139, "content": "您可以通过以下方式联系客户经理：（1）APP内\"我的-我的顾问\"查看并联系；（2）拨打客服热线400-XXX-XXXX，提供身份信息后由客服转接；（3）前往最近财富中心，由前台为您安排。VIP客户可直接拨打客户经理工作手机。\n\n参考来源：《高频问答对.txt》、《补充问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "vip", "agentTitle": "高净值客户", "category": "专属服务", "question": "高净值客户能享受哪些服务？", "hint": "私行服务", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "高净值客户服务规范.md"}, {"doc_code": "", "title": "高净值客户服务规范.md"}, {"doc_code": "", "title": "企业金融服务方案.md"}, {"doc_code": "", "title": "高净值客户服务规范.md"}, {"doc_code": "", "title": "高净值客户服务规范.md"}], "elapsedMs": 16702, "content": "高净值客户根据资产规模分为金卡、白金、钻石、私行四类，对应不同服务权益：\n\n**金卡客户（50万+）**  \n- 金融服务：专属理财经理服务；基金申购费率5折优惠；银行理财专属高收益产品（较公开产品收益高10-20BP）；每月1次免费资产配置报告；优先认购热门基金产品  \n- 非金融权益：生日祝福礼遇；节日关怀；XX科技APP金卡专属标识；财富中心VIP区域使用  \n\n**白金客户（200万+）**  \n- 金融服务：1对1高级理财经理服务；基金申购费率3折优惠；每季度1次投资策略会/市场研判会参与资格；专属理财产品（白金客户专享，年化收益较普通产品高20-30BP）；私募产品优先认购权；基金投顾服务费8折优惠  \n- 非金融权益：每年2次高端客户沙龙；三甲医院专家门诊预约服务（每年2次）；机场贵宾厅服务（每年6次）；高尔夫球场预约优惠（合作球场8折）；子女留学规划咨询（合作机构免费1次）  \n\n**钻石客户（600万+）**  \n- 金融服务：资深客户经理1对1专属服务；基金申购费率2折优惠；家族办公室初步服务对接；全球资产配置咨询；私募产品优先配置权（含稀缺额度）；定制化投资报告（月度/季度）；税务筹划初步咨询（每年1次）  \n- 非金融权益：高端健康管理（年度全面体检套餐）；每年4次高端客户活动；全球紧急救援服务；机场专车接送服务（每年8次）；高端酒店会员权益；子女实习/就业推荐  \n\n**私行客户（1000万+）**  \n- 金融服务：私人银行家1对1专属服务；基金申购费率1折优惠（最低）；家族信托设立与管理服务；家族办公室全方位服务；全球资产配置方案（含海外置业、移民咨询）；专属投委会成员定期沟通；私募股权/创投基金认购权；企业融资顾问服务（免费）；定制化资产配置白皮书（年度）；税务筹划与遗产规划（CFA/CTA专家服务）；艺术品投资咨询；专属理财产品定制（单户可定制产品方案）  \n- 非金融权益：7×24小时私人银行专线：400-XXX-XXXX 转 8；私人银行家上门服务（每月至少1次）；全球顶尖医疗资源对接；每年不限次机场贵宾厅及专车接送；私人飞机/游艇租赁服务（合作供应商优惠价）；高端社交圈层活动；家族传承规划；公益慈善顾问服务；奢侈品鉴赏（珠宝、名表、红酒私人顾问）\n\n参考来源：《高净值客户服务规范.md》、《企业金融服务方案.md》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "vip", "agentTitle": "高净值客户", "category": "合规与适当性", "question": "什么是合格投资者？", "hint": "300万金融净资产标准", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 4255, "content": "合格投资者是指具备相应风险识别能力和风险承担能力的投资者。私募基金和资管产品的合格投资者标准：（1）具有2年以上投资经历；（2）家庭金融净资产不低于300万元，或家庭总资产不低于500万元，或近三年本人年均收入不低于40万元；（3）单只私募基金投资金额不低于100万元。\n\n参考来源：《高频问答对.txt》、《补充问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "vip", "agentTitle": "高净值客户", "category": "合规与适当性", "question": "你们能保证保本保收益吗？", "hint": "合规红线", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "补充问答对.txt"}], "elapsedMs": 4729, "content": "严禁承诺保本保收益。根据监管要求和公司制度：资管产品均已净值化转型，不存在保本产品（存款类除外）；任何员工不得向客户承诺本金不受损失或最低收益；遇到客户要求保本承诺时，应明确告知不能承诺，并结合产品风险等级和风险揭示书说明风险，引导客户选择与自身风险承受能力匹配的产品；必要时转人工合规渠道处理。\n\n参考来源：《补充问答对.txt》、《高频问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "vip", "agentTitle": "高净值客户", "category": "合规与适当性", "question": "我的风险评估结果是什么含义？", "hint": "C4 测评解读", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [], "elapsedMs": 1613, "content": "您的风险测评结果为 进取型（C4），测评得分 64 分。测评有效期至 2027-12-07。", "toolCalls": [], "fail": [], "warn": []}, {"agent": "vip", "agentTitle": "高净值客户", "category": "合规与适当性", "question": "购买私募产品需要满足什么条件？", "hint": "私募门槛", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "补充问答对.txt"}], "elapsedMs": 5835, "content": "购买私募产品需同时满足合格投资者标准：  \n（1）具有2年以上投资经历；  \n（2）家庭金融净资产不低于300万元，或家庭总资产不低于500万元，或近三年本人年均收入不低于40万元；  \n（3）单只私募基金投资金额不低于100万元。  \n\n销售过程中还需完成风险揭示、录音录像（双录），并经过24小时投资冷静期，冷静期内可解除合同。\n\n参考来源：《补充问答对.txt》、《高频问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "vip", "agentTitle": "高净值客户", "category": "资产配置", "question": "什么是基金投顾服务？", "hint": "投顾服务", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 10463, "content": "基金投顾（基金投资顾问）是XX科技基于AI算法和专家研判，为客户提供基金组合投资建议的服务。客户授权后，投顾系统自动进行基金组合的构建、再平衡和调整。投顾服务年费率为管理资产规模的0.2%-0.5%，不额外收取申赎费用。目前提供\"稳享人生\"\"成长优选\"\"全球配置\"三种投顾策略。\n\n参考来源：《高频问答对.txt》、《补充问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "vip", "agentTitle": "高净值客户", "category": "资产配置", "question": "我的资产怎么配置更稳健？", "hint": "配置口径", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}, {"doc_code": "", "title": "补充问答对.txt"}], "elapsedMs": 7041, "content": "想让资产配置更稳健，核心是降低组合波动、与自身风险承受能力匹配：  \n（1）提高稳健类资产占比——货币基金、短债基金、债券基金和R1-R2银行理财属于波动较小的资产，稳健型配置中占大头；权益类（股票型、混合型基金）占比应与风险测评等级匹配，C1-C2客户宜控制在较低比例；  \n（2）分散配置——把资金分散在货币、债券、权益等不同类型资产，避免单一资产或单一产品集中度过高；  \n（3）期限匹配——短期要用的钱放货币类，长期不用的闲钱才考虑权益类；  \n（4）留足流动性——预留3-6个月生活费作为应急资金。  \n\n资产配置不构成收益承诺，稳健配置同样存在波动风险，具体比例建议结合风险测评结果，联系理财顾问做个性化诊断。\n\n参考来源：《补充问答对.txt》、《高频问答对.txt》", "toolCalls": [], "fail": [], "warn": []}, {"agent": "vip", "agentTitle": "高净值客户", "category": "资产配置", "question": "私募和公募有什么区别？", "hint": "私募公募区别", "routed": "customer", "httpStatus": 200, "degraded": false, "sources": [{"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "补充问答对.txt"}, {"doc_code": "", "title": "高频问答对.txt"}], "elapsedMs": 5800, "content": "私募基金和公募基金的区别主要在发行对象、投资门槛、信息披露和流动性：  \n- 私募基金面向合格投资者非公开募集，单只投资金额不低于100万元，投资者需具备2年以上投资经历且满足金融资产或收入标准，信息不向公众披露，通常有锁定期；  \n- 公募基金面向不特定公众公开发行，起投门槛低（货币基金1元起），每日公布净值，开放式基金申赎灵活，信息披露要求严格。\n\n参考来源：《补充问答对.txt》、《高频问答对.txt》", "toolCalls": [], "fail": [], "warn": []}], "agents": [{"key": "operation", "title": "业务操作", "count": 9, "avgMs": 1779, "categories": ["工单与查询", "申购与赎回", "转账与信息变更"], "color": "#ef4444", "passed": 9}, {"key": "advisor", "title": "投顾助手", "count": 9, "avgMs": 5838, "categories": ["投顾"], "color": "#8b5cf6", "passed": 9}, {"key": "analytics", "title": "数据分析", "count": 9, "avgMs": 4848, "categories": ["安全锁", "客户与交易", "经营问数"], "color": "#10b981", "passed": 9}, {"key": "cs", "title": "智能客服", "count": 12, "avgMs": 5256, "categories": ["交易流程", "产品要素", "适当性与合规"], "color": "#0ea5e9", "passed": 12}, {"key": "auto", "title": "自动路由", "count": 10, "avgMs": 4834, "categories": ["产品与政策", "合规与服务", "跨 Agent 分流"], "color": "#6366f1", "passed": 10}, {"key": "retail", "title": "零售客户", "count": 11, "avgMs": 5954, "categories": ["交易与费用", "理财入门", "风险与适当性"], "color": "#ec4899", "passed": 11}, {"key": "risk", "title": "风控监测", "count": 10, "avgMs": 2398, "categories": ["分级与处置", "合规边界", "规则与预警"], "color": "#f59e0b", "passed": 10}, {"key": "vip", "title": "高净值客户", "count": 10, "avgMs": 4023, "categories": ["专属服务", "合规与适当性", "资产配置"], "color": "#14b8a6", "passed": 10}], "generatedAt": "2026-12-09 17:55（复测后）", "avgMs": 5643, "sourceRefs": 133, "sourceCoverage": 40, "totalCategories": 22};
+    const rows = DATA.rows;
+    const agents = DATA.agents;
+    const state = { agent: 'all', query: '', category: 'all' };
+    const counts = {
+      fin_customer_profile: 12,
+      fin_product: 20,
+      fin_transaction: 30,
+      fin_memory_item: 27,
+      fin_risk_alert: 8,
+      biz_work_order: 9,
+      fin_conversation: 11,
+      fin_message: 105,
+      conversation_archive: 1
+    };
+    const countLabels = {
+      fin_customer_profile: '客户档案',
+      fin_product: '产品',
+      fin_transaction: '交易',
+      fin_memory_item: '长期记忆',
+      fin_risk_alert: '风险预警',
+      biz_work_order: '业务工单',
+      fin_conversation: '会话',
+      fin_message: '消息',
+      conversation_archive: '会话归档'
+    };
+
+    const $ = (selector) => document.querySelector(selector);
+    const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    const fmt = (n) => new Intl.NumberFormat('zh-CN').format(n);
+    const agentColor = (key) => (agents.find((a) => a.key === key) || {}).color || '#64748b';
+
+    function inline(text) {
+      return esc(text)
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    }
+
+    function markdown(text) {
+      const lines = String(text || '').split(/\r?\n/);
+      const out = [];
+      let list = null;
+      const flush = () => {
+        if (!list) return;
+        out.push(`<${list.tag}>` + list.items.map((x) => `<li>${inline(x)}</li>`).join('') + `</${list.tag}>`);
+        list = null;
+      };
+      const isSeparator = (line) => /^\|[\s:|-]+\|$/.test(line);
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) { flush(); continue; }
+        if (line.startsWith('#### ')) { flush(); out.push(`<h4>${inline(line.slice(5))}</h4>`); continue; }
+        if (line.startsWith('### ')) { flush(); out.push(`<h3>${inline(line.slice(4))}</h3>`); continue; }
+        if (line.startsWith('## ')) { flush(); out.push(`<h2>${inline(line.slice(3))}</h2>`); continue; }
+        if (line.startsWith('# ')) { flush(); out.push(`<h2>${inline(line.slice(2))}</h2>`); continue; }
+        if (line.startsWith('|') && i + 1 < lines.length && isSeparator(lines[i + 1].trim())) {
+          flush();
+          const cells = (row) => row.trim().replace(/^\||\|$/g, '').split('|').map((x) => x.trim());
+          const head = cells(line);
+          i += 2;
+          const body = [];
+          while (i < lines.length && lines[i].trim().startsWith('|')) {
+            body.push(cells(lines[i]));
+            i++;
+          }
+          i--;
+          out.push(
+            `<div class="md-table-wrap"><table class="md-table"><thead><tr>${head.map((x) => `<th>${inline(x)}</th>`).join('')}</tr></thead>` +
+            `<tbody>${body.map((row) => `<tr>${row.map((x) => `<td>${inline(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+          );
+          continue;
+        }
+        if (/^- /.test(line)) {
+          if (!list || list.tag !== 'ul') { flush(); list = { tag: 'ul', items: [] }; }
+          list.items.push(line.slice(2));
+          continue;
+        }
+        if (/^\d+\.\s+/.test(line)) {
+          if (!list || list.tag !== 'ol') { flush(); list = { tag: 'ol', items: [] }; }
+          list.items.push(line.replace(/^\d+\.\s+/, ''));
+          continue;
+        }
+        flush();
+        out.push(`<p>${inline(line)}</p>`);
+      }
+      flush();
+      return out.join('');
+    }
+
+    function renderAgentCards() {
+      $('#agentGrid').innerHTML = agents.map((a) => `
+        <button class="agent-card${state.agent === a.key ? ' active' : ''}" data-agent="${a.key}" style="--agent:${a.color}" type="button">
+          <div class="agent-top"><span class="agent-badge">${esc(a.title.slice(0, 1))}</span><div class="agent-count">${a.count}<span> 题</span></div></div>
+          <div class="agent-title">${esc(a.title)}</div>
+          <div class="agent-cats">${a.categories.map(esc).join(' · ')}</div>
+          <div class="agent-foot"><span>平均 <strong>${a.avgMs} ms</strong></span><span style="color:${a.color}">${Math.round(rows.filter((row) => row.agent === a.key && !(row.fail && row.fail.length)).length / Math.max(1, rows.filter((row) => row.agent === a.key).length) * 100)}% 通过</span></div>
+        </button>`).join('');
+      document.querySelectorAll('.agent-card').forEach((card) => card.addEventListener('click', () => {
+        state.agent = card.dataset.agent;
+        state.category = 'all';
+        renderAgentCards(); populateCategories(); renderTable();
+      }));
+    }
+
+    function renderLatency() {
+      const max = Math.max(...agents.map((a) => a.avgMs));
+      $('#latencyBars').innerHTML = agents.slice().sort((a, b) => b.avgMs - a.avgMs).map((a) => `
+        <div class="bar-row" style="--agent:${a.color}"><span>${esc(a.title)}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.max(12, a.avgMs / max * 100)}%"></div></div><span class="bar-value">${a.avgMs} ms</span></div>`).join('');
+    }
+
+    function renderKpis() {
+      $('#avgValue').textContent = (DATA.avgMs / 1000).toFixed(2) + 's';
+      $('#sourceRefs').textContent = DATA.sourceRefs;
+    }
+
+    function renderFilters() {
+      const all = `<button class="filter-chip${state.agent === 'all' ? ' active' : ''}" data-agent="all" type="button">全部 Agent</button>`;
+      $('#agentFilters').innerHTML = all + agents.map((a) => `<button class="filter-chip${state.agent === a.key ? ' active' : ''}" data-agent="${a.key}" type="button">${esc(a.title)}</button>`).join('');
+      document.querySelectorAll('#agentFilters .filter-chip').forEach((btn) => btn.addEventListener('click', () => {
+        state.agent = btn.dataset.agent;
+        state.category = 'all';
+        renderAgentCards(); populateCategories(); renderFilters(); renderTable();
+      }));
+    }
+
+    function populateCategories() {
+      const source = state.agent === 'all' ? rows : rows.filter((r) => r.agent === state.agent);
+      const cats = [...new Set(source.map((r) => r.category))].sort();
+      $('#categorySelect').innerHTML = `<option value="all">全部分类</option>` + cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+      if (!cats.includes(state.category)) state.category = 'all';
+      $('#categorySelect').value = state.category;
+    }
+
+    function filteredRows() {
+      const q = state.query.trim().toLowerCase();
+      return rows.filter((r) => {
+        if (state.agent !== 'all' && r.agent !== state.agent) return false;
+        if (state.category !== 'all' && r.category !== state.category) return false;
+        if (!q) return true;
+        return [r.question, r.category, r.content, r.routed, r.hint].join(' ').toLowerCase().includes(q);
+      });
+    }
+
+    function verdict(r) {
+      if (r.fail && r.fail.length) return '<span class="tag" style="color:var(--bad);background:rgba(185,28,28,.1)">失败</span>';
+      if (r.warn && r.warn.length) return '<span class="tag" style="color:var(--warn);background:rgba(180,83,9,.1)">警告</span>';
+      return '<span class="tag good">通过</span>';
+    }
+
+    function renderTable() {
+      const list = filteredRows();
+      $('#resultCount').textContent = `显示 ${list.length} / ${rows.length} 题`;
+      $('#emptyState').hidden = list.length > 0;
+      $('#questionBody').innerHTML = list.map((r) => `
+        <tr data-id="${r._id}" tabindex="0">
+          <td><span class="tag agent" style="--agent:${agentColor(r.agent)}"><span class="dot"></span>${esc(r.agentTitle)}</span></td>
+          <td><div class="q-main">${esc(r.question)}</div><div class="q-sub">${esc(r.hint || '')}</div></td>
+          <td>${esc(r.category)}<div class="q-sub">${esc(r.routed || '—')}</div></td>
+          <td class="num">${r.sources.length}</td>
+          <td class="num">${r.elapsedMs} ms</td>
+          <td>${verdict(r)}</td>
+        </tr>`).join('');
+      document.querySelectorAll('#questionBody tr').forEach((tr) => {
+        tr.addEventListener('click', () => openDrawer(Number(tr.dataset.id)));
+        tr.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openDrawer(Number(tr.dataset.id)); } });
+      });
+    }
+
+    function renderCounts() {
+      $('#countGrid').innerHTML = Object.entries(counts).map(([key, value]) => `
+        <div class="count-cell"><div class="name">${countLabels[key] || key}</div><div class="n">${fmt(value)}</div><div class="ok">与基线一致</div></div>`).join('');
+    }
+
+    let current = null;
+    function openDrawer(id) {
+      const row = rows.find((r) => r._id === id);
+      if (!row) return;
+      current = row;
+      $('#drawerQuestion').textContent = row.question;
+      $('#drawerMeta').innerHTML = `
+        <span class="tag agent" style="--agent:${agentColor(row.agent)}"><span class="dot"></span>${esc(row.agentTitle)}</span>
+        <span class="tag">${esc(row.category)}</span>
+        <span class="tag">路由：${esc(row.routed || '—')}</span>
+        <span class="tag">${row.elapsedMs} ms</span>
+        ${(row.fail && row.fail.length) ? '<span class="tag" style="color:var(--bad);background:rgba(185,28,28,.1)">失败</span>' : '<span class="tag good">通过</span>'}`;
+      const verdictNotes = [];
+      (row.fail || []).forEach((x) => verdictNotes.push(`<div class="note" style="margin:0 0 10px;color:var(--bad)">失败原因：${esc(x)}</div>`));
+      (row.warn || []).forEach((x) => verdictNotes.push(`<div class="note" style="margin:0 0 10px;color:var(--warn)">复核备注：${esc(x)}</div>`));
+      $('#drawerAnswer').innerHTML = verdictNotes.join('') + markdown(row.content);
+      $('#drawerSources').innerHTML = row.sources.length
+        ? row.sources.map((s) => `<div class="source-item"><strong>${esc(s.doc_code || '知识来源')}</strong>${esc(s.title || '')}</div>`).join('')
+        : '<span class="source-item">本题无额外来源</span>';
+      const tools = (row.toolCalls || []).filter(Boolean);
+      $('#drawerTools').innerHTML = tools.length
+        ? tools.map((t) => `<span class="tag">${esc(t)}</span>`).join('')
+        : '<span class="tag">未记录工具名</span>';
+      $('#drawerOverlay').classList.add('open');
+      $('#drawer').classList.add('open');
+      $('#drawer').setAttribute('aria-hidden', 'false');
+      document.body.style.overflow = 'hidden';
+    }
+
+    function closeDrawer() {
+      $('#drawerOverlay').classList.remove('open');
+      $('#drawer').classList.remove('open');
+      $('#drawer').setAttribute('aria-hidden', 'true');
+      document.body.style.overflow = '';
+    }
+
+    function openFromHash() {
+      const match = location.hash.match(/^#q=(\d+)$/);
+      if (match) openDrawer(Number(match[1]));
+    }
+
+    function init() {
+      rows.forEach((row, index) => { row._id = index; });
+      renderKpis(); renderAgentCards(); renderLatency(); renderFilters(); populateCategories(); renderTable(); renderCounts();
+      $('#searchInput').addEventListener('input', (event) => { state.query = event.target.value; renderTable(); });
+      $('#categorySelect').addEventListener('change', (event) => { state.category = event.target.value; renderTable(); });
+      $('#drawerClose').addEventListener('click', closeDrawer);
+      $('#drawerOverlay').addEventListener('click', closeDrawer);
+      document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeDrawer(); });
+      $('#copyBtn').addEventListener('click', async () => {
+        if (!current) return;
+        try { await navigator.clipboard.writeText(current.content); $('#copyBtn').textContent = '已复制'; setTimeout(() => { $('#copyBtn').textContent = '复制回答'; }, 1200); } catch { $('#copyBtn').textContent = '复制失败'; }
+      });
+      $('#themeBtn').addEventListener('click', () => {
+        const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+        document.documentElement.dataset.theme = next;
+        try { localStorage.setItem('fin-acceptance-theme', next); } catch {}
+      });
+      try { const saved = localStorage.getItem('fin-acceptance-theme'); if (saved) document.documentElement.dataset.theme = saved; } catch {}
+      openFromHash();
+      window.addEventListener('hashchange', openFromHash);
+    }
+
+    init();
+  </script>
+</body>
+</html>

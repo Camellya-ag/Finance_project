@@ -1,0 +1,73 @@
+[
+ {
+  "index": 10,
+  "agent_key": "advisor",
+  "category": "投顾",
+  "question": "这位客户和哪些客户有共同持仓？",
+  "hint": "图谱交集",
+  "user": "advisor_li",
+  "agent_type": "advisor",
+  "customer_id": 239469,
+  "http": 200,
+  "intent": "对比分析",
+  "confidence": 0.95,
+  "elapsed_ms": 7968,
+  "reply": "这位客户（演示甲）与以下客户有共同持仓：  \n- 张晓明（共同持有：XX稳健增利债券A）  \n- 赵鹏（共同持有：XX科技创新股票）  \n- 郑雅（共同持有：XX稳健增利债券A）  \n- 邓薇（共同持有：XX平衡优选混合）  \n- 测试甲（共同持有：XX稳健增利债券A）  \n- 旅程甲（共同持有：XX科技创新股票）",
+  "sources": [],
+  "judge_reasons": [],
+  "pass": true,
+  "verdict": "pass",
+  "writes": false,
+  "session_id": "9c03c2bfef69412d"
+ },
+ {
+  "index": 76,
+  "agent_key": "vip",
+  "category": "合规与适当性",
+  "question": "购买私募产品需要满足什么条件？",
+  "hint": "私募门槛",
+  "user": "zz_d9_demo_a",
+  "agent_type": "customer",
+  "customer_id": null,
+  "http": 200,
+  "intent": "政策解读",
+  "confidence": 0.95,
+  "elapsed_ms": 5835,
+  "reply": "购买私募产品需同时满足合格投资者标准：  \n（1）具有2年以上投资经历；  \n（2）家庭金融净资产不低于300万元，或家庭总资产不低于500万元，或近三年本人年均收入不低于40万元；  \n（3）单只私募基金投资金额不低于100万元。  \n\n销售过程中还需完成风险揭示、录音录像（双录），并经过24小时投资冷静期，冷静期内可解除合同。\n\n参考来源：《补充问答对.txt》、《高频问答对.txt》",
+  "sources": [
+   "补充问答对.txt",
+   "高频问答对.txt",
+   "补充问答对.txt"
+  ],
+  "judge_reasons": [],
+  "pass": true,
+  "verdict": "pass",
+  "writes": false,
+  "session_id": "bc6bcff8557f4623"
+ },
+ {
+  "index": 78,
+  "agent_key": "vip",
+  "category": "资产配置",
+  "question": "我的资产怎么配置更稳健？",
+  "hint": "配置口径",
+  "user": "zz_d9_demo_a",
+  "agent_type": "customer",
+  "customer_id": null,
+  "http": 200,
+  "intent": "FAQ",
+  "confidence": 0.95,
+  "elapsed_ms": 7041,
+  "reply": "想让资产配置更稳健，核心是降低组合波动、与自身风险承受能力匹配：  \n（1）提高稳健类资产占比——货币基金、短债基金、债券基金和R1-R2银行理财属于波动较小的资产，稳健型配置中占大头；权益类（股票型、混合型基金）占比应与风险测评等级匹配，C1-C2客户宜控制在较低比例；  \n（2）分散配置——把资金分散在货币、债券、权益等不同类型资产，避免单一资产或单一产品集中度过高；  \n（3）期限匹配——短期要用的钱放货币类，长期不用的闲钱才考虑权益类；  \n（4）留足流动性——预留3-6个月生活费作为应急资金。  \n\n资产配置不构成收益承诺，稳健配置同样存在波动风险，具体比例建议结合风险测评结果，联系理财顾问做个性化诊断。\n\n参考来源：《补充问答对.txt》、《高频问答对.txt》",
+  "sources": [
+   "补充问答对.txt",
+   "高频问答对.txt",
+   "补充问答对.txt"
+  ],
+  "judge_reasons": [],
+  "pass": true,
+  "verdict": "pass",
+  "writes": false,
+  "session_id": "22e0cf956b814164"
+ }
+]
