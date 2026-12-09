@@ -661,7 +661,8 @@ function onFaqPointerUp() {
 }
 function sendFaqQuestion(q) {
   faqVisible.value = false
-  send(q)
+  // 点击问题填入输入框（不直发），由用户核对后 Enter 发送；越权测试类问题不会被误触发
+  input.value = q
 }
 
 // v-html 里的代码块复制按钮：容器事件代理（OQ-42）
